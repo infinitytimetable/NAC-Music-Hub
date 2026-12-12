@@ -1,9 +1,10 @@
 {
- "version": "1.9.7",
+ "version": "1.9.8",
  "date": "2026-12-12",
  "notes": [
-  "Piano Tiles game \u2013 Choir Rehearsal and Music Hub: play any hymn with music by tapping the falling tiles. Easy, Medium, Hard and a relaxed Practice mode; best scores are kept for each hymn.",
-  "Unlock codes \u2013 Codes from the new Code Maker now work. Codes given out before keep working \u2013 nothing to do."
+  "Rhythm accompaniment \u2013 Real drums and percussion under any hymn: Gentle, March, Waltz, Festive praise, African rhythm, Timpani, Drum corps and Christmas bells. It follows the tempo and time signature. Choose it in Practice or Settings \u2192 Sounds & organ.",
+  "Orchestra instruments \u2013 Solo violin, viola, cello and double bass, string sections and a full string orchestra (held, pizzicato, tremolo and short notes), woodwinds, saxophones, brass with mutes, timpani, kalimba, steel drums \u2013 and ensembles that give each choir voice its own instrument.",
+  "Real organ and instrument sounds \u2013 Recorded pipe organ, piano, strings, choir, brass, flutes, bells and more \u2013 77 instruments, working without internet. Ready organ presets (Hymn accompaniment, Soft, C\u00e9leste, Full organ, Festive trumpet\u2026), your own presets made from organ stops, a different sound for each voice and a church echo. Settings \u2192 Sounds & organ."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",
