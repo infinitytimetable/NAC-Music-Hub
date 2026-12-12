@@ -1,11 +1,9 @@
 {
- "version": "1.9.6",
- "date": "2026-11-22",
+ "version": "1.9.7",
+ "date": "2026-12-12",
  "notes": [
-  "Install every app on one phone \u2013 Each NAC app now installs as its own app. Before, once one app was installed, the others opened inside it and could not be installed.",
-  "Search fits each app \u2013 In Programme Studio, Service Projector and Choir Rehearsal, Search only shows things that app has.",
-  "Practice audio button \u2013 In Programme Studio the button on a hymn now opens Practice; in Service Projector it is no longer shown.",
-  "Updates keep the hymn books \u2013 Updating online no longer downloads the hymn books and scores again."
+  "Piano Tiles game \u2013 Choir Rehearsal and Music Hub: play any hymn with music by tapping the falling tiles. Easy, Medium, Hard and a relaxed Practice mode; best scores are kept for each hymn.",
+  "Unlock codes \u2013 Codes from the new Code Maker now work. Codes given out before keep working \u2013 nothing to do."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",

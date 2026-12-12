@@ -370,6 +370,7 @@ body.rx>*:not(#rx):not(#md-rx){display:none!important}
     <button data-view="lyricbooks">Lyric Booklets</button>
     <button data-view="picker">Slide Picker</button>
     <button data-view="practice">Practice</button>
+    <button data-view="tiles">Piano Tiles</button>
     <button data-view="cong">Congregation</button>
     <button data-view="settings">Settings</button>
     <button data-view="help">Help</button>
@@ -392,6 +393,7 @@ body.rx>*:not(#rx):not(#md-rx){display:none!important}
   <section id="view-lyricbooks" class="view"></section>
   <section id="view-picker" class="view"></section>
   <section id="view-practice" class="view"></section>
+  <section id="view-tiles" class="view"></section>
   <section id="view-cong" class="view"></section>
   <section id="view-settings" class="view"></section>
   <section id="view-help" class="view"></section>
@@ -4549,6 +4551,7 @@ const TILES = [
   ['✅', 'Take attendance', 'Register for the next rehearsal', () => { CH.tab = 'planner'; const e = (S.rehearsals || []).filter(x => x.date >= todayIso()).sort((a, b) => a.date.localeCompare(b.date))[0] || (S.rehearsals || []).slice(-1)[0]; CH.ev = e ? e.id : null; showView('choir'); }],
   ['👥', 'Choir members', 'Names, voice parts, phones', () => { CH.tab = 'members'; showView('choir'); }],
   ['🎧', 'Practice audio', 'Listen to voice parts', () => { CH.tab = 'practice'; showView('choir'); }],
+  ['🎹', 'Piano Tiles', 'Play a hymn by tapping the tiles', () => showView('tiles')],
   ['🗂', 'Slide Picker', 'Split a hymn-book PDF, pick slides & pictures', () => showView('picker')],
   ['🎓', 'Music workshop', 'Lessons, quizzes, tools', () => showView('workshops')],
   ['❓', 'How to use the hub', 'Guide and guided tour', () => showView('help')],
@@ -4611,6 +4614,10 @@ const HELP = [
     pic: hSk(`${hBox(8, 24, 90, 88, 'Songs')}${hBox(104, 24, 188, 18, '▶ Play · My part · Tempo · Key', true)}${hBox(104, 46, 188, 66, 'Moving score – notes light up')}${hNum(14, 28, 1)}${hNum(110, 28, 2)}${hNum(110, 50, 3)}`),
     steps: ['Open <b>Practice</b> and choose a song. Songs marked 🎧 have music built in. For any other hymn, tap <b>+ Add a MIDI file</b> – a score is made from it straight away.', 'Press <b>▶ Play</b>. Choose <b>My part</b> to hear your voice louder, or <b>Sing my part</b> to sing it while the others play. Tempo, Key, loop and metronome are under the Play button.', 'Under <b>Score</b>, the <b>Moving score</b> lights up the notes being sung and follows the music. Tap any note to jump there. <b>Book page</b> shows the page from the hymn book.', '<b>A− / A+</b> make the notes smaller or bigger. Choose <b>All parts</b>, <b>Choir only</b> or <b>Only my part’s staff</b> (the words are copied under your part).', '<b>✏️ Fix notes or words</b>: tap a note to move it up or down, change its length, make it a rest, or type the word under it. <b>⋯ More</b> has Undo, Remove all my fixes, your own colours and <b>Save the score</b> for MuseScore (.mxl), PDF or a picture.'],
     tour: [['practice', '#pr-q', 'Type a number, title or words to find a song.']] },
+  { id: 'tiles', icon: '🎹', title: 'Piano Tiles game', view: 'tiles',
+    pic: hSk(`${hBox(8, 24, 90, 88, 'Hymns')}${hBox(104, 24, 188, 30, 'Easy · Medium · Hard · Practice', true)}${hBox(104, 58, 188, 54, '▶ Play – tap the black tiles')}${hNum(14, 28, 1)}${hNum(110, 28, 2)}${hNum(110, 62, 3)}`),
+    steps: ['Open <b>Piano Tiles</b> and choose a hymn. Every song with music (🎧) can be played.', 'Choose a level. <b>Easy</b>, <b>Medium</b> and <b>Hard</b> get faster; missing a tile or tapping a white space ends the game. <b>Practice</b> waits for you and mistakes do not end the game.', 'Press <b>▶ Play</b> and tap the <b>START</b> tile. Each tile plays the next note of the tune, with the choir singing along. On a computer you can use the keys D, F, J and K; Space pauses.', 'Finish the hymn for 3 stars. Your best score for each hymn and level is kept. Under <b>Game settings</b> you can change the sound, tile colour, speed and volume, and show note names on the tiles.'],
+    tour: [['tiles', '#pt-q', 'Find a hymn to play.']] },
   { id: 'workshops', icon: '🎓', title: 'Music workshops', view: 'workshops',
     pic: hSk(`${hBox(8, 24, 140, 14, 'Lessons & tools', true)}${hBox(152, 24, 140, 14, 'Workshop programmes')}${hBox(8, 44, 284, 68, 'Lessons with slides, quizzes, piano, metronome…')}`),
     steps: ['<b>Lessons & tools:</b> ready lessons on music theory, voice, conducting and accompaniment, each with slides and a quiz. Present them on the projector.', 'Interactive tools: piano keyboard, metronome, rhythm, staff notes, intervals and four-part (SATB) practice.', '<b>Workshop programmes:</b> plan the timetable, keep the participants register, add your own PowerPoint or PDF slides, and print the outline and handouts.'] },
@@ -7083,9 +7090,11 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '1.9.6';
+const APP_VERSION = '1.9.7';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎹', 'Piano Tiles game (1.9.7)', 'Choir Rehearsal and Music Hub: play any hymn with music by tapping the falling tiles. Easy, Medium, Hard and a relaxed Practice mode; best scores are kept for each hymn.'],
+  ['🔑', 'Unlock codes (1.9.7)', 'Codes from the new Code Maker now work. Codes given out before keep working – nothing to do.'],
   ['📲', 'Install every app on one phone (1.9.6)', 'Each NAC app now installs as its own app. Before, once one app was installed, the others opened inside it and could not be installed.'],
   ['🔍', 'Search fits each app (1.9.6)', 'In Programme Studio, Service Projector and Choir Rehearsal, Search only shows things that app has.'],
   ['🎵', 'Practice audio button (1.9.6)', 'In Programme Studio the button on a hymn now opens Practice; in Service Projector it is no longer shown.'],
@@ -7200,7 +7209,7 @@ const EDITIONS = {
   hub: { name: 'NAC Music Hub', db: 'nacMusicHub', tabs: null },
   studio: { name: 'NAC Programme Studio', db: 'nacProgrammeStudio', tabs: ['home', 'programs', 'library', 'concerts', 'cpresent', 'flyers', 'tickets', 'lyricbooks', 'practice', 'settings', 'help'] },
   projector: { name: 'NAC Service Projector', db: 'nacServiceProjector', tabs: ['home', 'present', 'cpresent', 'library', 'settings', 'help'] },
-  rehearsal: { name: 'NAC Choir Rehearsal', db: 'nacChoirRehearsal', tabs: ['home', 'practice', 'library', 'choir', 'settings', 'help'] },
+  rehearsal: { name: 'NAC Choir Rehearsal', db: 'nacChoirRehearsal', tabs: ['home', 'practice', 'tiles', 'library', 'choir', 'settings', 'help'] },
 };
 const EDITION = { id: (typeof EDITION_ID !== 'undefined' ? EDITION_ID : 'hub'), ...EDITIONS[typeof EDITION_ID !== 'undefined' ? EDITION_ID : 'hub'] };
 const edHas = v => !EDITION.tabs || EDITION.tabs.includes(v);
@@ -7210,7 +7219,7 @@ function applyEdition() {
   $$('#tabs button').forEach(b => { if (!edHas(b.dataset.view)) b.remove(); });
   if (EDITION.id === 'projector') { const b = $('#tabs button[data-view="present"]'); if (b) b.textContent = 'Service Projection'; }
   if (EDITION.id !== 'hub') {
-    const keep = { studio: /programme|Find a hymn|concert|flyer|Tickets|Lyric|How to use|Back up/i, projector: /Find a hymn|How to use|Back up/i, rehearsal: /Find a hymn|How to use|Back up/i }[EDITION.id];
+    const keep = { studio: /programme|Find a hymn|concert|flyer|Tickets|Lyric|How to use|Back up/i, projector: /Find a hymn|How to use|Back up/i, rehearsal: /Find a hymn|Piano Tiles|How to use|Back up/i }[EDITION.id];
     for (let i = TILES.length - 1; i >= 0; i--) if (!keep.test(TILES[i][1])) TILES.splice(i, 1);
     if (EDITION.id === 'projector') TILES.unshift(['📥', 'Open a programme', 'From a hub file, a PDF or a Word document', () => { showView('present'); setTimeout(importProgramDialog, 50); }], ['▶', 'Present', 'Services and concerts on the projector', () => showView('present')], ['🎬', 'Video and audio', 'Play on the projector or this screen', () => { showView('present'); setTimeout(() => $('#md-wrap') && $('#md-wrap').scrollIntoView({ behavior: 'smooth' }), 100); }]);
     if (EDITION.id === 'rehearsal') TILES.unshift(['📩', 'This week’s rehearsal', 'Open the rehearsal file from your conductor', () => rehOpenDialog()], ['🎧', 'Practise a song', 'Hear all voices or your own part', () => showView('practice')], ['📅', 'Plan a rehearsal', 'Conductors: songs, notes, attendance', () => { CH.tab = 'planner'; showView('choir'); }], ['📊', 'Attendance report', 'Who came, by voice part', () => { CH.tab = 'report'; showView('choir'); }]);
@@ -8469,6 +8478,209 @@ const PR_CSS = `
 .pr-tk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line,#e4e7ee)}.pr-tk select{width:auto}.pr-tn{flex:1 1 120px}.pr-tk input[type=range]{width:110px}
 .pr-score{max-height:70vh;overflow:auto;background:#eef0f4;padding:8px;border-radius:8px}`;
 (() => { const s = document.createElement('style'); s.textContent = PR_CSS; document.head.appendChild(s); })();
+/* ===================== Piano Tiles (v1.9.7): tap the falling tiles to play a hymn – Easy, Medium, Hard, and a relaxed Practice mode ===================== */
+const PNT = { q: '', hid: null, game: null, css: false };
+const PNT_LEVELS = { easy: { name: 'Easy', speed: .7, icon: '🙂' }, medium: { name: 'Medium', speed: 1, icon: '😀' }, hard: { name: 'Hard', speed: 1.3, icon: '🔥' }, practice: { name: 'Practice', speed: 1, icon: '🎓' } };
+const PNT_COLOURS = { black: ['Black', '#16181d'], blue: ['NAC blue', '#163a75'], purple: ['Purple', '#4a148c'], green: ['Green', '#1b5e20'], red: ['Red', '#8e1b1b'] };
+const PNT_KEYS = ['d', 'f', 'j', 'k'];
+const PNT_NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+// your choices for the game (kept with the app's settings)
+function pntSet() { const d = { level: 'medium', sound: 'piano', acc: 'full', color: 'black', names: false, keys: true, vol: 1.3, speedAdj: 1 }; S.settings.tiles = { ...d, ...(S.settings.tiles || {}) }; return S.settings.tiles; }
+function pntBest(hid, lv) { return ((S.settings.tilesBest || {})[hid] || {})[lv] || null; }
+function pntKeepBest(hid, lv, r) {
+  const all = S.settings.tilesBest = S.settings.tilesBest || {}; const h = all[hid] = all[hid] || {}; const o = h[lv];
+  if (!o || r.stars > o.stars || (r.stars === o.stars && r.score > o.score)) { h[lv] = r; save('settings'); return true; } return false;
+}
+function pntStars(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
+/* ---------- the tune: the soprano line (or the highest voice) as one note at a time ---------- */
+function pntMelody(song) {
+  const voices = song.tracks.filter(t => t.part && t.part !== 'I');
+  let src = song.tracks.filter(t => t.part === 'S');
+  if (!src.length) src = voices.length ? [voices.slice().sort((a, b) => b.avg - a.avg)[0]] : song.tracks;
+  const ns = src.flatMap(t => t.notes).slice().sort((a, b) => a.s - b.s || b.n - a.n); const out = [];
+  for (const x of ns) { const l = out[out.length - 1]; if (l && x.s - l.s < .04) continue; if (l && l.e > x.s) l.e = x.s; out.push({ s: x.s, e: x.e, n: x.n }); }
+  const mel = out.filter(x => x.e - x.s > .05);
+  // lanes follow the tune: up goes right, down goes left, a repeated note moves to a neighbouring lane
+  let lane = 1, dir = 1;
+  mel.forEach((x, i) => {
+    if (i) { const d = x.n - mel[i - 1].n; let L;
+      if (!d) { L = lane + dir; if (L < 0 || L > 3) { dir = -dir; L = lane + dir; } }
+      else { L = lane + Math.sign(d) * (Math.abs(d) > 4 ? 2 : 1); if (L > 3) L = lane === 3 ? 2 : 3; if (L < 0) L = lane === 0 ? 1 : 0; dir = Math.sign(d); }
+      lane = L; }
+    x.lane = lane; x.len = Math.max(.08, (mel[i + 1] ? mel[i + 1].s : x.e) - x.s);
+  });
+  return mel;
+}
+/* ---------- the tab: choose a hymn and a level ---------- */
+function pntCss() {
+  if (PNT.css) return; PNT.css = true; const st = document.createElement('style');
+  st.textContent = `#pt-play{position:fixed;inset:0;z-index:9000;background:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#pt-cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pt-hud{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:8px;padding:8px 10px;background:linear-gradient(#ffffffee,#ffffff00);pointer-events:none}
+.pt-hud .pt-t{flex:1;text-align:center;font-size:clamp(12px,1.6vw,22px);color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt-b{pointer-events:auto;border:0;background:#0000000f;border-radius:50%;width:clamp(40px,4vw,64px);height:clamp(40px,4vw,64px);font-size:clamp(16px,1.8vw,28px);cursor:pointer;color:#222}
+.pt-score{position:absolute;top:clamp(48px,6vw,90px);left:0;right:0;text-align:center;font:800 clamp(34px,6vw,110px)/1 system-ui,sans-serif;color:#e53935;text-shadow:0 2px 0 #fff;pointer-events:none}
+.pt-prog{position:absolute;left:0;right:0;top:0;height:5px;background:#0001;pointer-events:none}.pt-prog i{display:block;height:100%;width:0;background:#e53935}
+.pt-panel{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0008;z-index:2}.pt-panel.hidden{display:none}
+.pt-card{background:#fff;border-radius:18px;padding:clamp(18px,3vw,40px);width:min(92vw,560px);text-align:center;box-shadow:0 10px 40px #0005}
+.pt-card h2{margin:0 0 6px;font-size:clamp(22px,3vw,40px);color:#163a75}.pt-card .pt-st{font-size:clamp(34px,5vw,70px);color:#f5b301;letter-spacing:4px}
+.pt-card .btns{justify-content:center;margin-top:14px}.pt-card .btn{font-size:clamp(15px,1.6vw,22px);padding:10px 18px}
+.pt-levels{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.pt-levels button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px}.pt-levels small{font-weight:400}
+.pt-go{width:100%;font-size:20px;padding:14px;justify-content:center}
+@media(max-width:560px){.pt-levels{grid-template-columns:repeat(2,1fr)}}`;
+  document.head.appendChild(st);
+}
+function pntList() {
+  const q = PNT.q.trim(); const list = (q ? searchHymns(q) : S.hymns).filter(practiceHas);
+  return list;
+}
+function renderTiles() {
+  pntCss(); const v = $('#view-tiles'); const o = pntSet(); const h = hymnById(PNT.hid);
+  v.innerHTML = `<div class="split"><div><div class="card"><h2>🎹 Piano Tiles</h2><p class="small muted">Play a hymn by tapping the black tiles as they come down. Each tile plays the next note of the tune – with the choir singing along.</p>
+      <div class="row"><label class="f">Search<input type="text" id="pt-q" value="${esc(PNT.q)}" placeholder="number, title or words"></label></div>
+      <div class="btns" style="margin-top:6px"><button class="btn small" id="pt-rand">🎲 Any hymn</button></div>
+      <div class="prog-list" id="pt-list" style="margin-top:8px;max-height:60vh;overflow:auto"></div></div></div>
+    <div id="pt-main">${h ? '' : '<div class="card"><p class="muted">Choose a hymn on the left. Only songs with music (🎧) can be played.</p></div>'}</div></div>`;
+  const draw = () => {
+    const all = pntList(); $('#pt-list').innerHTML = all.slice(0, 300).map(x => { const b = Object.keys(PNT_LEVELS).map(k => pntBest(x.id, k)).filter(Boolean).reduce((m, r) => Math.max(m, r.stars), 0);
+      return `<div class="p ${x.id === PNT.hid ? 'sel' : ''}" data-pt="${esc(x.id)}"><b>${esc(hymnRef(x))}</b> ${esc(x.title)} ${b ? `<span style="color:#f5b301">${pntStars(b)}</span>` : ''}</div>`; }).join('') + (all.length > 300 ? `<p class="small muted">Showing 300 of ${all.length} – search to find others.</p>` : '') || '<p class="small muted">No songs with music found.</p>';
+    $$('[data-pt]').forEach(d => d.onclick = () => { PNT.hid = d.dataset.pt; renderTiles(); if (innerWidth < 820) $('#pt-main').scrollIntoView({ behavior: 'smooth' }); });
+  };
+  draw(); $('#pt-q').oninput = e => { PNT.q = e.target.value; clearTimeout(PNT.qt); PNT.qt = setTimeout(draw, 250); };
+  $('#pt-rand').onclick = () => { const l = S.hymns.filter(practiceHas); if (!l.length) return toast('No songs with music yet'); PNT.hid = l[Math.floor(Math.random() * l.length)].id; renderTiles(); };
+  if (!h) return;
+  $('#pt-main').innerHTML = `<div class="card"><div class="small muted">${esc(SOURCES[h.source] || h.source)}</div><h2 style="margin:2px 0 8px">${esc(hymnRef(h))} – ${esc(h.title)}</h2>
+    <div class="pt-levels">${Object.entries(PNT_LEVELS).map(([k, L]) => { const b = pntBest(h.id, k); return `<button class="btn ${o.level === k ? 'primary' : ''}" data-lv="${k}"><span style="font-size:22px">${L.icon}</span><b>${L.name}</b><small>${b ? `<span style="color:#f5b301">${pntStars(b.stars)}</span> ${b.score}` : k === 'practice' ? 'no rush' : 'not played'}</small></button>`; }).join('')}</div>
+    <p class="small muted" id="pt-lvtip">${o.level === 'practice' ? 'Practice: the tiles wait for you. A wrong tap does not end the game – go at your own pace.' : 'Tap the tiles in order. Missing a tile or tapping a white space ends the game. Finish the hymn for 3 stars.'}</p>
+    <button class="btn primary pt-go" id="pt-go">▶ Play</button>
+    <details style="margin-top:12px"><summary><b>Game settings</b> <span class="small muted">sound, colours, speed</span></summary>
+      <div class="row" style="margin-top:8px"><label class="f">Sound<select id="pt-snd">${[['piano', 'Piano'], ['organ', 'Organ'], ['choir', 'Choir “ooh”']].map(([k, n]) => `<option value="${k}" ${o.sound === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="f">Each tile plays<select id="pt-acc"><option value="full" ${o.acc === 'full' ? 'selected' : ''}>The tune with all voices</option><option value="tune" ${o.acc === 'tune' ? 'selected' : ''}>The tune only</option></select></label>
+        <label class="f">Tile colour<select id="pt-col">${Object.entries(PNT_COLOURS).map(([k, [n]]) => `<option value="${k}" ${o.color === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div class="row"><label class="f">Speed <b id="pt-adjv">${Math.round(o.speedAdj * 100)}%</b><input type="range" id="pt-adj" min="0.5" max="1.5" step="0.05" value="${o.speedAdj}"></label>
+        <label class="f">Volume<input type="range" id="pt-vol" min="0.3" max="2" step="0.1" value="${o.vol}"></label></div>
+      <div class="btns"><label class="check"><input type="checkbox" id="pt-nm" ${o.names ? 'checked' : ''}> Show note names on tiles</label><label class="check"><input type="checkbox" id="pt-ky" ${o.keys ? 'checked' : ''}> Show keyboard keys (D F J K)</label></div>
+      <p class="small muted">On a computer you can also play with the keys D, F, J and K. Space pauses, Esc closes.</p>
+      <div class="btns"><button class="btn small" id="pt-clr">Clear best scores for this hymn</button></div></details></div>`;
+  const keep = () => save('settings');
+  $$('[data-lv]').forEach(b => b.onclick = () => { o.level = b.dataset.lv; keep(); renderTiles(); });
+  $('#pt-go').onclick = () => pntStart(h);
+  $('#pt-snd').onchange = e => { o.sound = e.target.value; keep(); }; $('#pt-acc').onchange = e => { o.acc = e.target.value; keep(); }; $('#pt-col').onchange = e => { o.color = e.target.value; keep(); };
+  $('#pt-adj').oninput = e => { o.speedAdj = +e.target.value; $('#pt-adjv').textContent = Math.round(o.speedAdj * 100) + '%'; }; $('#pt-adj').onchange = keep;
+  $('#pt-vol').onchange = e => { o.vol = +e.target.value; keep(); };
+  $('#pt-nm').onchange = e => { o.names = e.target.checked; keep(); }; $('#pt-ky').onchange = e => { o.keys = e.target.checked; keep(); };
+  $('#pt-clr').onclick = () => { if (S.settings.tilesBest) delete S.settings.tilesBest[h.id]; keep(); toast('Best scores cleared for this hymn'); renderTiles(); };
+}
+/* ---------- the game ---------- */
+async function pntStart(h, lv) {
+  const o = pntSet(); lv = lv || o.level; try { prStop(); } catch (e) { }
+  let song = null; try { const buf = await prBuffer(h); if (buf) { song = parseMidi(buf); prParts(song, h); } } catch (e) { }
+  if (!song) return toast('This hymn has no music to play');
+  const mel = pntMelody(song); if (mel.length < 2) return toast('Could not find the tune of this hymn');
+  song.tracks.forEach(t => { t.vol = t.part === 'I' ? .55 : t.part === 'S' ? 1.25 : .9; t.mute = false; t.solo = false; });
+  pntClose(true);
+  const ov = document.createElement('div'); ov.id = 'pt-play';
+  ov.innerHTML = `<canvas id="pt-cv"></canvas><div class="pt-prog"><i id="pt-pg"></i></div><div class="pt-hud"><button class="pt-b" id="pt-pause" title="Pause (Space)">❚❚</button><div class="pt-t"><b>${esc(hymnRef(h))}</b> ${esc(h.title)} · ${PNT_LEVELS[lv].icon} ${PNT_LEVELS[lv].name}</div><button class="pt-b" id="pt-x" title="Close (Esc)">✕</button></div><div class="pt-score" id="pt-sc"></div><div class="pt-panel hidden" id="pt-pn"></div>`;
+  document.body.appendChild(ov);
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(); const master = ctx.createGain(); master.gain.value = o.vol;
+  const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12; master.connect(lim).connect(ctx.destination);
+  const tune = { tracks: [{ part: 'S', vol: 1.25, notes: mel.map(x => ({ s: x.s, e: x.e, n: x.n, v: .85 })) }] };
+  const G = PNT.game = { h, lv, o, song, tune, mel, ctx, master, practice: lv === 'practice', speed: PNT_LEVELS[lv].speed * (o.speedAdj || 1), pos: mel[0].s, next: 0, score: 0, mistakes: 0,
+    started: false, over: false, done: false, paused: false, wait: 0, bad: null, last: 0, raf: 0, ov, cv: $('#pt-cv', ov), hits: [] };
+  pntResize(); G.onResize = () => pntResize(); addEventListener('resize', G.onResize);
+  G.cv.addEventListener('pointerdown', e => { e.preventDefault(); const r = G.cv.getBoundingClientRect(); pntTap(Math.min(3, Math.max(0, Math.floor((e.clientX - r.left) / r.width * 4)))); });
+  G.onKey = e => { if ($('#modal') && !$('#modal').classList.contains('hidden')) return; const k = e.key.toLowerCase(); const i = PNT_KEYS.indexOf(k);
+    if (i >= 0 && !e.repeat) { e.preventDefault(); pntTap(i); } else if (k === ' ') { e.preventDefault(); if (!G.over && !G.done) pntPause(!G.paused); } else if (k === 'escape') { e.preventDefault(); pntClose(); } };
+  addEventListener('keydown', G.onKey, true);
+  G.onHide = () => { if (document.hidden && G.started && !G.over && !G.done) pntPause(true); }; document.addEventListener('visibilitychange', G.onHide);
+  $('#pt-pause', ov).onclick = () => { if (!G.over && !G.done) pntPause(!G.paused); }; $('#pt-x', ov).onclick = () => pntClose();
+  try { if (innerWidth < 900 && ov.requestFullscreen) ov.requestFullscreen().catch(() => { }); } catch (e) { }
+  pntScore(); G.raf = requestAnimationFrame(pntFrame);
+}
+function pntResize() {
+  const G = PNT.game; if (!G) return; const dpr = Math.min(2, window.devicePixelRatio || 1); const W = G.cv.clientWidth, H = G.cv.clientHeight;
+  G.cv.width = Math.round(W * dpr); G.cv.height = Math.round(H * dpr); G.dpr = dpr; G.W = W; G.H = H; G.hitY = H * .8;
+  // tile height: the short notes are still easy to tap; one beat is never taller than about 40% of the screen
+  const lens = G.mel.map(x => x.len).sort((a, b) => a - b); const short = lens[Math.floor(lens.length * .15)] || .3;
+  const bt = G.song.beats || []; const beat = bt.length > 1 ? bt[1].s - bt[0].s : .5;
+  G.pps = Math.min(H * .13 / short, H * .4 / beat); G.pps = Math.max(G.pps, H * .16 / beat);
+}
+function pntPlayTile(i) {
+  const G = PNT.game, x = G.mel[i]; if (!G.ctx) return; try { if (G.ctx.state === 'suspended') G.ctx.resume(); } catch (e) { }
+  const from = x.s - .03, upto = (G.mel[i + 1] ? G.mel[i + 1].s : x.e + 4) - .03; const sp = G.practice ? 1 : G.speed;
+  prSchedule(G.ctx, G.master, { song: G.o.acc === 'tune' ? G.tune : G.song, speed: sp, transpose: 0, sound: G.o.sound, at: G.ctx.currentTime + .01, from, to: 1e9, w0: from, w1: upto });
+}
+function pntTap(lane) {
+  const G = PNT.game; if (!G || G.over || G.done || G.paused || G.wait > 0) return; const x = G.mel[G.next]; if (!x) return;
+  const yb = G.hitY - (x.s - G.pos) * G.pps; if (yb < G.H * .12) return; // the next tile is not on the screen yet
+  if (lane === x.lane) {
+    pntPlayTile(G.next); G.hits.push({ i: G.next, t: performance.now() }); G.next++; G.score++; G.started = true; pntScore();
+    if (G.next >= G.mel.length) { G.done = true; setTimeout(() => pntEnd(true), 900); }
+  } else {
+    G.bad = { lane, t: performance.now(), y: yb };
+    if (G.practice) { G.mistakes++; pntScore(); } else if (G.started) pntEnd(false, 'tap'); else G.bad = { lane, t: performance.now(), y: yb, soft: true };
+  }
+}
+function pntScore() {
+  const G = PNT.game; const sc = $('#pt-sc', G.ov); sc.textContent = G.started ? G.score : ''; const pg = $('#pt-pg', G.ov); pg.style.width = (G.next / G.mel.length * 100) + '%';
+}
+function pntPause(on) {
+  const G = PNT.game; if (!G) return; G.paused = on; const pn = $('#pt-pn', G.ov);
+  if (on) { pn.innerHTML = `<div class="pt-card"><h2>Paused</h2><p>${G.score} of ${G.mel.length} tiles</p><div class="btns"><button class="btn primary" id="pt-go2">▶ Continue</button><button class="btn" id="pt-re">↺ Start again</button><button class="btn" id="pt-ex">✕ Close</button></div></div>`;
+    pn.classList.remove('hidden'); $('#pt-go2', pn).onclick = () => pntPause(false); $('#pt-re', pn).onclick = () => pntStart(G.h, G.lv); $('#pt-ex', pn).onclick = () => pntClose(); }
+  else { pn.classList.add('hidden'); if (G.started && !G.practice) G.wait = 1.5; G.last = 0; }
+}
+function pntEnd(won, why) {
+  const G = PNT.game; if (!G || (G.over && !won)) return; G.over = true; const n = G.mel.length;
+  let stars; if (G.practice) stars = won ? (G.mistakes <= 2 ? 3 : G.mistakes <= 8 ? 2 : 1) : 0; else stars = won ? 3 : G.score >= n * 2 / 3 ? 2 : G.score >= n / 3 ? 1 : 0;
+  const rec = { score: G.score, stars, mistakes: G.mistakes, date: todayIso() }; const newBest = G.score > 0 && pntKeepBest(G.h.id, G.lv, rec);
+  if (!won) { try { const o = G.ctx.createOscillator(), g = G.ctx.createGain(); o.type = 'square'; o.frequency.value = 110; g.gain.setValueAtTime(.08, G.ctx.currentTime); g.gain.exponentialRampToValueAtTime(.0001, G.ctx.currentTime + .4); o.connect(g).connect(G.master); o.start(); o.stop(G.ctx.currentTime + .45); } catch (e) { } }
+  const order = ['easy', 'medium', 'hard']; const nx = order[order.indexOf(G.lv) + 1];
+  setTimeout(() => { if (PNT.game !== G) return; const pn = $('#pt-pn', G.ov);
+    pn.innerHTML = `<div class="pt-card"><h2>${won ? 'Hymn complete! 🎉' : why === 'miss' ? 'You missed a tile' : 'Wrong tile'}</h2><div class="pt-st">${pntStars(stars)}</div>
+      <p style="font-size:clamp(16px,2vw,26px);margin:6px 0"><b>${G.score}</b> of ${n} tiles${G.practice ? ` · ${G.mistakes} mistake${G.mistakes === 1 ? '' : 's'}` : ''}</p>${newBest ? '<p><b style="color:#e53935">New best score!</b></p>' : (() => { const b = pntBest(G.h.id, G.lv); return b ? `<p class="small muted">Best: ${b.score} ${pntStars(b.stars)}</p>` : ''; })()}
+      <div class="btns"><button class="btn primary" id="pt-re">↺ Play again</button>${won && nx ? `<button class="btn" id="pt-nx">${PNT_LEVELS[nx].icon} Try ${PNT_LEVELS[nx].name}</button>` : ''}${!won && !G.practice ? '<button class="btn" id="pt-pr">🎓 Practice mode</button>' : ''}<button class="btn" id="pt-ex">✕ Choose another hymn</button></div></div>`;
+    pn.classList.remove('hidden'); $('#pt-re', pn).onclick = () => pntStart(G.h, G.lv); $('#pt-ex', pn).onclick = () => pntClose();
+    const b1 = $('#pt-nx', pn); if (b1) b1.onclick = () => { pntSet().level = nx; save('settings'); pntStart(G.h, nx); };
+    const b2 = $('#pt-pr', pn); if (b2) b2.onclick = () => pntStart(G.h, 'practice'); }, won ? 200 : 900);
+}
+function pntClose(quiet) {
+  const G = PNT.game; if (!G) return; PNT.game = null; cancelAnimationFrame(G.raf); removeEventListener('resize', G.onResize); removeEventListener('keydown', G.onKey, true); document.removeEventListener('visibilitychange', G.onHide);
+  try { G.ctx.close(); } catch (e) { } try { if (document.fullscreenElement) document.exitFullscreen().catch(() => { }); } catch (e) { } G.ov.remove();
+  if (!quiet && CUR_VIEW === 'tiles') renderTiles();
+}
+function pntFrame(t) {
+  const G = PNT.game; if (!G) return; const dt = G.last ? Math.min(.05, (t - G.last) / 1000) : 0; G.last = t;
+  if (G.started && !G.paused && !G.over) {
+    if (G.wait > 0) G.wait -= dt;
+    else { G.pos += dt * G.speed; const x = G.mel[G.next];
+      if (x && G.practice) G.pos = Math.min(G.pos, x.s); // practice: the next tile waits on the line
+      else if (x && !G.done && (G.pos - x.s) * G.pps > G.H - G.hitY + 4) { G.missed = G.next; pntEnd(false, 'miss'); } }
+  }
+  pntDraw(t); G.raf = requestAnimationFrame(pntFrame);
+}
+function pntDraw(t) {
+  const G = PNT.game, c = G.cv.getContext('2d'), W = G.W, H = G.H, lw = W / 4; c.setTransform(G.dpr, 0, 0, G.dpr, 0, 0);
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); c.strokeStyle = '#d9dde4'; c.lineWidth = 1;
+  for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(i * lw + .5, 0); c.lineTo(i * lw + .5, H); c.stroke(); }
+  if (G.practice) { c.fillStyle = '#163a7514'; c.fillRect(0, G.hitY, W, H - G.hitY); }
+  const col = (PNT_COLOURS[G.o.color] || PNT_COLOURS.black)[1]; const gap = Math.max(2, H * .004); const fs = Math.max(12, Math.min(lw * .22, H * .045));
+  if (G.o.keys && innerWidth >= 700) { c.fillStyle = '#9aa3b2'; c.font = `600 ${Math.max(12, fs * .6)}px system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom'; PNT_KEYS.forEach((k, i) => c.fillText(k.toUpperCase(), i * lw + lw / 2, H - 6)); }
+  for (let i = Math.max(0, G.next - 8); i < G.mel.length; i++) {
+    const x = G.mel[i]; const yb = G.hitY - (x.s - G.pos) * G.pps; if (yb < -4) break; const hgt = Math.max(H * .06, x.len * G.pps) - gap; const yt = yb - hgt; if (yt > H) continue;
+    const X = x.lane * lw + gap, w = lw - gap * 2; const tapped = i < G.next;
+    if (tapped) { const hit = G.hits.find(q => q.i === i); const age = hit ? (t - hit.t) / 350 : 1; c.fillStyle = age < 1 ? `rgba(120,170,255,${.55 * (1 - age) + .12})` : '#e9edf3'; }
+    else if (G.missed === i) c.fillStyle = Math.floor(t / 180) % 2 ? '#e53935' : col;
+    else c.fillStyle = col;
+    pntRound(c, X, yt, w, hgt, Math.min(10, lw * .06)); c.fill();
+    if (!tapped && i === 0 && !G.started) { c.fillStyle = '#fff'; c.font = `800 ${fs * 1.1}px system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('START', X + w / 2, yb - hgt / 2); }
+    else if (!tapped && G.o.names) { c.fillStyle = '#ffffffcc'; c.font = `700 ${fs * .8}px system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'bottom'; c.fillText(PNT_NOTE[x.n % 12], X + w / 2, yb - gap * 2); }
+  }
+  if (G.bad) { const age = (t - G.bad.t) / 600; if (age < 1 || G.over) { c.fillStyle = `rgba(229,57,53,${G.over && !G.bad.soft ? .85 : .6 * (1 - age)})`; const hh = H * .14; c.fillRect(G.bad.lane * lw + gap, Math.min(H - hh, Math.max(0, G.bad.y - hh)), lw - gap * 2, hh); } }
+  if (G.wait > 0 && !G.paused) { c.fillStyle = '#163a75'; c.font = `800 ${H * .12}px system-ui,sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(Math.ceil(G.wait), W / 2, H * .45); }
+  if (G.practice && G.started && !G.over && !G.done) { c.fillStyle = '#163a75'; c.font = `600 ${Math.max(12, fs * .6)}px system-ui,sans-serif`; c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillText(`Mistakes: ${G.mistakes}`, 10, H - 6); }
+}
+function pntRound(c, x, y, w, h, r) { r = Math.min(r, w / 2, h / 2); c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
 
 /* ===================== "This week's rehearsal" (v1.8.3): conductor sends a small file on WhatsApp, members open it and practise ===================== */
 function rehPayload(e) {
@@ -8951,7 +9163,9 @@ async function nlExport(I, kind) {
 
 /* ---------- online: unlock codes, update alerts, phone install (GitHub) ---------- */
 const GH = { owner: 'infinitytimetable', repo: 'NAC-Music-Hub', site: 'https://infinitytimetable.github.io/NAC-Music-Hub/', releases: 'https://infinitytimetable.github.io/NAC-Music-Hub/#pc' };
-const LIC_KEY = { kty: 'EC', crv: 'P-256', x: 'MW9HO0OxHts2gKMMGXwdd0aRHJslHv6tRThTAUuF9s0', y: 'LRqM0WPy9RQLxIzyFhoU1jydXH2gOEnqbDmAsHZx8DA' };
+// codes made by either Code Maker are accepted (key 2 added in 1.9.7 – codes already given out keep working)
+const LIC_KEYS = [{ kty: 'EC', crv: 'P-256', x: 'MW9HO0OxHts2gKMMGXwdd0aRHJslHv6tRThTAUuF9s0', y: 'LRqM0WPy9RQLxIzyFhoU1jydXH2gOEnqbDmAsHZx8DA' },
+  { kty: 'EC', crv: 'P-256', x: 'cdwljYlUZpNDGqv1GlZomZAB5t430fE72zwyIWpE4a4', y: 'BZQBebD0ddUaTXfglL8QlG1_T7xeVmxpeyNvaPtVKVI' }];
 const LIC_APPS = { hub: 'NAC Music Hub', studio: 'NAC Programme Studio', projector: 'NAC Service Projector' };
 const SELLER = { name: 'Kay Media GraphiX', wa: '260765454713', email: 'inquirykmg7@gmail.com' };
 const NET = { lic: null, latest: null, installEvt: null };
@@ -8960,8 +9174,11 @@ async function licVerify(code) {
   try {
     const m = String(code || '').replace(/\s+/g, '').match(/^NAC-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/); if (!m) return null;
     if (!(window.crypto && crypto.subtle)) throw new Error('nocrypto');
-    const key = await crypto.subtle.importKey('jwk', LIC_KEY, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-    const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, b64uBytes(m[2]), new TextEncoder().encode(m[1]));
+    let ok = false;
+    for (const jwk of LIC_KEYS) {
+      const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+      if (await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, b64uBytes(m[2]), new TextEncoder().encode(m[1]))) { ok = true; break; }
+    }
     if (!ok) return null;
     const p = JSON.parse(new TextDecoder().decode(b64uBytes(m[1]))); p.code = m[0]; return p;
   } catch (e) { if (e.message === 'nocrypto') throw e; return null; }
@@ -9131,7 +9348,7 @@ OUT.present = p => {
   $('#pp-win').onclick = () => { closeModal(); presentProgram(p, 'window'); };
 };
 OUT.pptx = p => slidesPPTX(buildDeck(p), `Slides - ${p.serviceTitle} ${p.date || ''}`);
-const VIEWS = { picker: renderPicker, home: renderHome, help: renderHelp, choir: renderChoir, programs: renderPrograms, library: renderLibrary, present: renderPresent, cpresent: renderCPresent, workshops: () => { renderWorkshops(); const v = $('#view-workshops'); const w = document.createElement('div'); w.id = 'md-ws'; v.appendChild(w); const d = () => { w.innerHTML = mediaCardHTML('workshops', 'Video and audio player'); bindMediaCard(d); }; d(); }, concerts: () => renderConcerts(), flyers: () => renderFlyers(), tickets: () => renderTickets(), apparel: () => renderApparel(), lyricbooks: () => renderLyricBooks(), settings: () => renderSettingsFolded(), cong: () => renderCong(), practice: () => renderPractice() };
+const VIEWS = { tiles: renderTiles, picker: renderPicker, home: renderHome, help: renderHelp, choir: renderChoir, programs: renderPrograms, library: renderLibrary, present: renderPresent, cpresent: renderCPresent, workshops: () => { renderWorkshops(); const v = $('#view-workshops'); const w = document.createElement('div'); w.id = 'md-ws'; v.appendChild(w); const d = () => { w.innerHTML = mediaCardHTML('workshops', 'Video and audio player'); bindMediaCard(d); }; d(); }, concerts: () => renderConcerts(), flyers: () => renderFlyers(), tickets: () => renderTickets(), apparel: () => renderApparel(), lyricbooks: () => renderLyricBooks(), settings: () => renderSettingsFolded(), cong: () => renderCong(), practice: () => renderPractice() };
 let CUR_VIEW = 'home';
 function showView(name) {
   CUR_VIEW = name; window.scrollTo(0, 0);
