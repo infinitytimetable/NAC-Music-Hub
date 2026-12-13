@@ -372,6 +372,7 @@ body.rx>*:not(#rx):not(#md-rx){display:none!important}
     <button data-view="lyricbooks"><span class="ni">📘</span><span class="nt">Lyric Booklets</span></button>
     <div class="ng">Choir</div>
     <button data-view="choir"><span class="ni">👥</span><span class="nt">Choir</span></button>
+    <button data-view="player"><span class="ni">🎵</span><span class="nt">Music Player</span></button>
     <button data-view="practice"><span class="ni">🎧</span><span class="nt">Practice</span></button>
     <button data-view="tiles"><span class="ni">🎹</span><span class="nt">Piano Tiles</span></button>
     <button data-view="cong"><span class="ni">🙏</span><span class="nt">Congregation</span></button>
@@ -396,6 +397,7 @@ body.rx>*:not(#rx):not(#md-rx){display:none!important}
   <section id="view-apparel" class="view"></section>
   <section id="view-lyricbooks" class="view"></section>
   <section id="view-picker" class="view"></section>
+  <section id="view-player" class="view"></section>
   <section id="view-practice" class="view"></section>
   <section id="view-tiles" class="view"></section>
   <section id="view-cong" class="view"></section>
@@ -4556,6 +4558,7 @@ const TILES = [
   ['📅', 'Plan a rehearsal', 'Calendar, pieces to practise', () => { CH.tab = 'planner'; showView('choir'); }],
   ['✅', 'Take attendance', 'Register for the next rehearsal', () => { CH.tab = 'planner'; const e = (S.rehearsals || []).filter(x => x.date >= todayIso()).sort((a, b) => a.date.localeCompare(b.date))[0] || (S.rehearsals || []).slice(-1)[0]; CH.ev = e ? e.id : null; showView('choir'); }],
   ['👥', 'Choir members', 'Names, voice parts, phones', () => { CH.tab = 'members'; showView('choir'); }],
+  ['🎵', 'Music Player', 'Listen to hymns – playlists, shuffle, repeat', () => showView('player')],
   ['🎧', 'Practice audio', 'Listen to voice parts', () => { CH.tab = 'practice'; showView('choir'); }],
   ['🎹', 'Piano Tiles', 'Play a hymn by tapping the tiles', () => showView('tiles')],
   ['🗂', 'Slide Picker', 'Split a hymn-book PDF, pick slides & pictures', () => showView('picker')],
@@ -6421,13 +6424,13 @@ function parseMidi(buf) {
   const d = new DataView(buf); let p = 0; const str = n => { let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(d.getUint8(p + i)); p += n; return s; };
   const vlq = () => { let v = 0, b; do { b = d.getUint8(p++); v = (v << 7) | (b & 127); } while (b & 128); return v; };
   if (str(4) !== 'MThd') throw new Error('Not a MIDI file'); const hl = d.getUint32(p); p += 4; const fmt = d.getUint16(p), nt = d.getUint16(p + 2), div = d.getUint16(p + 4); p += hl;
-  const tracks = []; const tempos = [{ tick: 0, us: 500000 }]; const tsig = [{ tick: 0, num: 4, den: 4 }]; let lastTick = 0;
+  const tracks = []; const tempos = [{ tick: 0, us: 500000 }]; const tsig = [{ tick: 0, num: 4, den: 4 }]; let lastTick = 0; const lyrT = [];
   for (let t = 0; t < nt && p < buf.byteLength; t++) {
     if (str(4) !== 'MTrk') break; const len = d.getUint32(p); p += 4; const end = p + len; let tick = 0, run = 0; const tr = { name: '', notes: [], program: 0, chans: new Set() }; const on = {};
     while (p < end) {
       tick += vlq(); let st = d.getUint8(p);
       if (st < 0x80) st = run; else { p++; if (st < 0xF0) run = st; }
-      if (st === 0xFF) { const ty = d.getUint8(p++); const l = vlq(); if (ty === 0x03 && !tr.name) tr.name = str(l); else if (ty === 0x04 && !tr.name) tr.name = str(l); else { if (ty === 0x51) tempos.push({ tick, us: (d.getUint8(p) << 16) | (d.getUint8(p + 1) << 8) | d.getUint8(p + 2) }); if (ty === 0x58 && l >= 2) tsig.push({ tick, num: d.getUint8(p), den: Math.pow(2, d.getUint8(p + 1)) }); p += l; } continue; }
+      if (st === 0xFF) { const ty = d.getUint8(p++); const l = vlq(); if (ty === 0x03 && !tr.name) tr.name = str(l); else if (ty === 0x04 && !tr.name) tr.name = str(l); else { if (ty === 0x51) tempos.push({ tick, us: (d.getUint8(p) << 16) | (d.getUint8(p + 1) << 8) | d.getUint8(p + 2) }); if (ty === 0x58 && l >= 2) tsig.push({ tick, num: d.getUint8(p), den: Math.pow(2, d.getUint8(p + 1)) }); if (ty === 0x05) { let x = ''; for (let i = 0; i < l; i++) x += String.fromCharCode(d.getUint8(p + i)); lyrT.push({ tick, x }); } p += l; } continue; }
       if (st === 0xF0 || st === 0xF7) { p += vlq(); continue; }
       const ty = st & 0xF0, ch = st & 15;
       if (ty === 0x90 || ty === 0x80) { const n = d.getUint8(p++), v = d.getUint8(p++); const k = ch * 128 + n;
@@ -6449,7 +6452,7 @@ function parseMidi(buf) {
   // beats and bars (for the count-in, metronome and bar numbers)
   tsig.sort((a, b) => a.tick - b.tick); const beats = []; let tk = 0, bar = 1, bt = 0, guard = 0;
   while (tk <= lastTick + div && guard++ < 20000) { const ts = tsig.filter(x => x.tick <= tk).pop() || tsig[0]; beats.push({ s: sec(tk), bar, beat: bt + 1, num: ts.num }); tk += div * 4 / ts.den; bt++; if (bt >= ts.num) { bt = 0; bar++; } }
-  return { tracks: out, dur, fmt, beats };
+  return { tracks: out, dur, fmt, beats, lyr: lyrT.sort((a, b) => a.tick - b.tick).map(z => ({ s: sec(z.tick), x: z.x })) };
 }
 // the choir player uses the same sounds as Practice (Settings → Sounds & organ)
 function midiSchedule(ctx, dest, song, o) {
@@ -7093,9 +7096,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.1.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎵', 'New: Music Player – just listen to hymns (2.1.0)', 'A new Music Player tab (Hub, Programme Studio and Choir Rehearsal) that looks and works like a real music app. Play a whole book in order or shuffled, or make your own playlists. Each hymn has a cover in the church colour with its number. Tap Show lyrics to see one verse at a time, with the line being sung lighting up. The music keeps playing when you leave the app or lock the phone, with play, pause and next on the lock screen. Repeat the list or one hymn, choose the pause between hymns, set a sleep timer, play every verse, give the player and each playlist its own sound, share playlists, play a programme with 🎧 Listen, and (in the Hub) show the words on the projector. Light by day, dark in night mode. The last chord now holds a little and fades instead of stopping short.'],
   ['🎹', 'Piano Tiles settings are back on phones (2.0.2)', 'On a phone, the bar at the bottom was covering the last part of each page, so the Piano Tiles game settings (sound, instrument, speed) could not be reached. Pages now scroll fully above the bar, and the Game settings open under the Play button.'],
   ['🔁', 'Repeats, 1st and 2nd endings and D.C. al Fine are followed (2.0.2)', 'The music now plays the way the book says: repeat signs, 1st/2nd-time bars, D.C. and D.S. al Fine, and "to Refrain" – in the New English Hymnal and the CHC (CHC 8, 21, 22, 35, 62, 204, 314 and 368 were changed; the others already followed their repeats). The moving score follows too, and shows the second verse line on the repeat where the book has one. More NEH hymns are now read cleanly from the book, including triplets and keyboard parts.'],
   ['🎼', 'New English Hymnal music read from the book (2.0.1)', 'The NEH music is now read note by note from the hymn book itself, so the notes, rhythms and key match the printed score. Hymns that used to stutter or had wrong notes (for example 1, 234 and 237) are corrected, and 35 hymns that had no music now have it – 588 NEH hymns in all.'],
@@ -7219,9 +7223,9 @@ function bindMusicSettings() {
 // EDITION_ID is set by the build for each app; all three share this code but keep their own library and data.
 const EDITIONS = {
   hub: { name: 'NAC Music Hub', db: 'nacMusicHub', tabs: null },
-  studio: { name: 'NAC Programme Studio', db: 'nacProgrammeStudio', tabs: ['home', 'programs', 'library', 'concerts', 'cpresent', 'flyers', 'tickets', 'lyricbooks', 'practice', 'settings', 'help'] },
+  studio: { name: 'NAC Programme Studio', db: 'nacProgrammeStudio', tabs: ['home', 'programs', 'library', 'concerts', 'cpresent', 'flyers', 'tickets', 'lyricbooks', 'player', 'practice', 'settings', 'help'] },
   projector: { name: 'NAC Service Projector', db: 'nacServiceProjector', tabs: ['home', 'present', 'cpresent', 'library', 'settings', 'help'] },
-  rehearsal: { name: 'NAC Choir Rehearsal', db: 'nacChoirRehearsal', tabs: ['home', 'practice', 'tiles', 'library', 'choir', 'settings', 'help'] },
+  rehearsal: { name: 'NAC Choir Rehearsal', db: 'nacChoirRehearsal', tabs: ['home', 'player', 'practice', 'tiles', 'library', 'choir', 'settings', 'help'] },
 };
 const EDITION = { id: (typeof EDITION_ID !== 'undefined' ? EDITION_ID : 'hub'), ...EDITIONS[typeof EDITION_ID !== 'undefined' ? EDITION_ID : 'hub'] };
 const edHas = v => !EDITION.tabs || EDITION.tabs.includes(v);
@@ -7231,7 +7235,7 @@ function applyEdition() {
   $$('#tabs button').forEach(b => { if (!edHas(b.dataset.view)) b.remove(); });
   if (EDITION.id === 'projector') { const b = $('#tabs button[data-view="present"]'); if (b) { const t = b.querySelector('.nt'); (t || b).textContent = 'Service Projection'; } }
   if (EDITION.id !== 'hub') {
-    const keep = { studio: /programme|Find a hymn|concert|flyer|Tickets|Lyric|How to use|Back up/i, projector: /Find a hymn|How to use|Back up/i, rehearsal: /Find a hymn|Piano Tiles|How to use|Back up/i }[EDITION.id];
+    const keep = { studio: /programme|Find a hymn|concert|flyer|Tickets|Lyric|Music Player|How to use|Back up/i, projector: /Find a hymn|How to use|Back up/i, rehearsal: /Find a hymn|Piano Tiles|Music Player|How to use|Back up/i }[EDITION.id];
     for (let i = TILES.length - 1; i >= 0; i--) if (!keep.test(TILES[i][1])) TILES.splice(i, 1);
     if (EDITION.id === 'projector') TILES.unshift(['📥', 'Open a programme', 'From a hub file, a PDF or a Word document', () => { showView('present'); setTimeout(importProgramDialog, 50); }], ['▶', 'Present', 'Services and concerts on the projector', () => showView('present')], ['🎬', 'Video and audio', 'Play on the projector or this screen', () => { showView('present'); setTimeout(() => $('#md-wrap') && $('#md-wrap').scrollIntoView({ behavior: 'smooth' }), 100); }]);
     if (EDITION.id === 'rehearsal') TILES.unshift(['📩', 'This week’s rehearsal', 'Open the rehearsal file from your conductor', () => rehOpenDialog()], ['🎧', 'Practise a song', 'Hear all voices or your own part', () => showView('practice')], ['📅', 'Plan a rehearsal', 'Conductors: songs, notes, attendance', () => { CH.tab = 'planner'; showView('choir'); }], ['📊', 'Attendance report', 'Who came, by voice part', () => { CH.tab = 'report'; showView('choir'); }]);
@@ -9030,6 +9034,620 @@ body.night .pr2-strip.master{background:#1d2a40;border-color:#33496d}
   .pr2-inst{max-width:150px;justify-self:end;min-height:34px;padding:0 10px}.pr2-tog{min-height:34px}.pr2-tog.mute{width:38px}
 }`;
 (() => { const s = document.createElement('style'); s.textContent = PR2_CSS; document.head.appendChild(s); })();
+/* ===================== 2.1.0 Music Player – listen to hymns
+   A whole book in order or shuffled, your own playlists, repeat, pause between hymns, sleep timer,
+   all verses, its own sound (and per playlist), share playlists, Listen from Programs, projector.
+   Each hymn is prepared as one audio track first, so it keeps playing in the background and with the
+   screen locked, with play / pause / next on the lock screen. Lyrics (optional) show one verse at a time
+   and the line being sung lights up. Light by day, dark in night mode. ===================== */
+const ML = { tab: 'books', src: 'NEH', q: '', queue: [], idx: -1, full: false, pl: null, tok: 0, track: null, loading: false, cache: new Map(), songs: new Map() };
+const ML_AUDIO = (() => { const a = new Audio(); a.preload = 'auto'; a.setAttribute('playsinline', ''); a.setAttribute('webkit-playsinline', ''); return a; })();
+function mlSet() {
+  const d = { sound: '', speed: 1, transpose: 0, vol2: 1, gap: 2, allVerses: false, shuffle: false, repeat: 'off', lyrics: false, color: '#1f4e9c', playlists: [] };
+  const o = S.settings.player = S.settings.player || {}; for (const k in d) if (o[k] === undefined) o[k] = d[k]; return o;
+}
+function mlSave() { save('settings'); }
+function mlCurPlaylist() { return ML.playingList ? mlSet().playlists.find(p => p.id === ML.playingList) : null; }
+function mlSound() { const pl = mlCurPlaylist(); return (pl && pl.sound) || mlSet().sound || sndSet().main; }
+function mlHas(h) { return !!h && practiceHas(h); }
+function mlBook(src) { return S.hymns.filter(h => (src === 'all' || h.source === src) && mlHas(h)).sort((a, b) => (a.source || '').localeCompare(b.source || '') || (parseFloat(a.number) || 0) - (parseFloat(b.number) || 0)); }
+function mlBooks() { return ['NEH', ...Object.keys(SOURCES).filter(k => k !== 'NEH' && S.hymns.some(h => h.source === k && mlHas(h))), 'all']; }
+function mlLyrics(h) { const l = h && getLyrics(h, 'English'); return l && (l.verses || []).some(v => (v || '').trim()) ? l : null; }
+function mlShuffle(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function mlFmt(s) { s = Math.max(0, Math.round(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function mlPlaying() { return !ML_AUDIO.paused && !!ML.track; }
+function mlCur() { const it = ML.queue[ML.idx]; return it ? hymnById(it.id) : null; }
+function mlNum(h) { const n = String(h && h.number != null && h.source !== 'Leaflet' ? h.number : '').trim(); return n || '♪'; }
+// colours: the church colour (changeable), lighter for the day, deeper for night mode
+function mlMix(hex, t, to) { const p = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16)); const a = p(/^#[0-9a-f]{6}$/i.test(hex) ? hex : '#1f4e9c'), b = p(to); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); }
+function mlVars() { const c = mlSet().color; return `--c:${c};--c2:${mlMix(c, .35, '#000000')};--tl:${mlMix(c, .86, '#ffffff')};--td:${mlMix(c, .72, '#11161f')}`; }
+
+/* ---------- the cover: church colour, music notes, hymn number ---------- */
+const ML_NOTES = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'><g fill='#fff'><g opacity='.16'><ellipse cx='26' cy='52' rx='8.5' ry='6' transform='rotate(-22 26 52)'/><rect x='32' y='14' width='3' height='38'/><path d='M35 14c8 5 15 9 14 20-3-7-8-10-14-11z'/></g><g opacity='.12'><ellipse cx='96' cy='118' rx='8' ry='5.6' transform='rotate(-22 96 118)'/><ellipse cx='128' cy='110' rx='8' ry='5.6' transform='rotate(-22 128 110)'/><rect x='102' y='82' width='3' height='36'/><rect x='134' y='74' width='3' height='36'/><path d='M102 82l35-8v7l-35 8z'/></g><g opacity='.09'><ellipse cx='120' cy='40' rx='7' ry='5' transform='rotate(-22 120 40)'/><rect x='125' y='10' width='2.6' height='30'/></g><g opacity='.1'><ellipse cx='40' cy='138' rx='6.5' ry='4.6' transform='rotate(-22 40 138)'/><rect x='45' y='110' width='2.4' height='28'/><path d='M47 110c6 4 11 7 10 15-2-5-6-7-10-8z'/></g></g></svg>`);
+function mlCoverHTML(h, size) {
+  const n = mlNum(h); const long = n.length > 3;
+  return `<div class="mlx-cover ${size || ''}"><span class="mlx-bk">${esc(h ? (h.source || '') : 'NAC')}</span><b class="mlx-no ${long ? 'long' : ''}">${esc(n)}</b>${size === 'big' && h ? `<span class="mlx-ct">${esc(h.title)}</span>` : ''}</div>`;
+}
+async function mlArtwork(h) { // a picture for the lock screen
+  try {
+    const c = mlSet().color, n = mlNum(h);
+    const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='512' height='512'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='${mlMix(c, .12, '#ffffff')}'/><stop offset='1' stop-color='${mlMix(c, .35, '#000000')}'/></linearGradient></defs><rect width='512' height='512' fill='url(#g)'/><image href='${ML_NOTES}' width='512' height='512'/><text x='256' y='${n.length > 3 ? 300 : 320}' text-anchor='middle' font-family='Arial,Helvetica,sans-serif' font-weight='800' font-size='${n.length > 3 ? 130 : 200}' fill='#fff'>${esc(n)}</text><text x='256' y='96' text-anchor='middle' font-family='Arial,Helvetica,sans-serif' font-weight='700' font-size='40' fill='rgba(255,255,255,.85)'>${esc(h.source || '')}</text></svg>`;
+    const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); await img.decode();
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512; cv.getContext('2d').drawImage(img, 0, 0); return cv.toDataURL('image/png');
+  } catch (e) { return null; }
+}
+
+/* ---------- preparing a hymn as one audio track (all its verses, a breath between, the pause after) ---------- */
+async function mlSong(h) {
+  if (ML.songs.has(h.id)) return ML.songs.get(h.id);
+  let song = null; try { const buf = await prBuffer(h); if (buf) { song = parseMidi(buf); prParts(song, h); } } catch (e) { console.warn(e); }
+  if (!song || !song.tracks.length) return null;
+  song.tracks.forEach(t => { t.vol = 1; t.mute = false; t.solo = false; });
+  // the last chord is held a little longer and fades away, instead of stopping short
+  const end = Math.max(...song.tracks.flatMap(t => t.notes.map(n => n.e)), 0);
+  const last = song.tracks.flatMap(t => t.notes).filter(n => n.e >= end - .06);
+  const len = Math.max(...last.map(n => n.e - n.s), .5); const ext = Math.min(2.2, Math.max(.8, len * .7));
+  last.forEach(n => { n.e += ext; }); song.fadeFrom = end; song.dur = end + ext;
+  ML.songs.set(h.id, song); if (ML.songs.size > 6) ML.songs.delete(ML.songs.keys().next().value);
+  return song;
+}
+function mlVerses(it, h) {
+  if (it.verses && it.verses.length) return it.verses.slice();
+  const L = mlLyrics(h); const n = L ? L.verses.filter(v => (v || '').trim()).length : 1;
+  return mlSet().allVerses ? Array.from({ length: Math.max(1, n) }, (_, i) => i + 1) : [1];
+}
+function mlBuild(it) {
+  const h = hymnById(it.id); if (!h) return Promise.resolve(null); const o = mlSet(); const vs = mlVerses(it, h); const snd = mlSound();
+  const key = [h.id, vs.join(','), snd, o.speed, o.transpose, o.gap].join('|');
+  if (ML.cache.has(key)) return ML.cache.get(key);
+  const job = (async () => {
+    const song = await mlSong(h); if (!song) return null;
+    await sndPrepare(sndUsed(song, snd));
+    const sr = 44100, sp = o.speed, vlen = song.dur / sp + .08;
+    const ctx = new OfflineAudioContext(1, Math.ceil(vlen * sr), sr);
+    const master = ctx.createGain(); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 3; lim.ratio.value = 20; lim.attack.value = .002; lim.release.value = .12; master.connect(lim).connect(ctx.destination);
+    master.gain.setValueAtTime(1.3, 0); master.gain.setValueAtTime(1.3, .05 + song.fadeFrom / sp); master.gain.exponentialRampToValueAtTime(.0008, .05 + song.dur / sp);
+    prSchedule(ctx, master, { song, speed: sp, transpose: o.transpose, sound: snd, my: '', mode: 'all', at: .05, from: 0, to: song.dur, noRhythm: true });
+    const one = (await ctx.startRendering()).getChannelData(0);
+    const breath = Math.round(.45 * sr), step = one.length + breath, n = vs.length, tail = Math.round(o.gap * sr);
+    const total = step * (n - 1) + one.length + tail; const ab = new AudioBuffer({ length: total, numberOfChannels: 1, sampleRate: sr }); const pcm = ab.getChannelData(0);
+    for (let k = 0; k < n; k++) pcm.set(one, k * step);
+    return { key, id: h.id, url: URL.createObjectURL(wavBlob(ab)), verses: vs, n, step: step / sr, vlen: one.length / sr, music: (step * (n - 1) + one.length) / sr, total: total / sr, song, speed: sp };
+  })();
+  job.catch(() => ML.cache.delete(key));
+  ML.cache.set(key, job);
+  while (ML.cache.size > 3) { const [k, p] = ML.cache.entries().next().value; ML.cache.delete(k); p.then(t => { if (t && (!ML.track || ML.track.url !== t.url)) URL.revokeObjectURL(t.url); }).catch(() => { }); }
+  return job;
+}
+// where are we: which verse, and how far into the music of that verse
+function mlWhere(t) { const tr = ML.track; if (!tr) return { k: 0, pos: 0, w: 0 }; t = t ?? ML_AUDIO.currentTime; const k = Math.min(tr.n - 1, Math.max(0, Math.floor(t / tr.step))); const w = t - k * tr.step; return { k, pos: Math.min(tr.vlen, Math.max(0, w)) * tr.speed, w }; }
+
+/* ---------- playing ---------- */
+let ML_SILENT = null;
+function mlUnlock() { // let phones play the next hymns later, even from the background
+  if (ML.unlocked) return; ML.unlocked = true;
+  try { if (!ML_SILENT) { const ab = new AudioBuffer({ length: 2205, numberOfChannels: 1, sampleRate: 22050 }); ML_SILENT = URL.createObjectURL(wavBlob(ab)); } ML_AUDIO.src = ML_SILENT; const p = ML_AUDIO.play(); if (p) p.catch(() => { }); } catch (e) { }
+}
+function mlStartQueue(items, start = 0, opts = {}) {
+  mlUnlock(); const o = mlSet();
+  let q = items.map(x => typeof x === 'string' ? { id: x } : x).filter(x => mlHas(hymnById(x.id)));
+  if (!q.length) return toast('None of these hymns has music yet');
+  start = Math.max(0, Math.min(q.length - 1, start));
+  ML.base = q.slice(); ML.playingList = opts.list || null; ML.label = opts.label || '';
+  if (o.shuffle && !opts.noShuffle) { const first = q[start]; q = [first, ...mlShuffle(q.filter((x, i) => i !== start))]; start = 0; }
+  ML.queue = q; ML.idx = start; ML.full = true;
+  if (CUR_VIEW === 'player') renderPlayer();
+  mlGo(0);
+}
+async function mlGo(t0 = 0, play = true) {
+  const it = ML.queue[ML.idx]; if (!it) return; const tok = ++ML.tok;
+  try { prStop(); } catch (e) { }
+  ML.loading = true; ML_AUDIO.pause(); mlRefresh();
+  let tr = null; try { tr = await mlBuild(it); } catch (e) { console.warn(e); }
+  if (tok !== ML.tok) return; ML.loading = false;
+  if (!tr) { const h = hymnById(it.id); toast(`${h ? hymnRef(h) : 'A hymn'} could not be played – skipped`); ML.queue.splice(ML.idx, 1); if (ML.idx >= ML.queue.length) { ML.idx = ML.queue.length - 1; mlRefresh(); return; } return mlGo(0, play); }
+  ML.track = tr; ML.lyKey = null; const a = ML_AUDIO;
+  if (a.src !== tr.url) { a.src = tr.url; await new Promise(r => { if (a.readyState >= 1) r(); else { a.addEventListener('loadedmetadata', r, { once: true }); setTimeout(r, 3000); } }); }
+  if (tok !== ML.tok) return;
+  try { a.currentTime = Math.min(Math.max(0, t0), Math.max(0, tr.total - .2)); } catch (e) { }
+  a.volume = Math.max(0, Math.min(1, mlSet().vol2)); ML.sleepFading = false;
+  if (play) { try { await a.play(); } catch (e) { toast('Tap ▶ to start the music'); } }
+  mlRefresh(); mlMedia(); mlProject(true);
+  clearTimeout(ML.preT); ML.preT = setTimeout(mlPreloadNext, 1500);
+}
+function mlPreloadNext() { const n = ML.queue[ML.idx + 1] || (mlSet().repeat === 'all' ? ML.queue[0] : null); if (n && n !== ML.queue[ML.idx]) mlBuild(n).catch(() => { }); }
+function mlToggle() {
+  mlUnlock();
+  if (ML.loading) return;
+  if (mlPlaying()) { ML_AUDIO.pause(); return; }
+  if (ML.track && ML.queue[ML.idx] && ML.queue[ML.idx].id === ML.track.id && ML_AUDIO.src === ML.track.url) { ML_AUDIO.play().catch(() => { }); return; }
+  if (ML.queue.length) return mlGo(0);
+  const l = mlBook(ML.src); if (!l.length) return toast('No hymns with music in this book');
+  mlStartQueue(l.map(h => h.id), 0, { label: SOURCES[ML.src] || 'All hymns' });
+}
+function mlStop() { ML.tok++; ML_AUDIO.pause(); ML.loading = false; mlRefresh(); }
+function mlNext(skip, auto) {
+  const o = mlSet(); if (!ML.queue.length) return;
+  let i = ML.idx + 1;
+  if (i >= ML.queue.length) {
+    if (o.repeat === 'all' || !auto) { if (o.shuffle && ML.base && ML.base.length > 1) ML.queue = mlShuffle(ML.base); i = 0; }
+    else { ML_AUDIO.pause(); try { ML_AUDIO.currentTime = 0; } catch (e) { } mlRefresh(); mlProject(false); return toast('End of the list'); }
+  }
+  ML.idx = i; mlGo(0);
+}
+function mlPrev() {
+  const a = ML_AUDIO; const w = mlWhere();
+  if (ML.track && (w.w > 3 || w.k > 0)) { a.currentTime = w.w > 3 ? w.k * ML.track.step : (w.k - 1) * ML.track.step; mlLyricsTick(true); return; }
+  if (ML.idx > 0) { ML.idx--; mlGo(0); } else if (ML.track) a.currentTime = 0;
+}
+function mlVerseJump(d) { const tr = ML.track; if (!tr) return; const k = Math.max(0, Math.min(tr.n - 1, mlWhere().k + d)); ML_AUDIO.currentTime = k * tr.step; mlLyricsTick(true); }
+// change speed, key, sound or verses: prepare the hymn again and carry on from the same place
+function mlRebuild() {
+  if (!ML.track || !ML.queue[ML.idx]) { mlRefresh(); return; }
+  const w = mlWhere(); const old = ML.track; const was = mlPlaying() || ML.loading; const o = mlSet();
+  const it = ML.queue[ML.idx]; const nvs = mlVerses(it, hymnById(it.id)).length; const k = Math.min(w.k, nvs - 1);
+  const nvlen = old.vlen * old.speed / o.speed; const within = Math.min((w.w || 0) * old.speed / o.speed, nvlen);
+  mlGo(k * (nvlen + .45) + within, was);
+}
+ML_AUDIO.addEventListener('ended', () => {
+  const o = mlSet(); if (!ML.track || ML_AUDIO.src !== ML.track.url) return;
+  if (ML.sleepEnd) { ML.sleepEnd = null; mlRefresh(); return toast('Sleep timer: stopped after the hymn'); }
+  if (ML.sleepAt && Date.now() >= ML.sleepAt) { ML.sleepAt = null; mlRefresh(); return toast('Sleep timer: stopped'); }
+  if (o.repeat === 'one') { ML_AUDIO.currentTime = 0; ML_AUDIO.play().catch(() => { }); return; }
+  mlNext(false, true);
+});
+ML_AUDIO.addEventListener('play', () => { mlRefresh(); mlTickLoop(); try { navigator.mediaSession.playbackState = 'playing'; } catch (e) { } });
+ML_AUDIO.addEventListener('pause', () => { mlRefresh(); try { navigator.mediaSession.playbackState = 'paused'; } catch (e) { } });
+ML_AUDIO.addEventListener('timeupdate', () => { mlTick(); mlPosState(); });
+// Practice and Piano Tiles pause the player (one sound at a time)
+prPlay = (o => async function (...a) { if (mlPlaying()) ML_AUDIO.pause(); return o.apply(this, a); })(prPlay);
+if (typeof pntStart === 'function') pntStart = (o => async function (...a) { if (mlPlaying()) ML_AUDIO.pause(); return o.apply(this, a); })(pntStart);
+
+/* ---------- lock screen / notification controls ---------- */
+function mlMedia() {
+  if (!('mediaSession' in navigator)) return; const h = mlCur(); if (!h) return; const ms = navigator.mediaSession;
+  const meta = (art) => { try { ms.metadata = new MediaMetadata({ title: h.title, artist: hymnRef(h), album: ML.label || 'NAC Music Player', artwork: art ? [{ src: art, sizes: '512x512', type: 'image/png' }] : [] }); } catch (e) { } };
+  meta(null); const id = h.id; mlArtwork(h).then(art => { if (art && mlCur() && mlCur().id === id) meta(art); });
+  if (!ML.msReady) { ML.msReady = true; const set = (k, f) => { try { ms.setActionHandler(k, f); } catch (e) { } };
+    set('play', () => mlToggle()); set('pause', () => ML_AUDIO.pause()); set('stop', () => ML_AUDIO.pause());
+    set('previoustrack', () => mlPrev()); set('nexttrack', () => mlNext(true));
+    set('seekto', d => { if (d && d.seekTime != null) ML_AUDIO.currentTime = d.seekTime; });
+    set('seekbackward', () => { ML_AUDIO.currentTime = Math.max(0, ML_AUDIO.currentTime - 10); }); set('seekforward', () => { ML_AUDIO.currentTime = Math.min(ML_AUDIO.duration || 0, ML_AUDIO.currentTime + 10); }); }
+}
+function mlPosState() { try { const a = ML_AUDIO; if ('mediaSession' in navigator && ML.track && a.duration && isFinite(a.duration) && navigator.mediaSession.setPositionState) navigator.mediaSession.setPositionState({ duration: a.duration, position: Math.min(a.currentTime, a.duration), playbackRate: 1 }); } catch (e) { } }
+
+/* ---------- lyrics: one verse at a time, the line being sung lights up ---------- */
+function mlSyl(word) { let w = word.toLowerCase().replace(/[^a-z]/g, ''); if (!w) return 0; if (w.length <= 3) return 1; w = w.replace(/(?:[^laeiouy]es|[^laeiouy]ed|[^laeiouy]e)$/, '').replace(/^y/, ''); const m = w.match(/[aeiouy]{1,2}/g); return Math.max(1, m ? m.length : 1); }
+function mlSylLine(s) { return s.split(/[\s\-–—]+/).reduce((a, w) => a + mlSyl(w), 0); }
+function mlSplitLines(text) {
+  text = (text || '').trim(); if (!text) return [];
+  const lines = text.split(/\n+/).map(x => x.trim()).filter(Boolean);
+  if (lines.length > 1) return lines;
+  // written as one paragraph: break at the punctuation, then keep each line short enough to read
+  const parts = text.match(/[^.;:!?]+[.;:!?]*["'’”)]*/g) || [text]; const out = [];
+  parts.map(x => x.trim()).filter(Boolean).forEach(p => {
+    if (p.split(/\s+/).length <= 10) { out.push(p); return; }
+    let cur = '';
+    p.split(/,\s+/).forEach((c, i, all) => { c = c + (i < all.length - 1 ? ',' : ''); const n = (cur + ' ' + c).trim(); if (cur && n.split(/\s+/).length > 10) { out.push(cur); cur = c; } else cur = n; });
+    if (cur) { const w = cur.split(/\s+/); if (w.length > 12) { const m = Math.ceil(w.length / 2); out.push(w.slice(0, m).join(' '), w.slice(m).join(' ')); } else out.push(cur); }
+  });
+  return out;
+}
+function mlOnsets(song, T) {
+  const clean = a => [...new Set(a.map(s => Math.round(s * 50) / 50))].sort((x, y) => x - y).filter((s, i, a) => !i || s - a[i - 1] > .06);
+  if (!song._mel) { const t = song.tracks.find(x => x.part === 'S') || song.tracks.slice().sort((a, b) => b.avg - a.avg)[0]; song._mel = clean(t ? t.notes.map(n => n.s) : []);
+    song._lyr = clean((song.lyr || []).filter(z => z.s <= song.fadeFrom + .01 && z.x.trim() && !/^\s*\d+\.?\s*$/.test(z.x) && !/^[@%]/.test(z.x)).map(z => z.s)); }
+  // the words in the music file are exact – but only when they cover most of the verse
+  return song._lyr.length >= 8 && song._lyr.length >= T * .7 && song._lyr.length <= T * 1.6 ? song._lyr : song._mel;
+}
+function mlVerseLines(h, vno) {
+  const L = mlLyrics(h); if (!L) return null; const v = L.verses[vno - 1]; if (!(v || '').trim()) return null;
+  const lines = mlSplitLines(v).map(t => ({ t, ch: false })); if ((L.chorus || '').trim()) mlSplitLines(L.chorus).forEach(t => lines.push({ t, ch: true }));
+  return lines;
+}
+function mlLineTimes(song, lines) {
+  const c = lines.map(l => mlSylLine(l.t)); const T = c.reduce((a, x) => a + x, 0) || 1; const ons = mlOnsets(song, T), K = ons.length;
+  let cum = 0; return c.map(x => { const i = Math.min(K - 1, Math.round(cum * K / T)); cum += x; return K ? ons[Math.max(0, i)] : 0; });
+}
+function mlLyricsHTML() {
+  const h = mlCur(); const tr = ML.track && ML.track.id === (h && h.id) ? ML.track : null; if (!h) return '';
+  const k = tr ? mlWhere().k : 0; const vno = tr ? tr.verses[k] : ((ML.queue[ML.idx].verses || [1])[0]);
+  const lines = mlVerseLines(h, vno);
+  if (!lines) return `<div class="mlx-lyr empty"><p>No words for this hymn yet.</p><small>Add them in the Hymn Library.</small></div>`;
+  const n = tr ? tr.n : 1;
+  return `<div class="mlx-lyr" id="mlx-lyr"><div class="mlx-lv">${n > 1 ? `<button type="button" class="mlx-vb" data-mlvj="-1" ${k ? '' : 'disabled'} aria-label="Previous verse">‹</button>` : ''}<span>Verse ${vno}${n > 1 ? ` <small>· ${k + 1} of ${n}</small>` : ''}</span>${n > 1 ? `<button type="button" class="mlx-vb" data-mlvj="1" ${k < n - 1 ? '' : 'disabled'} aria-label="Next verse">›</button>` : ''}</div>
+    <div class="mlx-lines">${lines.map((l, i) => `${l.ch && (i === 0 || !lines[i - 1].ch) ? '<div class="mlx-chl">Chorus</div>' : ''}<div class="mlx-ll ${l.ch ? 'ch' : ''}" data-mll="${i}">${esc(l.t)}</div>`).join('')}</div></div>`;
+}
+function mlLyricsTick(force) {
+  const tr = ML.track; const h = mlCur(); if (!tr || !h || tr.id !== h.id || !mlSet().lyrics) return;
+  const w = mlWhere(); const key = h.id + ':' + w.k + ':' + tr.key;
+  if (ML.lyKey !== key || force) {
+    const art = $('#mlx-art'); if (art && (ML.lyKey === null || (ML.lyKey && ML.lyKey !== key) || force)) { art.innerHTML = mlLyricsHTML(); mlBindLyr(); }
+    ML.lyKey = key; const lines = mlVerseLines(h, tr.verses[w.k]); ML.lyTimes = lines ? mlLineTimes(tr.song, lines) : []; ML.lyOn = -2;
+  }
+  const el = $('#mlx-lyr'); if (!el) return; const ts = ML.lyTimes || [];
+  let on = -1; for (let i = 0; i < ts.length; i++) if (ts[i] <= w.pos + .12) on = i;
+  if (w.w > tr.vlen) on = -1; // the breath between verses
+  if (on === ML.lyOn) return; ML.lyOn = on;
+  $$('.mlx-ll', el).forEach((x, i) => { x.classList.toggle('on', i === on); x.classList.toggle('past', i < on); });
+  const cur = $('.mlx-ll.on', el); const sc = $('.mlx-lines', el);
+  if (cur && sc) sc.scrollTo({ top: Math.max(0, cur.offsetTop - sc.offsetTop - sc.clientHeight / 2 + cur.offsetHeight / 2), behavior: 'smooth' });
+  else if (sc && on < 0 && w.w < 1) sc.scrollTo({ top: 0 });
+}
+function mlBindLyr() { $$('[data-mlvj]').forEach(b => b.onclick = () => mlVerseJump(+b.dataset.mlvj)); }
+
+/* ---------- the clock: progress, words, sleep timer, projector ---------- */
+function mlTickLoop() { cancelAnimationFrame(ML.raf); const f = () => { mlTick(); if (mlPlaying() && !document.hidden) ML.raf = requestAnimationFrame(f); }; ML.raf = requestAnimationFrame(f); }
+function mlTick() {
+  const a = ML_AUDIO, tr = ML.track; if (!tr || !mlCur() || tr.id !== mlCur().id) return; const t = a.currentTime, d = tr.total;
+  const sk = $('#mlx-seek'); if (sk && !ML.seeking) { sk.max = d.toFixed(2); sk.value = t; sk.style.setProperty('--p', (t / Math.max(.01, d) * 100).toFixed(2) + '%'); }
+  const tt = $('#mlx-t'); if (tt) tt.textContent = mlFmt(t);
+  const nb = $('#mlx-nowfill'); if (nb) nb.style.width = (t / Math.max(.01, d) * 100).toFixed(1) + '%';
+  mlLyricsTick();
+  if (ML.sleepAt && Date.now() >= ML.sleepAt && mlPlaying() && !ML.sleepFading) { // fade out gently, then stop
+    ML.sleepFading = true; const v0 = a.volume; let i = 0; const iv = setInterval(() => { i++; a.volume = Math.max(0, v0 * (1 - i / 8)); if (i >= 8) { clearInterval(iv); a.pause(); a.volume = v0; ML.sleepAt = null; ML.sleepFading = false; mlRefresh(); toast('Sleep timer: stopped'); } }, 500);
+  }
+  if (ML.proj) mlProjectTick();
+}
+function mlProject(fresh) {
+  if (!ML.proj || !edHas('present')) return; const h = mlCur(); if (!h) return;
+  const slides = itemSlides({ name: 'Hymn' }, { hymnId: h.id, title: '', language: 'English', performer: '', cong: true, slide: 'full', verses: null });
+  ML.pdeck = { slides, segs: [{ name: 'Hymn', mode: 'all', start: 0, end: slides.length - 1, items: [{ start: 0, end: slides.length - 1, label: hymnRef(h) }] }] };
+  ML.pslide = -1; mlProjectTick(true);
+}
+function mlProjectTick(force) {
+  const tr = ML.track; if (!ML.pdeck || !tr) return; const sl = ML.pdeck.slides; const w = mlWhere(); const v = String(tr.verses[w.k]);
+  let g = []; sl.forEach((s, i) => { if (s.label === v) g.push(i); }); const after = g.length ? g[g.length - 1] + 1 : 0; for (let i = after; i < sl.length && sl[i].label === 'Chorus'; i++) g.push(i);
+  if (!g.length) g = [0]; const f = Math.min(.999, w.pos / Math.max(.01, tr.song.fadeFrom || tr.song.dur)); const k = g[Math.floor(f * g.length)];
+  if (k === ML.pslide && !force) return; ML.pslide = k;
+  pvChannel(); PV.deck = ML.pdeck; PV.prog = null; PV.idx = k; PV.black = false; PV.hold = false;
+  if (PV.remote) pvSend(); else if ($('#present .stage')) pvRender();
+}
+async function mlProjToggle() {
+  ML.proj = !ML.proj;
+  if (ML.proj) { pvChannel(); if (!PV.remote) { await openProjectorWindow(); showView('player'); } mlProject(true); toast('The words now follow on the projector'); }
+  else toast('Words on the projector: off');
+  mlRefresh();
+}
+
+/* ---------- screens ---------- */
+function renderPlayer() {
+  const v = $('#view-player'); if (!v) return; const h = mlCur(); if (!h) ML.full = false;
+  v.innerHTML = `<div class="mlx ${ML.full && h ? 'full' : ''}" style="${mlVars()}">
+    <aside class="mlx-lib"><div class="mlx-head"><div><h2>Music Player</h2><p>Listen to hymns</p></div>${h ? `<button type="button" class="mlx-pill" id="mlx-open" title="Now playing"><span class="mlx-eq ${mlPlaying() ? 'on' : ''}"><i></i><i></i><i></i></span>Now playing</button>` : ''}</div>
+      <div class="mlx-seg"><button type="button" data-mltab="books" class="${ML.tab === 'books' ? 'on' : ''}">Books</button><button type="button" data-mltab="lists" class="${ML.tab === 'lists' ? 'on' : ''}">Playlists</button></div>
+      <div id="ml-lib"></div></aside>
+    <section class="mlx-stage" id="mlx-stage"></section>
+    <div class="mlx-now ${h && !ML.full ? '' : 'hidden'}" id="mlx-now"></div></div>`;
+  $$('[data-mltab]', v).forEach(b => b.onclick = () => { ML.tab = b.dataset.mltab; ML.pl = null; renderPlayer(); });
+  const op = $('#mlx-open'); if (op) op.onclick = () => { ML.full = true; renderPlayer(); };
+  if (ML.tab === 'books') mlDrawBooks(); else mlDrawLists();
+  mlDrawStage(); mlDrawNow();
+}
+function mlRowHTML(x, extra, on) {
+  const cur = mlCur(); const isCur = cur && cur.id === x.id && (on === undefined || on);
+  return `<div class="mlx-row ${isCur ? 'on' : ''}"><button type="button" class="mlx-go" ${extra}>${mlCoverHTML(x, 'sm')}<span class="mlx-rt"><b>${esc(x.title)}</b><small>${esc(hymnRef(x))}</small></span>${isCur ? `<span class="mlx-eq ${mlPlaying() ? 'on' : ''}"><i></i><i></i><i></i></span>` : ''}</button>`;
+}
+function mlDrawBooks() {
+  const box = $('#ml-lib'); if (!box) return; const keys = mlBooks(); if (!keys.includes(ML.src)) ML.src = keys[0];
+  box.innerHTML = `<div class="mlx-books">${keys.map(k => { const n = mlBook(k).length; return `<button type="button" class="mlx-book ${ML.src === k ? 'on' : ''}" data-mlsrc="${k}"><b>${k === 'all' ? 'All' : esc(k)}</b><small>${esc(k === 'all' ? 'Every book' : SOURCES[k] || k)}</small><span>${n} hymn${n === 1 ? '' : 's'}</span></button>`; }).join('')}</div>
+    <div class="mlx-tools"><button type="button" class="mlx-bigbtn" id="ml-bookplay">${PR_ICO.play}<span>Play in order</span></button><button type="button" class="mlx-bigbtn alt" id="ml-bookshuf">🔀<span>Shuffle</span></button></div>
+    <div class="mlx-search"><span>🔎</span><input type="search" id="ml-q" value="${esc(ML.q)}" placeholder="Number, title or words"></div>
+    <div class="mlx-list" id="ml-list"></div>`;
+  const draw = () => {
+    let l = mlBook(ML.src); const q = ML.q.trim();
+    if (q) { const ids = new Set(searchHymns(q, ML.src === 'all' ? '' : ML.src, 400).map(x => x.id)); l = l.filter(x => ids.has(x.id)); }
+    const el = $('#ml-list'); if (!el) return; const st = el.scrollTop;
+    el.innerHTML = l.slice(0, 700).map(x => mlRowHTML(x, `data-mlh="${esc(x.id)}"`) + `<button type="button" class="mlx-add" data-mladd="${esc(x.id)}" title="Add to a playlist" aria-label="Add to a playlist">＋</button></div>`).join('') || '<p class="mlx-none">No hymns with music found.</p>';
+    el.scrollTop = st;
+    $$('[data-mlh]', el).forEach(b => b.onclick = () => { const all = l.map(x => x.id); mlStartQueue(all, all.indexOf(b.dataset.mlh), { label: SOURCES[ML.src] || 'All hymns' }); });
+    $$('[data-mladd]', el).forEach(b => b.onclick = e => { e.stopPropagation(); mlAddToPlaylist([b.dataset.mladd]); });
+  };
+  draw(); ML.drawList = draw;
+  $('#ml-q').oninput = e => { ML.q = e.target.value; clearTimeout(ML.qt); ML.qt = setTimeout(draw, 250); };
+  $$('[data-mlsrc]', box).forEach(b => b.onclick = () => { ML.src = b.dataset.mlsrc; mlDrawBooks(); });
+  $('#ml-bookplay').onclick = () => { const l = mlBook(ML.src); mlStartQueue(l.map(x => x.id), 0, { label: SOURCES[ML.src] || 'All hymns', noShuffle: true }); };
+  $('#ml-bookshuf').onclick = () => { mlStartQueue(mlShuffle(mlBook(ML.src)).map(x => x.id), 0, { label: (SOURCES[ML.src] || 'All hymns') + ' · shuffled', noShuffle: true }); };
+}
+function mlDrawLists() {
+  const box = $('#ml-lib'); if (!box) return; const o = mlSet(); ML.drawList = null;
+  if (ML.pl) {
+    const p = o.playlists.find(x => x.id === ML.pl); if (!p) { ML.pl = null; return mlDrawLists(); }
+    box.innerHTML = `<div class="mlx-plhead"><button type="button" class="mlx-ib" id="ml-plback" aria-label="Back to playlists">←</button><div class="mlx-plcov">🎶</div><div style="flex:1;min-width:0"><b>${esc(p.name)}</b><small>${p.ids.length} hymn${p.ids.length === 1 ? '' : 's'}${p.sound ? ' · 🎹 ' + esc(prShort(p.sound)) : ''}</small></div><button type="button" class="mlx-ib" id="ml-plmore" aria-label="Playlist options">⋯</button></div>
+      <div class="mlx-tools"><button type="button" class="mlx-bigbtn" id="ml-plplay">${PR_ICO.play}<span>Play</span></button><button type="button" class="mlx-bigbtn alt" id="ml-plshuf">🔀<span>Shuffle</span></button><button type="button" class="mlx-bigbtn alt" id="ml-pladd">＋<span>Add hymns</span></button></div>
+      <div class="mlx-list">${p.ids.map((id, i) => { const x = hymnById(id); if (!x) return ''; return mlRowHTML(x, `data-mlpi="${i}"`, ML.playingList === p.id) + `<span class="mlx-ord"><button type="button" data-mlup="${i}" aria-label="Move up">▲</button><button type="button" data-mldn="${i}" aria-label="Move down">▼</button><button type="button" data-mlrm="${i}" aria-label="Remove">✕</button></span></div>`; }).join('') || '<p class="mlx-none">This playlist is empty. Tap ＋ Add hymns.</p>'}</div>`;
+    $('#ml-plback').onclick = () => { ML.pl = null; mlDrawLists(); };
+    $('#ml-plplay').onclick = () => { if (!p.ids.length) return toast('This playlist is empty'); mlStartQueue(p.ids, 0, { list: p.id, label: p.name, noShuffle: true }); };
+    $('#ml-plshuf').onclick = () => { if (!p.ids.length) return toast('This playlist is empty'); mlStartQueue(mlShuffle(p.ids), 0, { list: p.id, label: p.name + ' · shuffled', noShuffle: true }); };
+    $('#ml-pladd').onclick = () => mlPickHymns(p); $('#ml-plmore').onclick = () => mlPlaylistMenu(p);
+    $$('[data-mlpi]', box).forEach(b => b.onclick = () => mlStartQueue(p.ids, +b.dataset.mlpi, { list: p.id, label: p.name }));
+    const mv = (i, d) => { const j = i + d; if (j < 0 || j >= p.ids.length) return; [p.ids[i], p.ids[j]] = [p.ids[j], p.ids[i]]; mlSave(); mlDrawLists(); };
+    $$('[data-mlup]', box).forEach(b => b.onclick = () => mv(+b.dataset.mlup, -1)); $$('[data-mldn]', box).forEach(b => b.onclick = () => mv(+b.dataset.mldn, 1));
+    $$('[data-mlrm]', box).forEach(b => b.onclick = () => { p.ids.splice(+b.dataset.mlrm, 1); mlSave(); mlDrawLists(); });
+    return;
+  }
+  box.innerHTML = `<div class="mlx-tools"><button type="button" class="mlx-bigbtn" id="ml-new">＋<span>New playlist</span></button><label class="mlx-bigbtn alt">📥<span>Open a shared one</span><input type="file" id="ml-imp" accept=".json,application/json" hidden></label></div>
+    <div class="mlx-pls">${o.playlists.map(p => `<div class="mlx-pl"><button type="button" class="mlx-go" data-mlpl="${p.id}"><div class="mlx-plcov">🎶</div><span class="mlx-rt"><b>${esc(p.name)}</b><small>${p.ids.length} hymn${p.ids.length === 1 ? '' : 's'}${p.sound ? ' · 🎹 ' + esc(prShort(p.sound)) : ''}</small></span></button><button type="button" class="mlx-plplay" data-mlplay="${p.id}" aria-label="Play ${esc(p.name)}">${PR_ICO.play}</button></div>`).join('') || '<p class="mlx-none">No playlists yet. Make one with ＋ New playlist, or tap ＋ next to any hymn in Books.</p>'}</div>`;
+  $('#ml-new').onclick = () => mlNewPlaylist(p => { ML.pl = p.id; mlDrawLists(); mlPickHymns(p); });
+  $('#ml-imp').onchange = e => mlImport(e.target.files[0]);
+  $$('[data-mlpl]', box).forEach(b => b.onclick = () => { ML.pl = b.dataset.mlpl; mlDrawLists(); });
+  $$('[data-mlplay]', box).forEach(b => b.onclick = () => { const p = o.playlists.find(x => x.id === b.dataset.mlplay); if (p && p.ids.length) mlStartQueue(p.ids, 0, { list: p.id, label: p.name }); else toast('This playlist is empty'); });
+}
+function mlDrawStage() {
+  const box = $('#mlx-stage'); if (!box) return; const o = mlSet(); const h = mlCur(); const narrow = innerWidth <= 900 || document.body.classList.contains('dev-phone');
+  if (!h) { box.innerHTML = `<div class="mlx-empty"><div class="mlx-art">${mlCoverHTML(null, 'big')}</div><h3>Listen to hymns</h3><p>Play a whole book in order or shuffled, or make your own playlists. Tap a hymn to start.</p><button type="button" class="mlx-bigbtn" id="ml-quick">${PR_ICO.play}<span>Play ${esc(ML.src === 'all' ? 'all hymns' : ML.src)}</span></button></div>`; $('#ml-quick').onclick = mlToggle; return; }
+  const tr = ML.track && ML.track.id === h.id ? ML.track : null; const pl = mlCurPlaylist();
+  const rep = { off: 'Repeat is off', all: 'Repeating the whole list', one: 'Repeating this hymn' }[o.repeat];
+  box.innerHTML = `<div class="mlx-st">
+    <div class="mlx-sthead">${narrow ? '<button type="button" class="mlx-ib" id="mlx-min" aria-label="Back to the list">⌄</button>' : '<span></span>'}<div class="mlx-from"><small>Playing from</small><b>${esc(ML.label || 'Music Player')}</b></div><button type="button" class="mlx-ib" id="mlx-more" aria-label="More">⋯</button></div>
+    <div class="mlx-art ${o.lyrics ? 'lyr' : ''}" id="mlx-art">${o.lyrics ? mlLyricsHTML() : mlCoverHTML(h, 'big')}</div>
+    <div class="mlx-meta"><div><h2>${esc(h.title)}</h2><p>${esc(hymnRef(h))}${!o.lyrics && tr && tr.n > 1 ? ` · ${tr.n} verses` : ''}</p></div><button type="button" class="mlx-ib" id="mlx-addthis" aria-label="Add to a playlist">＋</button></div>
+    <div class="mlx-prog"><input type="range" id="mlx-seek" min="0" max="${tr ? tr.total.toFixed(2) : 1}" step="0.05" value="${tr ? ML_AUDIO.currentTime : 0}" aria-label="Position"><div class="mlx-times"><span id="mlx-t">0:00</span><b>${ML.loading ? 'Preparing the music…' : (ML.queue.length > 1 ? `${ML.idx + 1} of ${ML.queue.length}` : '')}</b><span>${tr ? mlFmt(tr.total) : '–:––'}</span></div></div>
+    <div class="mlx-ctl"><button type="button" class="mlx-cb ${o.shuffle ? 'on' : ''}" id="mlx-shuf" title="Shuffle" aria-label="Shuffle">🔀</button><button type="button" class="mlx-cb" id="mlx-prev" aria-label="Previous">${PR_ICO.prev}</button><button type="button" class="mlx-play ${ML.loading ? 'busy' : ''}" id="mlx-play" aria-label="Play or pause">${ML.loading ? '<span class="mlx-spin"></span>' : mlPlaying() ? PR_ICO.pause : PR_ICO.play}</button><button type="button" class="mlx-cb" id="mlx-next" aria-label="Next"><span class="flip">${PR_ICO.prev}</span></button><button type="button" class="mlx-cb ${o.repeat !== 'off' ? 'on' : ''}" id="mlx-rep" title="${rep}" aria-label="${rep}">${o.repeat === 'one' ? '🔂' : '🔁'}</button></div>
+    <div class="mlx-acts"><button type="button" class="mlx-act ${o.lyrics ? 'on' : ''}" id="mlx-lyrbtn" aria-pressed="${o.lyrics}"><span>📜</span>${o.lyrics ? 'Hide lyrics' : 'Show lyrics'}</button><button type="button" class="mlx-act" id="mlx-snd"><span>🎹</span>${esc(prShort(mlSound()))}${pl && pl.sound ? ' · playlist' : ''}</button><button type="button" class="mlx-act" id="mlx-up"><span>📋</span>Up next</button></div>
+    ${(ML.sleepAt || ML.sleepEnd || ML.proj || o.speed !== 1 || o.transpose) ? `<div class="mlx-flags">${ML.sleepAt ? `<span>⏰ Stops at ${new Date(ML.sleepAt).toTimeString().slice(0, 5)}</span>` : ''}${ML.sleepEnd ? '<span>⏰ Stops after this hymn</span>' : ''}${ML.proj ? '<span>📽️ Words on the projector</span>' : ''}${o.speed !== 1 ? `<span>Speed ${Math.round(o.speed * 100)}%</span>` : ''}${o.transpose ? `<span>Key ${o.transpose > 0 ? '+' : ''}${o.transpose}</span>` : ''}</div>` : ''}
+  </div>`;
+  const mn = $('#mlx-min'); if (mn) mn.onclick = () => { ML.full = false; renderPlayer(); };
+  $('#mlx-play').onclick = mlToggle; $('#mlx-next').onclick = () => { mlUnlock(); mlNext(true); }; $('#mlx-prev').onclick = mlPrev;
+  $('#mlx-shuf').onclick = () => { o.shuffle = !o.shuffle; mlSave(); mlReshuffle(); toast(o.shuffle ? 'Shuffle on' : 'Shuffle off'); mlRefresh(); };
+  $('#mlx-rep').onclick = () => { o.repeat = { off: 'all', all: 'one', one: 'off' }[o.repeat]; mlSave(); toast({ off: 'Repeat off', all: 'Repeating the whole list', one: 'Repeating this hymn' }[o.repeat]); mlRefresh(); };
+  const sk = $('#mlx-seek'); sk.oninput = () => { ML.seeking = true; sk.style.setProperty('--p', (sk.value / Math.max(.01, sk.max) * 100).toFixed(2) + '%'); $('#mlx-t').textContent = mlFmt(+sk.value); };
+  sk.onchange = () => { ML.seeking = false; if (ML.track) { ML_AUDIO.currentTime = +sk.value; mlLyricsTick(true); } };
+  $('#mlx-lyrbtn').onclick = () => { o.lyrics = !o.lyrics; mlSave(); ML.lyKey = null; mlDrawStage(); };
+  $('#mlx-snd').onclick = () => mlSoundSheet(null); $('#mlx-up').onclick = mlQueueSheet; $('#mlx-more').onclick = mlMoreSheet;
+  $('#mlx-addthis').onclick = () => mlAddToPlaylist([h.id]);
+  mlBindLyr(); ML.lyKey = undefined; mlTick();
+}
+function mlDrawNow() {
+  const n = $('#mlx-now'); if (!n) return; const h = mlCur(); if (!h || ML.full) { n.classList.add('hidden'); return; }
+  n.classList.remove('hidden');
+  n.innerHTML = `<button type="button" class="mlx-nowt" id="mlx-nowopen">${mlCoverHTML(h, 'sm')}<span><b>${esc(h.title)}</b><small>${esc(hymnRef(h))}</small></span></button><button type="button" class="mlx-nowb" id="mlx-nowplay" aria-label="Play or pause">${ML.loading ? '<span class="mlx-spin"></span>' : mlPlaying() ? PR_ICO.pause : PR_ICO.play}</button><button type="button" class="mlx-nowb" id="mlx-nownext" aria-label="Next"><span class="flip">${PR_ICO.prev}</span></button><span class="mlx-nowbar"><i id="mlx-nowfill"></i></span>`;
+  $('#mlx-nowopen').onclick = () => { ML.full = true; renderPlayer(); }; $('#mlx-nowplay').onclick = mlToggle; $('#mlx-nownext').onclick = () => mlNext(true);
+}
+function mlReshuffle() {
+  const o = mlSet(); if (!ML.base) return; const cur = ML.queue[ML.idx];
+  ML.queue = o.shuffle ? [cur, ...mlShuffle(ML.base.filter(x => !cur || x.id !== cur.id))] : ML.base.slice();
+  ML.idx = Math.max(0, ML.queue.findIndex(x => cur && x.id === cur.id));
+}
+function mlRefresh() {
+  if (CUR_VIEW === 'player' && $('#view-player .mlx')) {
+    const v = $('#view-player .mlx'); const h = mlCur(); v.classList.toggle('full', !!(ML.full && h));
+    const pill = $('#mlx-open'); if (pill) { const eq = $('.mlx-eq', pill); if (eq) eq.classList.toggle('on', mlPlaying()); } else if (h) { renderPlayer(); return; }
+    if (ML.drawList && ML.tab === 'books') ML.drawList(); else if (ML.tab === 'lists' && ML.pl) mlDrawLists();
+    mlDrawStage(); mlDrawNow();
+  }
+  mlMini();
+}
+const mlDraw = mlRefresh;
+// a small "now playing" button on the other screens, so the music can always be paused or found again
+function mlMini() {
+  let m = $('#ml-mini'); const h = mlCur();
+  if (!h || !mlPlaying() || CUR_VIEW === 'player') { if (m) m.remove(); return; }
+  if (!m) { m = document.createElement('div'); m.id = 'ml-mini'; document.body.appendChild(m); }
+  m.setAttribute('style', mlVars());
+  m.innerHTML = `<button type="button" id="ml-mopen" title="Open the Music Player"><span class="mlx-eq on"><i></i><i></i><i></i></span><span class="t">${esc(h.title)}</span></button><button type="button" id="ml-mpause" aria-label="Pause">${PR_ICO.pause}</button>`;
+  $('#ml-mopen', m).onclick = () => showView('player'); $('#ml-mpause', m).onclick = () => ML_AUDIO.pause();
+}
+
+/* ---------- sheets ---------- */
+function mlQueueSheet() {
+  const draw = () => {
+    openModal(`<div class="pr2-sheet mlx-sheet" style="${mlVars()}"><div class="pr2-sheethead"><h2>📋 Up next</h2><button type="button" class="btn ghost" onclick="closeModal()">Close</button></div>
+      <p class="small muted">${esc(ML.label || '')} · ${ML.queue.length} hymn${ML.queue.length === 1 ? '' : 's'}</p>
+      <div class="mlx-list" style="max-height:62vh">${ML.queue.map((x, i) => { const hh = hymnById(x.id); if (!hh) return ''; return `<div class="mlx-row ${i === ML.idx ? 'on' : ''}"><button type="button" class="mlx-go" data-mlq="${i}">${mlCoverHTML(hh, 'sm')}<span class="mlx-rt"><b>${esc(hh.title)}</b><small>${esc(hymnRef(hh))}${i === ML.idx ? ' · playing now' : ''}${x.verses && x.verses.length ? ' · verses ' + x.verses.join(', ') : ''}</small></span></button>${i === ML.idx ? '' : `<button type="button" class="mlx-add" data-mlqrm="${i}" aria-label="Take out of the list">✕</button>`}</div>`; }).join('')}</div>
+      ${ML.queue.length > 1 ? '<div class="btns" style="margin-top:10px"><button type="button" class="btn" id="ml-savequeue">💾 Save this list as a playlist</button></div>' : ''}</div>`);
+    $$('[data-mlq]').forEach(b => b.onclick = () => { closeModal(); ML.idx = +b.dataset.mlq; mlGo(0); });
+    $$('[data-mlqrm]').forEach(b => b.onclick = () => { const i = +b.dataset.mlqrm; ML.queue.splice(i, 1); if (i < ML.idx) ML.idx--; draw(); mlRefresh(); });
+    const sq = $('#ml-savequeue'); if (sq) sq.onclick = () => { closeModal(); mlNewPlaylist(p => { p.ids = ML.queue.map(x => x.id); mlSave(); toast('Saved as a playlist'); if (ML.tab === 'lists') mlDrawLists(); }, ML.label); };
+    const on = $('#modal .mlx-row.on'); if (on) on.scrollIntoView({ block: 'center' });
+  };
+  draw();
+}
+function mlSoundSheet(p) {
+  const cur = sndNorm(p ? (p.sound || '') : (mlSet().sound || sndSet().main));
+  const b = (val, n) => `<button type="button" class="pr2-ib2 ${(p && !p.sound && val === '') || (val && cur === val) ? 'on' : ''}" data-pick="${esc(val)}">${esc(n)}</button>`;
+  let body = p ? `<div class="pr2-grp"><h4>Usual</h4><div class="pr2-picks">${b('', '🎵 Same as the player')}</div></div>` : '';
+  if (sndHas()) {
+    body += `<div class="pr2-grp"><h4>Organ</h4><div class="pr2-picks">${[...SND_PRESETS, ...sndSet().presets].map(x => b('p:' + x.id, x.name)).join('')}</div></div>`;
+    body += `<div class="pr2-grp"><h4>Ensembles – each voice on its own instrument</h4><div class="pr2-picks">${SND_COMBOS.map(c => b('c:' + c.id, c.name)).join('')}</div></div>`;
+    Object.entries(SND_GROUPS).forEach(([g, gn]) => { const l = Object.entries(SND_NAMES).filter(([, x]) => x[1] === g); if (l.length) body += `<div class="pr2-grp"><h4>${esc(gn)}</h4><div class="pr2-picks">${l.map(([id, x]) => b('i:' + id, x[0])).join('')}</div></div>`; });
+  }
+  body += `<div class="pr2-grp"><h4>Simple sounds (light)</h4><div class="pr2-picks">${Object.entries(SND_SYN).map(([id, x]) => b(id, x[1])).join('')}</div></div>`;
+  const plNow = !p && mlCurPlaylist() && mlCurPlaylist().sound;
+  openModal(`<div class="pr2-sheet"><div class="pr2-sheethead"><h2>🎹 ${p ? 'Sound for “' + esc(p.name) + '”' : 'Sound for listening'}</h2><button type="button" class="btn ghost" onclick="closeModal()">Close</button></div>
+    <p class="small muted">${p ? 'Used whenever this playlist plays.' : 'Used by the Music Player. Practice keeps its own sound.'}${plNow ? ' The playlist now playing has its own sound – change it from the playlist’s ⋯ menu.' : ''}</p>${body}</div>`);
+  $$('[data-pick]').forEach(x => x.onclick = () => {
+    const val = x.dataset.pick; if (p) p.sound = val; else mlSet().sound = val; mlSave(); closeModal();
+    if (ML.track) mlRebuild(); else mlRefresh(); if (ML.tab === 'lists') mlDrawLists();
+  });
+}
+function mlMoreSheet() {
+  const o = mlSet(); const h = mlCur();
+  const swatches = ['#1f4e9c', '#0f3a7a', '#2a6bc4', '#5b3a8e', '#7a1f3d', '#1e6b52', '#8a5a12', '#2b2f38'];
+  openModal(`<div class="pr2-sheet mlx-sheet" style="${mlVars()}"><div class="pr2-sheethead"><h2>⋯ More</h2><button type="button" class="btn ghost" onclick="closeModal()">Close</button></div>
+    <div class="pr2-grp"><h4>Speed and key</h4><div class="pr2-steps"><div class="pr2-step"><span title="Slower">🐢</span><button type="button" data-mlsp="-1">−</button><b>${Math.round(o.speed * 100)}%</b><button type="button" data-mlsp="1">+</button><span title="Faster">🐇</span></div>
+      <div class="pr2-step"><span>Key</span><button type="button" data-mltr="-1">−</button><b>${o.transpose > 0 ? '+' + o.transpose : o.transpose}</b><button type="button" data-mltr="1">+</button></div>${o.speed !== 1 || o.transpose ? '<button type="button" class="btn small" id="ml-spreset">Back to normal</button>' : ''}</div></div>
+    <div class="pr2-grp"><h4>Volume</h4><label class="mlx-vol">🔈<input type="range" id="ml-vol" min="0" max="1" step="0.02" value="${o.vol2}" aria-label="Volume">🔊</label></div>
+    <div class="pr2-grp"><h4>Verses</h4><label class="pr2-sw"><input type="checkbox" id="ml-all" ${o.allVerses ? 'checked' : ''}><span>Play every verse (the music once for each verse)</span></label><p class="small muted">Hymns from a programme always play the verses chosen there.</p></div>
+    <div class="pr2-grp"><h4>Pause between hymns</h4><div class="pr2-picks">${[0, 1, 2, 3, 5, 8, 10].map(g => `<button type="button" class="pr2-ib2 ${o.gap === g ? 'on' : ''}" data-mlgap="${g}">${g ? g + ' s' : 'None'}</button>`).join('')}</div></div>
+    <div class="pr2-grp"><h4>⏰ Sleep timer</h4><div class="pr2-picks"><button type="button" class="pr2-ib2 ${!ML.sleepAt && !ML.sleepEnd ? 'on' : ''}" data-mlsl="0">Off</button>${[15, 30, 45, 60, 90].map(m => `<button type="button" class="pr2-ib2" data-mlsl="${m}">${m} min</button>`).join('')}<button type="button" class="pr2-ib2 ${ML.sleepEnd ? 'on' : ''}" data-mlsl="hymn">After this hymn</button></div></div>
+    <div class="pr2-grp"><h4>Cover colour</h4><div class="mlx-sw">${swatches.map(c => `<button type="button" class="${o.color.toLowerCase() === c ? 'on' : ''}" data-mlcol="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}<label class="mlx-swc" title="Any colour"><input type="color" id="ml-col" value="${esc(o.color)}">🎨</label></div></div>
+    ${edHas('present') ? `<div class="pr2-grp"><h4>📽️ Projector</h4><p class="small muted">Show the words of the hymn that is playing on the projector, verse by verse.</p><button type="button" class="btn ${ML.proj ? 'primary' : ''}" id="ml-proj">${ML.proj ? 'Words on the projector: on' : 'Show the words on the projector'}</button></div>` : ''}
+    ${h ? `<div class="pr2-grp"><h4>This hymn</h4><div class="btns"><button type="button" class="btn small" id="ml-openlib">📖 Open in the Hymn Library</button></div></div>` : ''}</div>`);
+  const again = () => mlMoreSheet();
+  $$('[data-mlsp]').forEach(b => b.onclick = () => { o.speed = Math.max(.5, Math.min(1.5, Math.round((o.speed + .05 * +b.dataset.mlsp) * 100) / 100)); mlSave(); clearTimeout(ML.rbT); ML.rbT = setTimeout(mlRebuild, 500); again(); });
+  $$('[data-mltr]').forEach(b => b.onclick = () => { o.transpose = Math.max(-6, Math.min(6, o.transpose + +b.dataset.mltr)); mlSave(); clearTimeout(ML.rbT); ML.rbT = setTimeout(mlRebuild, 500); again(); });
+  const sr = $('#ml-spreset'); if (sr) sr.onclick = () => { o.speed = 1; o.transpose = 0; mlSave(); mlRebuild(); again(); };
+  $('#ml-vol').oninput = e => { o.vol2 = +e.target.value; ML_AUDIO.volume = o.vol2; }; $('#ml-vol').onchange = mlSave;
+  $('#ml-all').onchange = e => { o.allVerses = e.target.checked; mlSave(); mlRebuild(); };
+  $$('[data-mlgap]').forEach(b => b.onclick = () => { o.gap = +b.dataset.mlgap; mlSave(); again(); });
+  $$('[data-mlsl]').forEach(b => b.onclick = () => { const v = b.dataset.mlsl; ML.sleepAt = null; ML.sleepEnd = null; if (v === 'hymn') ML.sleepEnd = 'hymn'; else if (+v) ML.sleepAt = Date.now() + +v * 60000; toast(v === '0' ? 'Sleep timer off' : v === 'hymn' ? 'Stops after this hymn' : `Stops in ${v} minutes`); closeModal(); mlRefresh(); });
+  const setCol = c => { o.color = c; mlSave(); if (CUR_VIEW === 'player') renderPlayer(); mlMedia(); again(); };
+  $$('[data-mlcol]').forEach(b => b.onclick = () => setCol(b.dataset.mlcol)); $('#ml-col').onchange = e => setCol(e.target.value);
+  const pj = $('#ml-proj'); if (pj) pj.onclick = () => { closeModal(); mlProjToggle(); };
+  const ol = $('#ml-openlib'); if (ol) ol.onclick = () => { closeModal(); LIB.sel = h.id; LIB.q = ''; LIB.edit = false; showView('library'); };
+}
+function mlNewPlaylist(cb, name) {
+  openModal(`<h2>＋ New playlist</h2><label class="f">Name<input type="text" id="ml-pn" value="${esc(name || '')}" placeholder="For example: Sunday morning, Christmas, Quiet evening"></label>
+    <div class="btns" style="margin-top:12px"><button class="btn primary" id="ml-pok">Make the playlist</button><button class="btn" onclick="closeModal()">Cancel</button></div>`);
+  setTimeout(() => $('#ml-pn') && $('#ml-pn').focus(), 50);
+  const ok = () => { const n = $('#ml-pn').value.trim() || 'My playlist'; const p = { id: uid(), name: n, ids: [], sound: '' }; mlSet().playlists.push(p); mlSave(); closeModal(); cb && cb(p); };
+  $('#ml-pok').onclick = ok; $('#ml-pn').onkeydown = e => { if (e.key === 'Enter') ok(); };
+}
+function mlAddToPlaylist(ids) {
+  const o = mlSet();
+  openModal(`<div style="${mlVars()}"><h2>＋ Add to a playlist</h2><div class="mlx-list" style="max-height:50vh">${o.playlists.map(p => `<div class="mlx-row"><button type="button" class="mlx-go" data-mlto="${p.id}"><div class="mlx-plcov sm">🎶</div><span class="mlx-rt"><b>${esc(p.name)}</b><small>${p.ids.length} hymns</small></span></button></div>`).join('') || '<p class="small muted">No playlists yet.</p>'}</div>
+    <div class="btns" style="margin-top:10px"><button class="btn primary" id="ml-tonew">＋ New playlist</button><button class="btn" onclick="closeModal()">Cancel</button></div></div>`);
+  const add = p => { let n = 0; ids.forEach(id => { if (!p.ids.includes(id)) { p.ids.push(id); n++; } }); mlSave(); toast(n ? `Added to “${p.name}”` : 'Already in that playlist'); if (ML.tab === 'lists') mlDrawLists(); };
+  $$('[data-mlto]').forEach(b => b.onclick = () => { closeModal(); add(o.playlists.find(p => p.id === b.dataset.mlto)); });
+  $('#ml-tonew').onclick = () => mlNewPlaylist(p => add(p));
+}
+function mlPickHymns(p) {
+  const sel = new Set(p.ids); let src = ML.src || 'NEH'; const keys = mlBooks();
+  openModal(`<div class="pr2-sheet" style="${mlVars()}"><div class="pr2-sheethead"><h2>＋ Add hymns to “${esc(p.name)}”</h2><button type="button" class="btn ghost" onclick="closeModal()">Close</button></div>
+    <div class="mlx-search"><span>🔎</span><input type="search" id="ml-pq" placeholder="Number, title or words"></div>
+    <div class="pr2-chips" id="ml-psrc"></div><div class="mlx-list" id="ml-plist" style="max-height:50vh"></div>
+    <div class="btns" style="margin-top:10px"><button class="btn primary" id="ml-pdone">Done (<span id="ml-pcount">${sel.size}</span>)</button></div></div>`);
+  const draw = () => {
+    $('#ml-psrc').innerHTML = keys.map(k => `<button type="button" class="pr2-chip ${src === k ? 'on' : ''}" data-ps="${k}">${k === 'all' ? 'All' : esc(k)}</button>`).join('');
+    $$('[data-ps]').forEach(b => b.onclick = () => { src = b.dataset.ps; draw(); });
+    let l = mlBook(src); const q = $('#ml-pq').value.trim(); if (q) { const ids = new Set(searchHymns(q, src === 'all' ? '' : src, 400).map(x => x.id)); l = l.filter(x => ids.has(x.id)); }
+    $('#ml-plist').innerHTML = l.slice(0, 400).map(x => `<label class="mlx-row mlx-pick"><input type="checkbox" data-pk="${esc(x.id)}" ${sel.has(x.id) ? 'checked' : ''}>${mlCoverHTML(x, 'sm')}<span class="mlx-rt"><b>${esc(x.title)}</b><small>${esc(hymnRef(x))}</small></span></label>`).join('');
+    $$('[data-pk]').forEach(c => c.onchange = () => { if (c.checked) sel.add(c.dataset.pk); else sel.delete(c.dataset.pk); $('#ml-pcount').textContent = sel.size; });
+  };
+  draw(); $('#ml-pq').oninput = () => { clearTimeout(ML.pqt); ML.pqt = setTimeout(draw, 250); };
+  $('#ml-pdone').onclick = () => { p.ids = [...p.ids.filter(id => sel.has(id)), ...[...sel].filter(id => !p.ids.includes(id))]; mlSave(); closeModal(); mlDrawLists(); };
+}
+function mlPlaylistMenu(p) {
+  openModal(`<div class="pr2-sheet"><div class="pr2-sheethead"><h2>⋯ “${esc(p.name)}”</h2><button type="button" class="btn ghost" onclick="closeModal()">Close</button></div>
+    <div class="pr2-grp"><h4>Sound for this playlist</h4><button type="button" class="pr2-inst" id="ml-psnd">🎹 <span>${p.sound ? esc(prShort(p.sound)) : 'Same as the player'}</span> ▾</button></div>
+    <div class="pr2-grp"><h4>Name</h4><div class="row"><input type="text" id="ml-pren" value="${esc(p.name)}"><button type="button" class="btn small shrink" id="ml-prsave">Rename</button></div></div>
+    <div class="pr2-grp"><h4>Share</h4><p class="small muted">Send this playlist to another phone or computer as a small file. They open it with 📥 Open a shared one.</p><div class="btns"><button type="button" class="btn small" id="ml-pexp">⬆ Share / save the file</button><button type="button" class="btn small" id="ml-pdup">⧉ Make a copy</button></div></div>
+    <div class="pr2-grp"><h4>Delete</h4><button type="button" class="btn small danger" id="ml-pdel">Delete this playlist</button></div></div>`);
+  $('#ml-psnd').onclick = () => mlSoundSheet(p);
+  $('#ml-prsave').onclick = () => { const n = $('#ml-pren').value.trim(); if (!n) return; p.name = n; mlSave(); closeModal(); mlDrawLists(); };
+  $('#ml-pexp').onclick = () => mlExport(p);
+  $('#ml-pdup').onclick = () => { const c = { ...p, id: uid(), name: p.name + ' (copy)', ids: p.ids.slice() }; mlSet().playlists.push(c); mlSave(); closeModal(); ML.pl = c.id; mlDrawLists(); };
+  $('#ml-pdel').onclick = () => { if (!confirm(`Delete the playlist “${p.name}”? The hymns stay in the app.`)) return; const o = mlSet(); o.playlists = o.playlists.filter(x => x.id !== p.id); mlSave(); closeModal(); ML.pl = null; mlDrawLists(); };
+}
+async function mlExport(p) {
+  const data = { type: 'nac-playlist', v: 1, name: p.name, sound: p.sound || '', hymns: p.ids.map(id => { const h = hymnById(id); return h ? { source: h.source, number: h.number, title: h.title } : null; }).filter(Boolean) };
+  const name = p.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'playlist';
+  const file = new File([JSON.stringify(data, null, 1)], name + '.nacplaylist.json', { type: 'application/json' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: p.name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  downloadBlob(file, file.name); toast('Playlist file saved');
+}
+async function mlImport(f) {
+  if (!f) return; let d; try { d = JSON.parse(await f.text()); } catch (e) { return toast('That file is not a playlist'); }
+  if (!d || d.type !== 'nac-playlist' || !Array.isArray(d.hymns)) return toast('That file is not a playlist');
+  const ids = []; let miss = 0;
+  d.hymns.forEach(x => { const h = S.hymns.find(y => y.source === x.source && String(y.number) === String(x.number)) || S.hymns.find(y => y.title === x.title); if (h) ids.push(h.id); else miss++; });
+  const p = { id: uid(), name: d.name || 'Shared playlist', ids, sound: d.sound || '' }; mlSet().playlists.push(p); mlSave();
+  toast(`Playlist “${p.name}” added${miss ? ` (${miss} hymn${miss === 1 ? '' : 's'} not in this app)` : ''}`); ML.tab = 'lists'; ML.pl = p.id; renderPlayer();
+}
+
+/* ---------- Programs: listen to a service's hymns in order ---------- */
+function mlListenProgram(p) {
+  const q = []; filledSegments(p).forEach(sg => sg.items.forEach(it => { if (it.hymnId && mlHas(hymnById(it.hymnId))) q.push({ id: it.hymnId, verses: it.verses && it.verses.length ? it.verses.slice() : null }); }));
+  if (!q.length) return toast('None of the hymns in this programme has music yet');
+  mlUnlock(); showView('player'); mlStartQueue(q, 0, { label: p.serviceTitle || 'Programme', noShuffle: true });
+}
+drawProgEditor = (o => function (...a) { const r = o.apply(this, a); try { const bt = $('#pg-editor .out-btns .btns'); const p = curProg(); if (bt && p && edHas('player') && !$('#ml-listen', bt)) { bt.insertAdjacentHTML('beforeend', '<button class="btn" id="ml-listen" title="Play the hymns of this programme in order">🎧 Listen</button>'); $('#ml-listen', bt).onclick = () => mlListenProgram(curProg()); } } catch (e) { console.warn(e); } return r; })(drawProgEditor);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && mlPlaying()) { mlTickLoop(); mlLyricsTick(true); } });
+
+const ML_CSS = `
+.mlx{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:18px;align-items:start}
+.mlx-lib{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0;max-height:calc(100vh - 120px);position:sticky;top:12px}
+.mlx-head{display:flex;align-items:center;justify-content:space-between;gap:10px}.mlx-head h2{margin:0;font-size:22px;letter-spacing:-.01em}.mlx-head p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.mlx-pill{display:flex;align-items:center;gap:8px;border:0;background:var(--c);color:#fff;border-radius:999px;padding:8px 14px;font-weight:700;font-size:13px;cursor:pointer}
+.mlx-seg{display:flex;background:var(--bg);border-radius:12px;padding:4px;gap:4px}.mlx-seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px;font-weight:700;color:var(--muted);font-size:14px;cursor:pointer}.mlx-seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+#ml-lib{display:flex;flex-direction:column;gap:12px;min-height:0;flex:1}.mlx-head,.mlx-seg,.mlx-books,.mlx-tools,.mlx-search,.mlx-plhead{flex:none}
+.mlx-books{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin}
+.mlx-book{flex:none;width:132px;text-align:left;border:0;border-radius:16px;padding:12px;color:#fff;background:url("${ML_NOTES}") right -34px bottom -44px/130px no-repeat,linear-gradient(140deg,var(--c),var(--c2));display:flex;flex-direction:column;gap:2px;opacity:.7;transition:opacity .15s,transform .15s;cursor:pointer}
+.mlx-book b{font-size:22px;line-height:1.1}.mlx-book small{font-size:11px;opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mlx-book span{font-size:12px;font-weight:700;margin-top:6px}
+.mlx-book.on{opacity:1;transform:translateY(-1px);box-shadow:0 6px 16px rgba(0,0,0,.18),inset 0 0 0 2px rgba(255,255,255,.7)}
+.mlx-tools{display:flex;gap:8px;flex-wrap:wrap}
+.mlx-bigbtn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:999px;padding:10px 18px 10px 14px;background:var(--c);color:#fff;font-weight:800;font-size:14px;cursor:pointer}.mlx-bigbtn svg{width:20px;height:20px}
+.mlx-bigbtn.alt{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.mlx-search{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:0 12px}.mlx-search input{flex:1;border:0;background:transparent;padding:11px 0;font-size:15px;color:var(--ink);outline:none;min-width:0;box-shadow:none}
+.mlx-list,.mlx-pls{overflow:auto;min-height:0;flex:1;display:flex;flex-direction:column;gap:2px;margin:0 -6px;padding:0 6px}
+.mlx-row,.mlx-pl{display:flex;align-items:center;gap:6px;border-radius:14px;padding:2px}.mlx-row:hover,.mlx-pl:hover{background:var(--bg)}
+.mlx-row.on{background:var(--tl)}body.night .mlx-row.on{background:var(--td)}
+.mlx-go{flex:1;min-width:0;display:flex;align-items:center;gap:12px;background:transparent;border:0;padding:6px;text-align:left;color:var(--ink);cursor:pointer;border-radius:12px}
+.mlx-rt{flex:1;min-width:0;display:flex;flex-direction:column}.mlx-rt b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.mlx-rt small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mlx-row.on .mlx-rt b{color:var(--c)}body.night .mlx-row.on .mlx-rt b{color:#fff}
+.mlx-add{flex:none;width:38px;height:38px;border-radius:50%;border:0;background:transparent;color:var(--muted);font-size:20px;cursor:pointer}.mlx-add:hover{background:var(--card);color:var(--c)}
+.mlx-ord{display:flex;gap:2px}.mlx-ord button{width:32px;height:32px;border-radius:8px;border:0;background:transparent;color:var(--muted);cursor:pointer}.mlx-ord button:hover{background:var(--card)}
+.mlx-none{color:var(--muted);font-size:14px;padding:14px 6px}
+.mlx-cover{position:relative;aspect-ratio:1;border-radius:22px;background:url("${ML_NOTES}") center/62% repeat,linear-gradient(145deg,var(--c),var(--c2));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 18px 40px -12px rgba(10,25,60,.45)}
+.mlx-cover .mlx-no{font-size:clamp(64px,13vw,150px);line-height:1;font-weight:800;letter-spacing:-.03em;text-shadow:0 4px 18px rgba(0,0,0,.18)}.mlx-cover .mlx-no.long{font-size:clamp(44px,8vw,96px)}
+.mlx-cover .mlx-bk{position:absolute;top:16px;left:18px;font-weight:800;font-size:15px;letter-spacing:.06em;opacity:.9}
+.mlx-cover .mlx-ct{position:absolute;bottom:18px;left:18px;right:18px;text-align:center;font-size:14px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mlx-cover.sm{width:46px;height:46px;flex:none;border-radius:11px;box-shadow:none;background-size:100% auto,auto}.mlx-cover.sm .mlx-no{font-size:16px;letter-spacing:0;text-shadow:none}.mlx-cover.sm .mlx-no.long{font-size:12px}.mlx-cover.sm .mlx-bk{display:none}
+.mlx-plcov{width:46px;height:46px;flex:none;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:22px;background:linear-gradient(145deg,var(--c),var(--c2))}.mlx-plcov.sm{width:40px;height:40px}
+.mlx-plplay{width:44px;height:44px;border-radius:50%;border:0;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;flex:none;margin-right:4px;cursor:pointer}.mlx-plplay svg{width:22px;height:22px}
+.mlx-plhead{display:flex;align-items:center;gap:10px}.mlx-plhead b{display:block;font-size:17px}.mlx-plhead small{color:var(--muted)}
+.mlx-ib{width:42px;height:42px;border-radius:50%;border:0;background:transparent;color:var(--ink);font-size:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}.mlx-ib:hover{background:var(--bg)}
+.mlx-stage{border-radius:24px;background:linear-gradient(180deg,var(--tl) 0%,var(--card) 62%);border:1px solid var(--line);min-height:calc(100vh - 120px);display:flex;justify-content:center;padding:18px}
+body.night .mlx-stage{background:linear-gradient(180deg,var(--td) 0%,var(--card) 70%)}
+.mlx-st,.mlx-empty{width:100%;max-width:520px;display:flex;flex-direction:column;gap:14px}
+.mlx-empty{align-items:center;text-align:center;justify-content:center}.mlx-empty .mlx-art{width:min(300px,70%)}.mlx-empty h3{margin:8px 0 0;font-size:22px}.mlx-empty p{color:var(--muted);margin:0 0 6px;max-width:360px}
+.mlx-sthead{display:grid;grid-template-columns:42px 1fr 42px;align-items:center}.mlx-from{text-align:center;display:flex;flex-direction:column;min-width:0}.mlx-from small{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}.mlx-from b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mlx-art{width:100%;max-width:min(400px,46vh);margin:0 auto}.mlx-art.lyr{max-width:none}
+.mlx-lyr{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px 18px 18px;display:flex;flex-direction:column;height:min(46vh,420px);box-shadow:0 18px 40px -16px rgba(10,25,60,.25)}
+body.night .mlx-lyr{background:#141b26}
+.mlx-lyr.empty{align-items:center;justify-content:center;color:var(--muted);text-align:center}
+.mlx-lv{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:800;color:var(--c);font-size:14px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px}body.night .mlx-lv{color:#9cc0ff}.mlx-lv small{color:var(--muted);text-transform:none;letter-spacing:0;font-weight:600}
+.mlx-vb{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:20px;line-height:1;cursor:pointer}.mlx-vb:disabled{opacity:.3;cursor:default}
+.mlx-lines{overflow:auto;flex:1;padding:22% 0;-webkit-mask-image:linear-gradient(transparent,#000 16%,#000 84%,transparent);mask-image:linear-gradient(transparent,#000 16%,#000 84%,transparent)}
+.mlx-ll{font-size:clamp(20px,2.4vw,28px);line-height:1.35;font-weight:700;text-align:center;padding:7px 4px;color:var(--ink);opacity:.28;transition:opacity .35s,transform .35s,color .35s}
+.mlx-ll.past{opacity:.45}.mlx-ll.on{opacity:1;color:var(--c);transform:scale(1.04)}body.night .mlx-ll.on{color:#fff}.mlx-ll.ch{font-style:italic}
+.mlx-chl{text-align:center;font-size:12px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-top:10px}
+.mlx-meta{display:flex;align-items:center;gap:10px}.mlx-meta>div{flex:1;min-width:0}.mlx-meta h2{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.01em}.mlx-meta p{margin:3px 0 0;color:var(--muted);font-size:14px}
+.mlx-prog input{width:100%;-webkit-appearance:none;appearance:none;height:6px;border-radius:6px;background:linear-gradient(90deg,var(--c) var(--p,0%),var(--line) var(--p,0%));outline:none;margin:6px 0;padding:0;border:0}
+body.night .mlx-prog input{background:linear-gradient(90deg,#9cc0ff var(--p,0%),var(--line) var(--p,0%))}
+.mlx-prog input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--c);border:3px solid var(--card);box-shadow:0 1px 4px rgba(0,0,0,.3)}
+.mlx-prog input::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--c);border:3px solid var(--card)}
+.mlx-times{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.mlx-times b{color:var(--c);font-weight:700}body.night .mlx-times b{color:#9cc0ff}
+.mlx-ctl{display:flex;align-items:center;justify-content:space-between;max-width:400px;width:100%;margin:0 auto}
+.mlx-cb{width:52px;height:52px;border-radius:50%;border:0;background:transparent;color:var(--ink);font-size:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative}.mlx-cb svg{width:28px;height:28px}.mlx-cb:hover{background:var(--bg)}
+#mlx-shuf:not(.on),#mlx-rep:not(.on){filter:grayscale(1);opacity:.5}
+.mlx-cb.on::after{content:'';position:absolute;bottom:5px;left:50%;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--c)}body.night .mlx-cb.on::after{background:#9cc0ff}
+.mlx-play{width:78px;height:78px;border-radius:50%;border:0;background:var(--c);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 10px 24px -6px var(--c);cursor:pointer;transition:transform .12s}.mlx-play:active{transform:scale(.94)}.mlx-play svg{width:38px;height:38px}
+.flip{display:inline-flex;transform:scaleX(-1)}
+.mlx-spin{width:28px;height:28px;border-radius:50%;border:3px solid rgba(255,255,255,.35);border-top-color:#fff;animation:mlspin .8s linear infinite}.mlx-nowb .mlx-spin{border-color:rgba(127,127,127,.3);border-top-color:var(--c);width:22px;height:22px}
+@keyframes mlspin{to{transform:rotate(360deg)}}
+.mlx-acts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.mlx-act{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:9px 15px;font-weight:700;font-size:14px;cursor:pointer;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mlx-act.on{background:var(--c);border-color:var(--c);color:#fff}
+.mlx-flags{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}.mlx-flags span{font-size:12px;font-weight:700;background:var(--tl);color:var(--c);border-radius:999px;padding:4px 10px}body.night .mlx-flags span{background:var(--td);color:#cfe0ff}
+.mlx-eq{display:inline-flex;align-items:flex-end;gap:2px;height:14px;flex:none}.mlx-eq i{width:3px;height:30%;background:currentColor;border-radius:2px}.mlx-row .mlx-eq{color:var(--c);margin-right:6px}body.night .mlx-row .mlx-eq{color:#9cc0ff}
+.mlx-eq.on i{animation:mleq .9s ease-in-out infinite}.mlx-eq.on i:nth-child(2){animation-delay:-.3s}.mlx-eq.on i:nth-child(3){animation-delay:-.6s}
+@keyframes mleq{0%,100%{height:25%}50%{height:100%}}
+.mlx-now{display:none}
+.mlx-vol{display:flex;align-items:center;gap:8px}.mlx-vol input{flex:1;accent-color:var(--c)}
+.mlx-sw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mlx-sw button{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer}.mlx-sw button.on{border-color:var(--ink)}
+.mlx-swc{position:relative;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}.mlx-swc input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.mlx-pick{cursor:pointer;padding:6px}.mlx-pick input{width:22px;height:22px;flex:none;accent-color:var(--c)}
+#ml-mini{position:fixed;right:12px;bottom:16px;z-index:38;display:flex;align-items:center;gap:6px;background:var(--c,#1f4e9c);color:#fff;border-radius:999px;padding:4px 4px 4px 14px;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:min(360px,calc(100vw - 24px))}
+#ml-mini button{border:0;background:transparent;color:#fff;font-weight:700;min-height:40px;cursor:pointer}#ml-mopen{display:flex;align-items:center;gap:8px;min-width:0}#ml-mopen .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+#ml-mpause{width:40px;height:40px;border-radius:50%!important;background:#fff!important;color:var(--c,#1f4e9c)!important;display:flex;align-items:center;justify-content:center}#ml-mpause svg{width:22px;height:22px}
+@media(max-width:700px){#ml-mini{bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:900px){
+  .mlx{grid-template-columns:1fr}.mlx-lib{position:static;max-height:none;border-radius:18px;padding:14px}.mlx-list,.mlx-pls{overflow:visible}
+  .mlx-stage{display:none}
+  .mlx.full .mlx-stage{display:flex;position:fixed;inset:0;z-index:46;border-radius:0;border:0;min-height:0;overflow:auto;padding:max(10px,env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom,0px))}
+  .mlx-art{max-width:min(340px,40vh)}.mlx-lyr{height:min(44vh,400px)}
+  .mlx-now{display:flex;position:fixed;left:8px;right:8px;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:39;align-items:center;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px;box-shadow:0 10px 26px rgba(0,0,0,.18);overflow:hidden}
+  .mlx-now.hidden{display:none}
+  .mlx-nowt{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:transparent;text-align:left;color:var(--ink);padding:0;cursor:pointer}.mlx-nowt span{display:flex;flex-direction:column;min-width:0}.mlx-nowt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}.mlx-nowt small{color:var(--muted);font-size:12px}
+  .mlx-nowb{width:44px;height:44px;border:0;background:transparent;color:var(--ink);display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer}.mlx-nowb svg{width:26px;height:26px}
+  .mlx-nowbar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--line)}.mlx-nowbar i{display:block;height:100%;width:0;background:var(--c)}
+  #view-player{padding-bottom:80px}
+}
+@media(min-width:701px) and (max-width:900px){.mlx-now{bottom:16px}}
+@media(max-width:380px){.mlx-play{width:68px;height:68px}.mlx-cb{width:46px;height:46px}.mlx-meta h2{font-size:21px}}`;
+(() => { const s = document.createElement('style'); s.textContent = ML_CSS; document.head.appendChild(s); })();
 /* ===================== Piano Tiles (v1.9.7): tap the falling tiles to play a hymn – Easy, Medium, Hard, and a relaxed Practice mode ===================== */
 const PNT = { q: '', hid: null, game: null, css: false };
 const PNT_LEVELS = { easy: { name: 'Easy', speed: .7, icon: '🙂' }, medium: { name: 'Medium', speed: 1, icon: '😀' }, hard: { name: 'Hard', speed: 1.3, icon: '🔥' }, practice: { name: 'Practice', speed: 1, icon: '🎓' } };
@@ -9894,7 +10512,7 @@ const NET_CSS = `#lic-lock{position:fixed;inset:0;z-index:9000;background:linear
 #up-banner,#pwa-banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#e8f5e9;border:1px solid #9ccc9f;border-radius:10px;padding:10px 12px;margin:10px 0}#up-banner span,#pwa-banner span{flex:1;min-width:200px}#pwa-banner{background:#e8eef8;border-color:#9fb6dd}`;
 (() => { const s = document.createElement('style'); s.textContent = NET_CSS; document.head.appendChild(s); })();
 /* ===================== 2.0.0 new look: grouped side menu, phone bottom bar, grouped Home tiles, three button styles ===================== */
-const NAV_SHORT = { home: 'Home', programs: 'Programs', library: 'Hymns', present: 'Projection', cpresent: 'Concert', workshops: 'Workshops', concerts: 'Concerts', choir: 'Choir', flyers: 'Flyers', tickets: 'Tickets', apparel: 'T-shirts', lyricbooks: 'Booklets', picker: 'Slides', practice: 'Practice', tiles: 'Tiles', cong: 'Members', settings: 'Settings', help: 'Help' };
+const NAV_SHORT = { home: 'Home', programs: 'Programs', library: 'Hymns', present: 'Projection', cpresent: 'Concert', workshops: 'Workshops', concerts: 'Concerts', choir: 'Choir', flyers: 'Flyers', tickets: 'Tickets', apparel: 'T-shirts', lyricbooks: 'Booklets', picker: 'Slides', player: 'Player', practice: 'Practice', tiles: 'Tiles', cong: 'Members', settings: 'Settings', help: 'Help' };
 const NAV_DEF_BAR = ['home', 'programs', 'library', 'practice'];
 let NAV_READY = false;
 function navViews() { return $$('#tabs button[data-view]').map(b => b.dataset.view); }
@@ -9932,6 +10550,7 @@ function navMarkMore() { const m = $('#bb-more'); if (m) m.classList.toggle('act
 function navMore(open) { document.body.classList.toggle('nav-open', !!open); navMarkMore(); }
 function navSync(name) {
   if (!NAV_READY) navSetup();
+  if (typeof mlMini === 'function') try { mlMini(); } catch (e) { }
   $$('#botbar [data-go]').forEach(b => b.classList.toggle('active', b.dataset.go === name)); navMarkMore();
 }
 // Settings card: menu style and the phone bar tabs
@@ -9957,7 +10576,7 @@ const TILE_ICON_FIX = { '★': '⭐', '▶': '📽️', '🖼': '🖼️', '🎟
 const TILE_GROUPS = [
   ['Services', /service programme|Ready-made|Present|Find a hymn|Slide Picker|Open a programme|Projection/i],
   ['Concerts & events', /concert|flyer|Ticket|T-shirt|Lyric|workshop/i],
-  ['Choir', /rehearsal|attendance|Choir member|Practi|Piano Tiles|Congregation|voice/i],
+  ['Choir', /rehearsal|attendance|Choir member|Practi|Piano Tiles|Congregation|voice|Music Player/i],
   ['More', /./],
 ];
 renderHome = (o => function (...a) {
@@ -10043,7 +10662,7 @@ OUT.present = p => {
   $('#pp-win').onclick = () => { closeModal(); presentProgram(p, 'window'); };
 };
 OUT.pptx = p => slidesPPTX(buildDeck(p), `Slides - ${p.serviceTitle} ${p.date || ''}`);
-const VIEWS = { tiles: renderTiles, picker: renderPicker, home: renderHome, help: renderHelp, choir: renderChoir, programs: renderPrograms, library: renderLibrary, present: renderPresent, cpresent: renderCPresent, workshops: () => { renderWorkshops(); const v = $('#view-workshops'); const w = document.createElement('div'); w.id = 'md-ws'; v.appendChild(w); const d = () => { w.innerHTML = mediaCardHTML('workshops', 'Video and audio player'); bindMediaCard(d); }; d(); }, concerts: () => renderConcerts(), flyers: () => renderFlyers(), tickets: () => renderTickets(), apparel: () => renderApparel(), lyricbooks: () => renderLyricBooks(), settings: () => renderSettingsFolded(), cong: () => renderCong(), practice: () => renderPractice() };
+const VIEWS = { player: () => renderPlayer(), tiles: renderTiles, picker: renderPicker, home: renderHome, help: renderHelp, choir: renderChoir, programs: renderPrograms, library: renderLibrary, present: renderPresent, cpresent: renderCPresent, workshops: () => { renderWorkshops(); const v = $('#view-workshops'); const w = document.createElement('div'); w.id = 'md-ws'; v.appendChild(w); const d = () => { w.innerHTML = mediaCardHTML('workshops', 'Video and audio player'); bindMediaCard(d); }; d(); }, concerts: () => renderConcerts(), flyers: () => renderFlyers(), tickets: () => renderTickets(), apparel: () => renderApparel(), lyricbooks: () => renderLyricBooks(), settings: () => renderSettingsFolded(), cong: () => renderCong(), practice: () => renderPractice() };
 let CUR_VIEW = 'home';
 function showView(name) {
   CUR_VIEW = name; window.scrollTo(0, 0);

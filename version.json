@@ -1,9 +1,8 @@
 {
- "version": "2.0.2",
+ "version": "2.1.0",
  "date": "2026-12-13",
  "notes": [
-  "Piano Tiles settings are back on phones \u2013 On a phone, the bar at the bottom was covering the last part of each page, so the Piano Tiles game settings (sound, instrument, speed) could not be reached. Pages now scroll fully above the bar, and the Game settings open under the Play button.",
-  "Repeats, 1st and 2nd endings and D.C. al Fine are followed \u2013 The music now plays the way the book says: repeat signs, 1st/2nd-time bars, D.C. and D.S. al Fine, and \"to Refrain\" \u2013 in the New English Hymnal and the CHC (CHC 8, 21, 22, 35, 62, 204, 314 and 368 were changed; the others already followed their repeats). The moving score follows too, and shows the second verse line on the repeat where the book has one. More NEH hymns are now read cleanly from the book, including triplets and keyboard parts."
+  "New: Music Player \u2013 just listen to hymns \u2013 A new Music Player tab (Hub, Programme Studio and Choir Rehearsal) that looks and works like a real music app. Play a whole book in order or shuffled, or make your own playlists. Each hymn has a cover in the church colour with its number. Tap Show lyrics to see one verse at a time, with the line being sung lighting up. The music keeps playing when you leave the app or lock the phone, with play, pause and next on the lock screen. Repeat the list or one hymn, choose the pause between hymns, set a sleep timer, play every verse, give the player and each playlist its own sound, share playlists, play a programme with \ud83c\udfa7 Listen, and (in the Hub) show the words on the projector. Light by day, dark in night mode. The last chord now holds a little and fades instead of stopping short."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",
