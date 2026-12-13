@@ -7093,9 +7093,12 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.2';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎹', 'Piano Tiles settings are back on phones (2.0.2)', 'On a phone, the bar at the bottom was covering the last part of each page, so the Piano Tiles game settings (sound, instrument, speed) could not be reached. Pages now scroll fully above the bar, and the Game settings open under the Play button.'],
+  ['🔁', 'Repeats, 1st and 2nd endings and D.C. al Fine are followed (2.0.2)', 'The music now plays the way the book says: repeat signs, 1st/2nd-time bars, D.C. and D.S. al Fine, and "to Refrain" – in the New English Hymnal and the CHC (CHC 8, 21, 22, 35, 62, 204, 314 and 368 were changed; the others already followed their repeats). The moving score follows too, and shows the second verse line on the repeat where the book has one. More NEH hymns are now read cleanly from the book, including triplets and keyboard parts.'],
+  ['🎼', 'New English Hymnal music read from the book (2.0.1)', 'The NEH music is now read note by note from the hymn book itself, so the notes, rhythms and key match the printed score. Hymns that used to stutter or had wrong notes (for example 1, 234 and 237) are corrected, and 35 hymns that had no music now have it – 588 NEH hymns in all.'],
   ['📂', 'A new look (2.0.0)', 'The menu is now on the left, in groups: Services, Concerts & events and Choir. On a phone, the main parts are on a bar at the bottom and everything else is under 📂 More – choose your own four in Settings → Menu. Home shows its buttons in the same groups, and all buttons have three clear styles.'],
   ['🎚️', 'Practice is now a music player (2.0.0)', 'Tap a song to play it. A big play button, speed and key buttons, and a mixer: a slider for each voice, 🎧 Only to hear one voice, 🔇 to mute a voice and sing it yourself, and a different instrument for each voice. Switch between Mixer and Score. Count-in, metronome, repeat and practice tracks are under ⋯ More. To fix a note or word in the moving score, open the hymn in the Hymn Library and tap ✏️ Fix the moving score.'],
   ['🎶', 'New English Hymnal music (1.9.9)', '553 NEH hymns now have their music built in – soprano, alto, tenor and bass (and descant where the hymn has one). Open any NEH hymn in Practice to hear it with the real organ and instrument sounds, sing one part, slow it down or follow the moving score. A music file you add yourself to a hymn is still used first.'],
@@ -8631,6 +8634,8 @@ function practiceHas(h) { return !!h && ((h.source === 'CHC' && DATA.chcMidi && 
 function prParts(song, h) {
   const saved = (S.settings.midiParts || {})[h.id];
   if (saved && saved.length === song.tracks.length) { song.tracks.forEach((t, i) => t.part = saved[i]); return; }
+  const BYN = { soprano: 'S', alto: 'A', tenor: 'T', bass: 'B', descant: 'I', instruments: 'I' };   // tracks named exactly after a voice keep that voice
+  if (song.tracks.length && song.tracks.every(t => BYN[(t.name || '').trim().toLowerCase()])) { song.tracks.forEach(t => t.part = BYN[t.name.trim().toLowerCase()]); return; }
   const vt = song.tracks.filter(t => PR_VOICE_RE.test(t.name) && !/organ|piano|trumpet|trombone|horn|flute|clarinet|oboe|tuba|sax|bassoon|guitar|cor /i.test(t.name));
   song.tracks.forEach(t => t.part = 'I');
   const v = vt.slice().sort((a, b) => b.avg - a.avg);
@@ -9074,7 +9079,8 @@ function pntCss() {
 .pt-card .btns{justify-content:center;margin-top:14px}.pt-card .btn{font-size:clamp(15px,1.6vw,22px);padding:10px 18px}
 .pt-levels{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.pt-levels button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 4px}.pt-levels small{font-weight:400}
 .pt-go{width:100%;font-size:20px;padding:14px;justify-content:center}
-@media(max-width:560px){.pt-levels{grid-template-columns:repeat(2,1fr)}}`;
+@media(max-width:560px){.pt-levels{grid-template-columns:repeat(2,1fr)}}
+.pt-set>summary{width:100%;gap:8px;list-style:none}.pt-set>summary::-webkit-details-marker{display:none}.pt-set[open]>summary{margin-bottom:6px}`;
   document.head.appendChild(st);
 }
 function pntList() {
@@ -9100,11 +9106,11 @@ function renderTiles() {
     <div class="pt-levels">${Object.entries(PNT_LEVELS).map(([k, L]) => { const b = pntBest(h.id, k); return `<button class="btn ${o.level === k ? 'primary' : ''}" data-lv="${k}"><span style="font-size:22px">${L.icon}</span><b>${L.name}</b><small>${b ? `<span style="color:#f5b301">${pntStars(b.stars)}</span> ${b.score}` : k === 'practice' ? 'no rush' : 'not played'}</small></button>`; }).join('')}</div>
     <p class="small muted" id="pt-lvtip">${o.level === 'practice' ? 'Practice: the tiles wait for you. A wrong tap does not end the game – go at your own pace.' : 'Tap the tiles in order. Missing a tile or tapping a white space ends the game. Finish the hymn for 3 stars.'}</p>
     <button class="btn primary pt-go" id="pt-go">▶ Play</button>
-    <details style="margin-top:12px"><summary><b>Game settings</b> <span class="small muted">sound, colours, speed</span></summary>
+    <details class="pt-set" id="pt-set" style="margin-top:12px" ${o.setOpen === false ? '' : 'open'}><summary class="btn"><span>⚙️ Game settings</span> <span class="small" style="font-weight:500">sound, instrument, speed</span></summary>
       <div class="row" style="margin-top:8px"><label class="f">Sound<select id="pt-snd">${sndOptions(o.sound)}</select></label>
         <label class="f">Each tile plays<select id="pt-acc"><option value="full" ${o.acc === 'full' ? 'selected' : ''}>The tune with all voices</option><option value="tune" ${o.acc === 'tune' ? 'selected' : ''}>The tune only</option></select></label>
         <label class="f">Tile colour<select id="pt-col">${Object.entries(PNT_COLOURS).map(([k, [n]]) => `<option value="${k}" ${o.color === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-      <div class="row"><label class="f">Speed <b id="pt-adjv">${Math.round(o.speedAdj * 100)}%</b><input type="range" id="pt-adj" min="0.5" max="1.5" step="0.05" value="${o.speedAdj}"></label>
+      <div class="row"><label class="f">Speed (tempo) <b id="pt-adjv">${Math.round(o.speedAdj * 100)}%</b><input type="range" id="pt-adj" min="0.5" max="1.5" step="0.05" value="${o.speedAdj}"></label>
         <label class="f">Volume<input type="range" id="pt-vol" min="0.3" max="2" step="0.1" value="${o.vol}"></label></div>
       <div class="btns"><label class="check"><input type="checkbox" id="pt-nm" ${o.names ? 'checked' : ''}> Show note names on tiles</label><label class="check"><input type="checkbox" id="pt-ky" ${o.keys ? 'checked' : ''}> Show keyboard keys (D F J K)</label></div>
       <p class="small muted">On a computer you can also play with the keys D, F, J and K. Space pauses, Esc closes.</p>
@@ -9112,6 +9118,7 @@ function renderTiles() {
   const keep = () => save('settings');
   $$('[data-lv]').forEach(b => b.onclick = () => { o.level = b.dataset.lv; keep(); renderTiles(); });
   $('#pt-go').onclick = () => pntStart(h);
+  $('#pt-set').ontoggle = () => { o.setOpen = $('#pt-set').open; keep(); };
   $('#pt-snd').onchange = e => { o.sound = e.target.value; keep(); }; $('#pt-acc').onchange = e => { o.acc = e.target.value; keep(); }; $('#pt-col').onchange = e => { o.color = e.target.value; keep(); };
   $('#pt-adj').oninput = e => { o.speedAdj = +e.target.value; $('#pt-adjv').textContent = Math.round(o.speedAdj * 100) + '%'; }; $('#pt-adj').onchange = keep;
   $('#pt-vol').onchange = e => { o.vol = +e.target.value; keep(); };
@@ -10004,7 +10011,8 @@ body.night .btn.primary{background:var(--nac);border-color:var(--nac);color:#fff
   body.nav-top #tabs button{gap:6px}
 }
 @media(max-width:700px){
-  body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  body{height:auto;min-height:100%;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  main{padding-bottom:12px}
   #tabs{display:none}
   #botbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
   body.dev-phone #botbar{left:50%;right:auto;width:100%;max-width:480px;transform:translateX(-50%)}

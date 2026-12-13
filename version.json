@@ -1,9 +1,9 @@
 {
- "version": "2.0.0",
+ "version": "2.0.2",
  "date": "2026-12-13",
  "notes": [
-  "A new look \u2013 The menu is now on the left, in groups: Services, Concerts & events and Choir. On a phone, the main parts are on a bar at the bottom and everything else is under \ud83d\udcc2 More \u2013 choose your own four in Settings \u2192 Menu. Home shows its buttons in the same groups, and all buttons have three clear styles.",
-  "Practice is now a music player \u2013 Tap a song to play it. A big play button, speed and key buttons, and a mixer: a slider for each voice, \ud83c\udfa7 Only to hear one voice, \ud83d\udd07 to mute a voice and sing it yourself, and a different instrument for each voice. Switch between Mixer and Score. Count-in, metronome, repeat and practice tracks are under \u22ef More. To fix a note or word in the moving score, open the hymn in the Hymn Library and tap \u270f\ufe0f Fix the moving score."
+  "Piano Tiles settings are back on phones \u2013 On a phone, the bar at the bottom was covering the last part of each page, so the Piano Tiles game settings (sound, instrument, speed) could not be reached. Pages now scroll fully above the bar, and the Game settings open under the Play button.",
+  "Repeats, 1st and 2nd endings and D.C. al Fine are followed \u2013 The music now plays the way the book says: repeat signs, 1st/2nd-time bars, D.C. and D.S. al Fine, and \"to Refrain\" \u2013 in the New English Hymnal and the CHC (CHC 8, 21, 22, 35, 62, 204, 314 and 368 were changed; the others already followed their repeats). The moving score follows too, and shows the second verse line on the repeat where the book has one. More NEH hymns are now read cleanly from the book, including triplets and keyboard parts."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",
