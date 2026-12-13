@@ -1,8 +1,9 @@
 {
- "version": "1.9.9",
+ "version": "2.0.0",
  "date": "2026-12-13",
  "notes": [
-  "New English Hymnal music \u2013 553 NEH hymns now have their music built in \u2013 soprano, alto, tenor and bass (and descant where the hymn has one). Open any NEH hymn in Practice to hear it with the real organ and instrument sounds, sing one part, slow it down or follow the moving score. A music file you add yourself to a hymn is still used first."
+  "A new look \u2013 The menu is now on the left, in groups: Services, Concerts & events and Choir. On a phone, the main parts are on a bar at the bottom and everything else is under \ud83d\udcc2 More \u2013 choose your own four in Settings \u2192 Menu. Home shows its buttons in the same groups, and all buttons have three clear styles.",
+  "Practice is now a music player \u2013 Tap a song to play it. A big play button, speed and key buttons, and a mixer: a slider for each voice, \ud83c\udfa7 Only to hear one voice, \ud83d\udd07 to mute a voice and sing it yourself, and a different instrument for each voice. Switch between Mixer and Score. Count-in, metronome, repeat and practice tracks are under \u22ef More. To fix a note or word in the moving score, open the hymn in the Hymn Library and tap \u270f\ufe0f Fix the moving score."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",

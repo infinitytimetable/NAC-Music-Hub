@@ -356,24 +356,28 @@ body.rx>*:not(#rx):not(#md-rx){display:none!important}
 <header id="topbar">
   <div class="brand"><span class="logo"></span><span>NAC Music Hub</span></div>
   <nav id="tabs">
-    <button data-view="home" class="active">Home</button>
-    <button data-view="programs">Programs</button>
-    <button data-view="library">Hymn Library</button>
-    <button data-view="present">Projection</button>
-    <button data-view="cpresent">Concert Projection</button>
-    <button data-view="workshops">Workshops</button>
-    <button data-view="concerts">Concerts</button>
-    <button data-view="choir">Choir</button>
-    <button data-view="flyers">Flyers</button>
-    <button data-view="tickets">Tickets</button>
-    <button data-view="apparel">T-shirts & Caps</button>
-    <button data-view="lyricbooks">Lyric Booklets</button>
-    <button data-view="picker">Slide Picker</button>
-    <button data-view="practice">Practice</button>
-    <button data-view="tiles">Piano Tiles</button>
-    <button data-view="cong">Congregation</button>
-    <button data-view="settings">Settings</button>
-    <button data-view="help">Help</button>
+    <button data-view="home" class="active"><span class="ni">🏠</span><span class="nt">Home</span></button>
+    <div class="ng">Services</div>
+    <button data-view="programs"><span class="ni">📝</span><span class="nt">Programs</span></button>
+    <button data-view="library"><span class="ni">📖</span><span class="nt">Hymn Library</span></button>
+    <button data-view="present"><span class="ni">📽️</span><span class="nt">Projection</span></button>
+    <button data-view="picker"><span class="ni">🗂️</span><span class="nt">Slide Picker</span></button>
+    <div class="ng">Concerts &amp; events</div>
+    <button data-view="concerts"><span class="ni">🎼</span><span class="nt">Concerts</span></button>
+    <button data-view="cpresent"><span class="ni">🎭</span><span class="nt">Concert Projection</span></button>
+    <button data-view="workshops"><span class="ni">🎓</span><span class="nt">Workshops</span></button>
+    <button data-view="tickets"><span class="ni">🎟️</span><span class="nt">Tickets</span></button>
+    <button data-view="flyers"><span class="ni">🖼️</span><span class="nt">Flyers</span></button>
+    <button data-view="apparel"><span class="ni">👕</span><span class="nt">T-shirts &amp; Caps</span></button>
+    <button data-view="lyricbooks"><span class="ni">📘</span><span class="nt">Lyric Booklets</span></button>
+    <div class="ng">Choir</div>
+    <button data-view="choir"><span class="ni">👥</span><span class="nt">Choir</span></button>
+    <button data-view="practice"><span class="ni">🎧</span><span class="nt">Practice</span></button>
+    <button data-view="tiles"><span class="ni">🎹</span><span class="nt">Piano Tiles</span></button>
+    <button data-view="cong"><span class="ni">🙏</span><span class="nt">Congregation</span></button>
+    <div class="ng ng-end"></div>
+    <button data-view="settings"><span class="ni">⚙️</span><span class="nt">Settings</span></button>
+    <button data-view="help"><span class="ni">❓</span><span class="nt">Help</span></button>
   </nav>
   <div id="gsearch-wrap"><input type="search" id="gsearch" placeholder="🔎 Search everything…" autocomplete="off"></div>
   <button id="nightbtn" title="Night mode">🌙</button>
@@ -7089,9 +7093,11 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '1.9.9';
+const APP_VERSION = '2.0.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['📂', 'A new look (2.0.0)', 'The menu is now on the left, in groups: Services, Concerts & events and Choir. On a phone, the main parts are on a bar at the bottom and everything else is under 📂 More – choose your own four in Settings → Menu. Home shows its buttons in the same groups, and all buttons have three clear styles.'],
+  ['🎚️', 'Practice is now a music player (2.0.0)', 'Tap a song to play it. A big play button, speed and key buttons, and a mixer: a slider for each voice, 🎧 Only to hear one voice, 🔇 to mute a voice and sing it yourself, and a different instrument for each voice. Switch between Mixer and Score. Count-in, metronome, repeat and practice tracks are under ⋯ More. To fix a note or word in the moving score, open the hymn in the Hymn Library and tap ✏️ Fix the moving score.'],
   ['🎶', 'New English Hymnal music (1.9.9)', '553 NEH hymns now have their music built in – soprano, alto, tenor and bass (and descant where the hymn has one). Open any NEH hymn in Practice to hear it with the real organ and instrument sounds, sing one part, slow it down or follow the moving score. A music file you add yourself to a hymn is still used first.'],
   ['🥁', 'Rhythm accompaniment (1.9.8)', 'Real drums and percussion under any hymn: Gentle, March, Waltz, Festive praise, African rhythm, Timpani, Drum corps and Christmas bells. It follows the tempo and time signature. Choose it in Practice or Settings → Sounds & organ.'],
   ['🎻', 'Orchestra instruments (1.9.8)', 'Solo violin, viola, cello and double bass, string sections and a full string orchestra (held, pizzicato, tremolo and short notes), woodwinds, saxophones, brass with mutes, timpani, kalimba, steel drums – and ensembles that give each choir voice its own instrument.'],
@@ -7220,7 +7226,7 @@ function applyEdition() {
   document.title = EDITION.name; const br = $('#topbar .brand'); if (br) br.lastChild.textContent = ' ' + EDITION.name;
   document.body.classList.add('ed-' + EDITION.id);
   $$('#tabs button').forEach(b => { if (!edHas(b.dataset.view)) b.remove(); });
-  if (EDITION.id === 'projector') { const b = $('#tabs button[data-view="present"]'); if (b) b.textContent = 'Service Projection'; }
+  if (EDITION.id === 'projector') { const b = $('#tabs button[data-view="present"]'); if (b) { const t = b.querySelector('.nt'); (t || b).textContent = 'Service Projection'; } }
   if (EDITION.id !== 'hub') {
     const keep = { studio: /programme|Find a hymn|concert|flyer|Tickets|Lyric|How to use|Back up/i, projector: /Find a hymn|How to use|Back up/i, rehearsal: /Find a hymn|Piano Tiles|How to use|Back up/i }[EDITION.id];
     for (let i = TILES.length - 1; i >= 0; i--) if (!keep.test(TILES[i][1])) TILES.splice(i, 1);
@@ -8678,7 +8684,7 @@ async function prPlay(from = PR.from, countIn = PR.count) {
   const pump = () => { if (!PR.ctx || PR.ctx !== ctx) return; const now = from + Math.max(0, ctx.currentTime - PR.t0) * PR.speed; const upTo = Math.min(end, now + AHEAD * PR.speed); if (upTo > done) { prSchedule(ctx, master, { ...opts, w0: done === from ? -1e9 : done, w1: upTo }); done = upTo; } };
   pump(); clearInterval(PR.pump); PR.pump = setInterval(pump, 400);
   if (PR.click) beats.filter(x => x.s >= from && x.s < end).forEach(x => prClick(ctx, master, PR.t0 + (x.s - from) / PR.speed, x.beat === 1));
-  PR.end = setTimeout(() => { if (PR.a != null && PR.b != null) prPlay(PR.a, false); else { prStop(); PR.from = 0; prUI(); } }, ((end - from) / PR.speed + pre) * 1000 + 250);
+  PR.end = setTimeout(() => { if (PR.a != null && PR.b != null) prPlay(PR.a, false); else if (PR.rep) prPlay(PR.a ?? 0, false); else { prStop(); PR.from = 0; prUI(); } }, ((end - from) / PR.speed + pre) * 1000 + 250);
   const tick = () => { prUI(true); if (PR.playing) PR.raf = requestAnimationFrame(tick); }; tick(); prUI();
 }
 function prRestart() { if (PR.playing) { const p = prPos(); prPlay(p, false); } }
@@ -8688,66 +8694,7 @@ function prList() {
   if (PR.src === 'sound' || (!q && (PR.src === 'CHC' || PR.src === 'NEH'))) list = list.filter(practiceHas);
   return list.slice(0, 300);
 }
-function renderPractice() {
-  const v = $('#view-practice'); const h = hymnById(PR.hid);
-  v.innerHTML = `<div class="split"><div><div class="card"><h2>🎧 Practice</h2><p class="small muted">Choose a song, then play all voices, hear your own part louder, or sing your part while the others play.</p>
-      <div class="row"><label class="f">Search<input type="text" id="pr-q" value="${esc(PR.q)}" placeholder="number, title or words"></label><label class="f" style="flex:0 0 140px">Songs<select id="pr-src">${[['CHC', 'Choir Hymn Collection'], ['sound', 'All songs with sound 🎧'], ['all', 'All hymns'], ...Object.keys(SOURCES).filter(k => k !== 'CHC').map(k => [k, SOURCES[k]])].map(([k, n]) => `<option value="${k}" ${PR.src === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label></div>
-      <div class="prog-list" id="pr-list" style="margin-top:8px;max-height:65vh;overflow:auto"></div></div></div>
-    <div id="pr-main">${h ? '' : '<div class="card"><p class="muted">Choose a song on the left. Songs marked 🎧 have music you can play.</p></div>'}</div></div>`;
-  const drawList = () => { $('#pr-list').innerHTML = prList().map(x => `<div class="p ${x.id === PR.hid ? 'sel' : ''}" data-ph="${esc(x.id)}"><b>${esc(hymnRef(x))}</b> ${esc(x.title)} ${practiceHas(x) ? '🎧' : ''}</div>`).join('') || '<p class="small muted">No songs found.</p>'; $$('[data-ph]').forEach(d => d.onclick = async () => { PR.hid = d.dataset.ph; PR.song = null; renderPractice(); if (innerWidth < 820) $('#pr-main').scrollIntoView({ behavior: 'smooth' }); }); };
-  drawList(); $('#pr-q').oninput = e => { PR.q = e.target.value; clearTimeout(PR.qt); PR.qt = setTimeout(drawList, 250); }; $('#pr-src').onchange = e => { PR.src = e.target.value; drawList(); };
-  if (h) prMain(h);
-}
-async function prMain(h) {
-  const box = $('#pr-main'); if (!box) return;
-  if (!PR.song || PR.songId !== h.id) { box.innerHTML = '<div class="card"><p class="muted">Loading…</p></div>'; PR.songId = h.id; await prLoad(h); }
-  const s = PR.song; const parts = s ? [...new Set(s.tracks.map(t => t.part).filter(p => p !== 'I'))] : [];
-  box.innerHTML = `<div class="card"><div class="row" style="align-items:center"><div style="flex:1"><div class="small muted">${esc(SOURCES[h.source] || h.source)}</div><h2 style="margin:2px 0">${esc(hymnRef(h))} – ${esc(h.title)}</h2></div></div>
-    ${!s ? `<p class="muted">This song has no music file yet.</p><label class="btn">+ Add a MIDI file for this song<input type="file" accept=".mid,.midi,audio/midi" id="pr-add" hidden></label><p class="small muted">Export it from MuseScore (File → Export → MIDI). It is kept in this app on this device.</p>` : `
-    <div class="pr-trans"><button class="btn primary pr-big" id="pr-play">${PR.playing ? '❚❚ Pause' : '▶ Play'}</button><button class="btn" id="pr-stop" title="Back to the start">⏮</button>
-      <div class="pr-pos"><input type="range" id="pr-seek" min="0" max="${s.dur.toFixed(2)}" step="0.05" value="${PR.from}"><div class="small"><span id="pr-t">0:00</span> / ${mdTime(s.dur / PR.speed)} · <b id="pr-bar">Bar 1</b></div></div></div>
-    <div class="pr-my"><span class="small"><b>My part:</b></span>${['', ...parts].map(p => `<button class="btn small ${PR.my === p ? 'primary' : ''}" data-my="${p}">${p ? PR_PARTS[p] : 'All voices'}</button>`).join('')}
-      ${PR.my ? `<span class="pr-sep"></span><button class="btn small ${PR.mode === 'hear' ? 'primary' : ''}" data-mode="hear">🔊 Hear my part</button><button class="btn small ${PR.mode === 'sing' ? 'primary' : ''}" data-mode="sing">🎤 Sing my part</button>` : ''}</div>
-    <div class="row pr-ctl"><label class="f">Tempo <b id="pr-spv">${Math.round(PR.speed * 100)}%</b><input type="range" id="pr-sp" min="0.5" max="1.2" step="0.05" value="${PR.speed}"></label>
-      <label class="f">Key<select id="pr-tr">${[-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6].map(x => `<option value="${x}" ${PR.transpose === x ? 'selected' : ''}>${x > 0 ? '+' + x : x} semitone${Math.abs(x) === 1 ? '' : 's'}</option>`).join('')}</select></label>
-      <label class="f">Sound <a href="#" class="small" id="pr-sndset" title="Organ presets, a sound for each voice, church echo">⚙</a><select id="pr-snd">${sndOptions(prSound())}</select></label>
-      <label class="f">Rhythm<select id="pr-rhy">${rhyOptions(rhySet().style)}</select></label>
-      <label class="f">Volume<input type="range" id="pr-vol" min="0.4" max="2" step="0.1" value="${PR.vol}"></label></div>
-    <div class="btns pr-opt"><label class="check"><input type="checkbox" id="pr-cnt" ${PR.count ? 'checked' : ''}> Count-in</label><label class="check"><input type="checkbox" id="pr-clk" ${PR.click ? 'checked' : ''}> Metronome</label>
-      <button class="btn small" id="pr-a">⟦ Loop start${PR.a != null ? ' ' + mdTime(PR.a) : ''}</button><button class="btn small" id="pr-b">Loop end${PR.b != null ? ' ' + mdTime(PR.b) : ''} ⟧</button>${PR.a != null || PR.b != null ? '<button class="btn small" id="pr-nl">✕ No loop</button>' : ''}</div>
-    <details class="pr-mix"><summary><b>Voices</b> <span class="small muted">volume, mute, solo – and which voice is which</span></summary>
-      ${s.tracks.map((t, i) => `<div class="pr-tk" data-tk="${i}"><select data-tp>${Object.entries(PR_PARTS).map(([k, n]) => `<option value="${k}" ${t.part === k ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="small muted pr-tn">${esc(t.name)}</span><input type="range" min="0" max="1.6" step="0.05" value="${t.vol}" data-tv><label class="check small"><input type="checkbox" data-tm ${t.mute ? 'checked' : ''}>Mute</label><label class="check small"><input type="checkbox" data-ts ${t.solo ? 'checked' : ''}>Solo</label></div>`).join('')}
-      <div class="btns"><button class="btn small" id="pr-psave">Remember these voices for this song</button></div></details>
-    <details class="pr-dl"><summary><b>⬇ Practice tracks</b> <span class="small muted">to keep or send on WhatsApp</span></summary>
-      <div class="row" style="align-items:flex-end"><label class="f" style="flex:0 0 190px">Format<select id="pr-fmt"><option value="wav">WAV (best quality)</option><option value="ogg" ${window.AudioEncoder ? '' : 'disabled'}>WhatsApp voice note (OGG)</option></select></label><label class="f" style="flex:0 0 170px">Other voices<select id="pr-oth"><option value="0.3">Soft</option><option value="0.45" selected>Medium</option><option value="0">Silent</option></select></label></div>
-      <div class="btns"><button class="btn" data-dl="voices">All voices together</button><button class="btn" data-dl="each">Each voice (one file per voice)</button>${PR.my ? `<button class="btn" data-dl="my">${PR_PARTS[PR.my]} only (louder)</button>` : ''}<button class="btn" data-dl="full">Full song with instruments</button></div>
-      <p class="small muted">Uses the tempo, key and sound chosen above. Files are made loud and clear.</p></details>`}</div>
-    ${scCardHTML(h)}`;
-  const add = $('#pr-add'); if (add) add.onchange = async e => { const f = e.target.files[0]; if (!f) return; await IDB.set('MIDI-' + h.id, f, 'files'); h.midi = f.name; save('hymns'); await scFromMidi(h, await f.arrayBuffer()); PR.song = null; prMain(h); };
-  scMount(h);
-  if (!s) return;
-  $('#pr-play').onclick = () => { if (PR.playing) { PR.from = prPos(); prStop(); prUI(); } else prPlay(); };
-  $('#pr-stop').onclick = () => { prStop(); PR.from = PR.a ?? 0; prUI(); };
-  $('#pr-seek').oninput = e => { PR.from = +e.target.value; if (PR.playing) prPlay(PR.from, false); else prUI(); };
-  $$('[data-my]').forEach(b => b.onclick = () => { PR.my = b.dataset.my; if (PR.my && PR.mode === 'all') PR.mode = 'hear'; prRestart(); prMain(h); });
-  $$('[data-mode]').forEach(b => b.onclick = () => { PR.mode = b.dataset.mode; prRestart(); prMain(h); });
-  $('#pr-sp').oninput = e => { PR.speed = +e.target.value; $('#pr-spv').textContent = Math.round(PR.speed * 100) + '%'; }; $('#pr-sp').onchange = () => prRestart();
-  $('#pr-tr').onchange = e => { PR.transpose = +e.target.value; prRestart(); if ($('#sc-box')) scRender(h); }; $('#pr-snd').onchange = e => { PR.sound = e.target.value; sndSet().main = PR.sound; save('settings'); prRestart(); }; $('#pr-sndset').onclick = e => { e.preventDefault(); prStop(); showView('settings'); setTimeout(() => { const c = $('#snd-card'); if (c) { const d = c.closest('details') || c; if (d.tagName === 'DETAILS') d.open = true; c.scrollIntoView({ behavior: 'smooth' }); } }, 300); }; $('#pr-vol').oninput = e => { PR.vol = +e.target.value; if (PR.master && PR.ctx) PR.master.gain.setTargetAtTime(PR.vol, PR.ctx.currentTime, .05); };
-  $('#pr-rhy').onchange = e => { rhySet().style = e.target.value; save('settings'); prRestart(); }; $('#pr-cnt').onchange = e => PR.count = e.target.checked; $('#pr-clk').onchange = e => { PR.click = e.target.checked; prRestart(); };
-  $('#pr-a').onclick = () => { PR.a = prPos(); if (PR.b != null && PR.b <= PR.a) PR.b = null; prMain(h); }; $('#pr-b').onclick = () => { const p = prPos(); if (PR.a == null || p > PR.a) PR.b = p; prMain(h); };
-  const nl = $('#pr-nl'); if (nl) nl.onclick = () => { PR.a = PR.b = null; prMain(h); };
-  $$('[data-tk]').forEach(r => { const t = s.tracks[+r.dataset.tk]; $('[data-tp]', r).onchange = e => { t.part = e.target.value; prRestart(); }; $('[data-tv]', r).onchange = e => { t.vol = +e.target.value; prRestart(); }; $('[data-tm]', r).onchange = e => { t.mute = e.target.checked; prRestart(); }; $('[data-ts]', r).onchange = e => { t.solo = e.target.checked; prRestart(); }; });
-  $('#pr-psave').onclick = () => { (S.settings.midiParts = S.settings.midiParts || {})[h.id] = s.tracks.map(t => t.part); save('settings'); toast('Voices remembered for this song'); prMain(h); };
-  const fl = $('#pr-follow'); if (fl) fl.onchange = e => PR.follow = e.target.checked;
-  $$('[data-dl]').forEach(b => b.onclick = () => prDownload(h, b.dataset.dl));
-  prUI();
-}
-function prUI(light) {
-  if (!PR.song) return; const pos = prPos(); const sk = $('#pr-seek'); if (sk && document.activeElement !== sk) sk.value = pos;
-  const t = $('#pr-t'); if (t) t.textContent = mdTime(pos / PR.speed); const bb = $('#pr-bar'); if (bb) { const b = (PR.song.beats || []).filter(x => x.s <= pos + .01).pop(); bb.textContent = 'Bar ' + (b ? b.bar : 1); }
-  if ($('#sc-box')) scTick(pos); const sc = $('#pr-score'); if (sc && PR.follow !== false && PR.playing) { const f = Math.min(1, pos / Math.max(1, PR.song.dur)); const target = f * (sc.scrollHeight - sc.clientHeight); if (Math.abs(sc.scrollTop - target) > 3) sc.scrollTop += (target - sc.scrollTop) * .15; }
-  if (light) return; const pb = $('#pr-play'); if (pb) pb.textContent = PR.playing ? '❚❚ Pause' : '▶ Play';
-}
+// renderPractice, prMain and prUI are in 37b (the 2.0.0 player)
 async function prScore(h) {
   const box = $('#pr-score'); if (!box) return; const sc = h.score;
   try {
@@ -8827,6 +8774,257 @@ const PR_CSS = `
 .pr-tk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line,#e4e7ee)}.pr-tk select{width:auto}.pr-tn{flex:1 1 120px}.pr-tk input[type=range]{width:110px}
 .pr-score{max-height:70vh;overflow:auto;background:#eef0f4;padding:8px;border-radius:8px}`;
 (() => { const s = document.createElement('style'); s.textContent = PR_CSS; document.head.appendChild(s); })();
+/* ===================== 2.0.0 Practice player: song list, big play button, mixer (a slider, instrument, Only and mute for each voice), Mixer ↔ Score ===================== */
+Object.assign(PR, { tab: 'mix', full: false, rep: false });
+const PR_COL = { M: '#1d4f9c', S: '#c0392b', A: '#d35400', T: '#16a085', B: '#7d3c98', I: '#5b6678' };
+const PR_ICO = {
+  play: '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>',
+  prev: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 5h2.5v14H6zM20 5.5v13L9.5 12z" fill="currentColor"/></svg>',
+  rep: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7 7h10v3l4-4-4-4v3H5v6h2zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2z" fill="currentColor"/></svg>',
+};
+function prNarrow() { return document.body.classList.contains('dev-phone') || (innerWidth <= 760 && !document.body.classList.contains('dev-pc') && !document.body.classList.contains('dev-tablet')); }
+function prShort(id) { const n = sndName(id) || ''; return n.split(/ – | \(|,/)[0].replace(/^Pipe organ$/, 'Organ').trim() || 'Sound'; }
+function prSrcChips() {
+  const keys = ['sound', 'all', ...Object.keys(SOURCES)];
+  return keys.map(k => `<button type="button" class="pr2-chip ${PR.src === k ? 'on' : ''}" data-prsrc="${k}" title="${esc(k === 'sound' ? 'All songs with music' : k === 'all' ? 'All hymns' : SOURCES[k])}">${k === 'sound' ? '🎧 With music' : k === 'all' ? 'All' : esc(k)}</button>`).join('');
+}
+function renderPractice() {
+  const v = $('#view-practice'); const h = hymnById(PR.hid); const narrow = prNarrow();
+  if (!h) PR.full = false;
+  v.innerHTML = `<div class="pr2 ${PR.full && h ? 'full' : ''}">
+    <aside class="card pr2-lib"><div class="pr2-libhead"><h2>🎧 Practice</h2><span class="small muted">Tap a song to play it</span></div>
+      <div class="pr2-search"><span>🔎</span><input type="search" id="pr-q" value="${esc(PR.q)}" placeholder="Number, title or words"></div>
+      <div class="pr2-chips">${prSrcChips()}</div>
+      <div class="pr2-list" id="pr-list"></div></aside>
+    <div id="pr-main" class="pr2-main">${h ? '' : '<div class="card pr2-empty"><div class="pr2-art big">🎶</div><h3>Choose a song</h3><p class="muted">Songs with 🎧 have music. Press play, then use the mixer to hear one voice, the whole choir, or a different instrument for each voice.</p></div>'}</div>
+    <div class="pr2-now ${h && !PR.full ? '' : 'hidden'}" id="pr-now">${h ? `<div class="pr2-art sm">🎶</div><div class="pr2-nowt" id="pr-nowopen"><b>${esc(h.title)}</b><small>${esc(hymnRef(h))}${PR.playing ? ' · playing' : ''}</small></div><button type="button" class="pr2-nowbtn" id="pr-nowplay" title="Play / pause">${PR.playing ? PR_ICO.pause : PR_ICO.play}</button>` : ''}</div></div>`;
+  const drawList = () => {
+    const l = prList();
+    $('#pr-list').innerHTML = l.map(x => { const has = practiceHas(x), on = x.id === PR.hid; return `<button type="button" class="pr2-row ${on ? 'on' : ''}" data-ph="${esc(x.id)}"><span class="pr2-num">${esc(String(x.number || '♪'))}</span><span class="pr2-rt"><b>${esc(x.title)}</b><small>${esc(SOURCES[x.source] || x.source || '')}${on && PR.playing ? ' · now playing' : ''}</small></span><span class="pr2-ri">${on && PR.playing ? '🔊' : has ? '🎧' : ''}</span></button>`; }).join('') || '<p class="small muted" style="padding:10px">No songs found.</p>';
+    $$('[data-ph]', $('#pr-list')).forEach(d => d.onclick = () => { if (PR.hid !== d.dataset.ph) { prStop(); PR.hid = d.dataset.ph; PR.song = null; PR.songId = null; } PR.full = true; renderPractice(); if (!prNarrow() && innerWidth < 1000) $('#pr-main').scrollIntoView({ behavior: 'smooth' }); });
+  };
+  drawList(); PR.drawList = drawList;
+  $('#pr-q').oninput = e => { PR.q = e.target.value; clearTimeout(PR.qt); PR.qt = setTimeout(drawList, 250); };
+  $$('[data-prsrc]', v).forEach(b => b.onclick = () => { PR.src = b.dataset.prsrc; $$('[data-prsrc]', v).forEach(x => x.classList.toggle('on', x === b)); drawList(); });
+  const no = $('#pr-nowopen'); if (no) no.onclick = () => { PR.full = true; renderPractice(); };
+  const np = $('#pr-nowplay'); if (np) np.onclick = async () => { if (!PR.song) { await prLoad(h); PR.songId = h.id; } if (!PR.song) return; if (PR.playing) { PR.from = prPos(); prStop(); } else prPlay(); renderPractice(); };
+  v.classList.toggle('pr2-isfull', !!(PR.full && h));
+  if (h && (!narrow || PR.full)) prMain(h);
+}
+// the parts in the song, in S A T B I order
+function prPartList(s) { return 'SATBI'.split('').filter(p => s.tracks.some(t => t.part === p)); }
+function prStripHTML(k, s) {
+  const master = k === 'M'; const tr = master ? [] : s.tracks.filter(t => t.part === k);
+  const vol = master ? PR.vol : (tr[0] ? tr[0].vol ?? 1 : 1); const mute = !master && tr.every(t => t.mute); const solo = !master && tr.some(t => t.solo);
+  const pct = master ? Math.round(PR.vol / 1.4 * 100) : Math.round(vol * 100);
+  const snd = master ? prSound() : (sndSet().voices[k] || ''); const sname = master ? prShort(snd) : snd ? prShort(snd) : 'Same as choir';
+  const name = master ? 'Whole choir' : k === 'I' ? 'Instruments' : PR_PARTS[k];
+  return `<div class="pr2-strip ${mute ? 'muted' : ''} ${solo ? 'solo' : ''} ${master ? 'master' : ''}" data-strip="${k}">
+    <span class="pr2-av" style="background:${PR_COL[k]}">${master ? '👥' : k === 'I' ? '🎻' : k}</span>
+    <div class="pr2-sn"><b>${name}</b><small data-pct>${pct}%</small></div>
+    <input type="range" class="pr2-vol" data-vol min="0" max="${master ? 2 : 1.6}" step="0.05" value="${vol}" aria-label="${name} volume">
+    <button type="button" class="pr2-inst" data-inst title="Change the instrument for ${name}">${master ? '🎹' : '🎵'} <span>${esc(sname)}</span> ▾</button>
+    ${master ? '<span class="pr2-sp"></span><span class="pr2-sp"></span>' : `<button type="button" class="pr2-tog ${solo ? 'on' : ''}" data-solo title="Play only this voice">🎧 Only</button><button type="button" class="pr2-tog mute ${mute ? 'on' : ''}" data-mute title="${mute ? 'Turn this voice on' : 'Mute this voice so you can sing it'}">${mute ? '🔇' : '🔈'}</button>`}</div>`;
+}
+async function prMain(h) {
+  const box = $('#pr-main'); if (!box) return;
+  if (!PR.song || PR.songId !== h.id) { box.innerHTML = '<div class="card pr2-player"><p class="muted">Loading the music…</p></div>'; PR.songId = h.id; await prLoad(h); if (PR.hid !== h.id) return; }
+  const s = PR.song; const narrow = prNarrow();
+  const head = `<div class="pr2-top">${narrow ? '<button type="button" class="pr2-ib" id="pr-back" title="Back to the list">←</button>' : ''}<div class="pr2-art">🎶</div>
+    <div class="pr2-ti"><small>${esc(String(h.number || ''))}${h.number ? ' · ' : ''}${esc(SOURCES[h.source] || h.source || '')}</small><h2>${esc(h.title)}</h2></div>
+    ${s ? '<button type="button" class="btn small" id="pr-more">⋯ More</button>' : ''}</div>`;
+  if (!s) {
+    box.innerHTML = `<div class="card pr2-player">${head}<p class="muted">This song has no music file yet.</p><label class="btn primary">＋ Add a MIDI file for this song<input type="file" accept=".mid,.midi,audio/midi" id="pr-add" hidden></label><p class="small muted">Export it from MuseScore (File → Export → MIDI). It is kept in this app on this device.</p></div>`;
+    $('#pr-add').onchange = async e => { const f = e.target.files[0]; if (!f) return; await IDB.set('MIDI-' + h.id, f, 'files'); h.midi = f.name; save('hymns'); await scFromMidi(h, await f.arrayBuffer()); PR.song = null; prMain(h); };
+    const bk = $('#pr-back'); if (bk) bk.onclick = () => { PR.full = false; renderPractice(); }; return;
+  }
+  const score = scCardHTML(h);
+  box.innerHTML = `<div class="card pr2-player">${head}
+    <div class="pr2-prog"><input type="range" id="pr-seek" min="0" max="${s.dur.toFixed(2)}" step="0.05" value="${PR.from}" aria-label="Position"><div class="pr2-times"><span id="pr-t">0:00</span><b id="pr-bar">Bar 1</b><span>${mdTime(s.dur / PR.speed)}</span></div></div>
+    <div class="pr2-trans"><button type="button" class="pr2-ib" id="pr-stop" title="Back to the start">${PR_ICO.prev}</button><button type="button" class="pr2-play" id="pr-play" title="Play / pause">${PR.playing ? PR_ICO.pause : PR_ICO.play}</button><button type="button" class="pr2-ib ${PR.rep ? 'on' : ''}" id="pr-rep" title="Play the song again and again">${PR_ICO.rep}</button></div>
+    ${PR.a != null || PR.b != null ? `<div class="pr2-loopnote">🔁 Repeating ${PR.a != null ? mdTime(PR.a) : 'start'} – ${PR.b != null ? mdTime(PR.b) : 'end'} <button type="button" class="btn ghost small" id="pr-nl">Stop repeating</button></div>` : ''}
+    <div class="pr2-steps"><div class="pr2-step"><span title="Slower">🐢</span><button type="button" data-sp="-1" aria-label="Slower">−</button><b id="pr-spv">${Math.round(PR.speed * 100)}%</b><button type="button" data-sp="1" aria-label="Faster">+</button><span title="Faster">🐇</span></div>
+      <div class="pr2-step"><span>Key</span><button type="button" data-tr="-1" aria-label="Lower">−</button><b>${PR.transpose > 0 ? '+' + PR.transpose : PR.transpose}</b><button type="button" data-tr="1" aria-label="Higher">+</button></div></div>
+    <div class="pr2-tabs" role="tablist"><button type="button" data-prtab="mix" class="${PR.tab !== 'score' ? 'on' : ''}">🎚️ Mixer</button><button type="button" data-prtab="score" class="${PR.tab === 'score' ? 'on' : ''}">🎼 Score</button></div>
+    ${PR.tab !== 'score' ? `<div class="pr2-mixer">${['M', ...prPartList(s)].map(k => prStripHTML(k, s)).join('')}
+      <p class="pr2-hint">Tap an instrument to change that voice's sound · 🎧 Only plays one voice · 🔇 mutes a voice so you can sing it</p></div>`
+      : `<div class="pr2-score">${score || '<p class="muted">There is no score for this song yet.</p>'}</div>`}</div>`;
+  const bk = $('#pr-back'); if (bk) bk.onclick = () => { PR.full = false; renderPractice(); };
+  $('#pr-play').onclick = () => { if (PR.playing) { PR.from = prPos(); prStop(); prUI(); } else prPlay(); };
+  $('#pr-stop').onclick = () => { const was = PR.playing; prStop(); PR.from = PR.a ?? 0; if (was) prPlay(PR.from, false); else prUI(); };
+  $('#pr-rep').onclick = () => { PR.rep = !PR.rep; $('#pr-rep').classList.toggle('on', PR.rep); toast(PR.rep ? 'The song will play again and again' : 'Repeat is off'); };
+  $('#pr-seek').oninput = e => { PR.from = +e.target.value; if (PR.playing) prPlay(PR.from, false); else prUI(); };
+  const nl = $('#pr-nl'); if (nl) nl.onclick = () => { PR.a = PR.b = null; prMain(h); };
+  $$('[data-sp]', box).forEach(b => b.onclick = () => { PR.speed = Math.max(.5, Math.min(1.5, Math.round((PR.speed + .05 * +b.dataset.sp) * 100) / 100)); $('#pr-spv').textContent = Math.round(PR.speed * 100) + '%'; clearTimeout(PR.spt); PR.spt = setTimeout(() => { prRestart(); prMain(h); }, 350); });
+  $$('[data-tr]', box).forEach(b => b.onclick = () => { PR.transpose = Math.max(-6, Math.min(6, PR.transpose + +b.dataset.tr)); prRestart(); prMain(h); });
+  $$('[data-prtab]', box).forEach(b => b.onclick = () => { PR.tab = b.dataset.prtab; prMain(h); });
+  $('#pr-more').onclick = () => prMoreSheet(h);
+  $$('[data-strip]', box).forEach(r => {
+    const k = r.dataset.strip; const tr = k === 'M' ? [] : s.tracks.filter(t => t.part === k); const pct = $('[data-pct]', r);
+    $('[data-vol]', r).oninput = e => { const x = +e.target.value; if (k === 'M') { PR.vol = x; pct.textContent = Math.round(x / 1.4 * 100) + '%'; if (PR.master && PR.ctx) PR.master.gain.setTargetAtTime(PR.vol, PR.ctx.currentTime, .05); } else { tr.forEach(t => t.vol = x); pct.textContent = Math.round(x * 100) + '%'; } };
+    if (k !== 'M') $('[data-vol]', r).onchange = () => prRestart();
+    $('[data-inst]', r).onclick = () => prInstSheet(h, k);
+    const so = $('[data-solo]', r); if (so) so.onclick = () => { const on = !tr.some(t => t.solo); s.tracks.forEach(t => t.solo = on && t.part === k); if (on) tr.forEach(t => t.mute = false); prRestart(); prMain(h); };
+    const mu = $('[data-mute]', r); if (mu) mu.onclick = () => { const on = !tr.every(t => t.mute); tr.forEach(t => { t.mute = on; if (on) t.solo = false; }); prRestart(); prMain(h); };
+  });
+  if (PR.tab === 'score' && score) scMount(h);
+  prUI();
+}
+// choose an instrument for the whole choir or for one voice
+function prInstSheet(h, k) {
+  const master = k === 'M'; const cur = master ? sndNorm(prSound()) : (sndSet().voices[k] || '');
+  const b = (v, n) => `<button type="button" class="pr2-ib2 ${cur === v ? 'on' : ''}" data-pick="${esc(v)}">${esc(n)}</button>`;
+  let body = master ? '' : `<div class="pr2-grp"><h4>Usual</h4><div class="pr2-picks">${b('', '👥 Same as the whole choir')}</div></div>`;
+  if (sndHas()) {
+    body += `<div class="pr2-grp"><h4>Organ</h4><div class="pr2-picks">${[...SND_PRESETS, ...sndSet().presets].map(p => b('p:' + p.id, p.name)).join('')}</div></div>`;
+    if (master) body += `<div class="pr2-grp"><h4>Ensembles – each voice on its own instrument</h4><div class="pr2-picks">${SND_COMBOS.map(c => b('c:' + c.id, c.name)).join('')}</div></div>`;
+    Object.entries(SND_GROUPS).forEach(([g, gn]) => { const l = Object.entries(SND_NAMES).filter(([, v]) => v[1] === g); if (l.length) body += `<div class="pr2-grp"><h4>${esc(gn)}</h4><div class="pr2-picks">${l.map(([id, v]) => b('i:' + id, v[0])).join('')}</div></div>`; });
+  }
+  body += `<div class="pr2-grp"><h4>Simple sounds (light)</h4><div class="pr2-picks">${Object.entries(SND_SYN).map(([id, v]) => b(id, v[1])).join('')}</div></div>`;
+  openModal(`<div class="pr2-sheet"><div class="pr2-sheethead"><h2>${master ? '🎹 Sound for the whole choir' : '🎵 Instrument for ' + esc(k === 'I' ? 'the instruments' : PR_PARTS[k])}</h2><button type="button" class="btn ghost" onclick="closeModal()">Close</button></div>
+    <p class="small muted">${master ? 'Used for every voice that has no instrument of its own.' : 'Kept for this voice in every song. You can change it again at any time.'}</p>${body}</div>`);
+  $$('[data-pick]').forEach(x => x.onclick = () => {
+    const v = x.dataset.pick; if (master) { PR.sound = v; sndSet().main = v; } else sndSet().voices[k] = v; save('settings');
+    closeModal(); prRestart(); prMain(h); if (v && !PR.playing && typeof sndTry === 'function') sndTry(v, 'scale').catch(() => { });
+  });
+}
+// everything that is used less often
+function prMoreSheet(h) {
+  const s = PR.song; if (!s) return; const parts = prPartList(s).filter(p => p !== 'I');
+  openModal(`<div class="pr2-sheet"><div class="pr2-sheethead"><h2>⋯ More for this song</h2><button type="button" class="btn ghost" onclick="closeModal()">Close</button></div>
+    <div class="pr2-grp"><h4>Help while practising</h4>
+      <label class="pr2-sw"><input type="checkbox" id="pm-cnt" ${PR.count ? 'checked' : ''}><span>Count-in before the music starts</span></label>
+      <label class="pr2-sw"><input type="checkbox" id="pm-clk" ${PR.click ? 'checked' : ''}><span>Metronome (click on each beat)</span></label>
+      <label class="f">Rhythm with the music<select id="pm-rhy">${rhyOptions(rhySet().style)}</select></label></div>
+    <div class="pr2-grp"><h4>Repeat a part of the song</h4><p class="small muted">Play the song, then tap Start and End at the right places.</p>
+      <div class="btns"><button type="button" class="btn" id="pm-a">Start here${PR.a != null ? ' (' + mdTime(PR.a) + ')' : ''}</button><button type="button" class="btn" id="pm-b">End here${PR.b != null ? ' (' + mdTime(PR.b) + ')' : ''}</button>${PR.a != null || PR.b != null ? '<button type="button" class="btn ghost" id="pm-nl">Stop repeating</button>' : ''}</div></div>
+    <div class="pr2-grp"><h4>My voice</h4><p class="small muted">Shown in colour in the score and used for “my voice” practice tracks.</p>
+      <div class="pr2-picks">${['', ...parts].map(p => `<button type="button" class="pr2-ib2 ${PR.my === p ? 'on' : ''}" data-pmmy="${p}">${p ? PR_PARTS[p] : 'Not chosen'}</button>`).join('')}</div></div>
+    <div class="pr2-grp"><h4>⬇ Practice tracks</h4><p class="small muted">To keep or send on WhatsApp. They use the speed, key and sounds you chose.</p>
+      <div class="row"><label class="f">Format<select id="pr-fmt"><option value="wav">WAV (best quality)</option><option value="ogg" ${window.AudioEncoder ? '' : 'disabled'}>WhatsApp voice note (OGG)</option></select></label><label class="f">Other voices<select id="pr-oth"><option value="0.3">Soft</option><option value="0.45" selected>Medium</option><option value="0">Silent</option></select></label></div>
+      <div class="btns"><button type="button" class="btn" data-dl="voices">All voices together</button><button type="button" class="btn" data-dl="each">Each voice (one file each)</button>${PR.my ? `<button type="button" class="btn" data-dl="my">${PR_PARTS[PR.my]} louder</button>` : ''}<button type="button" class="btn" data-dl="full">Full song with instruments</button></div></div>
+    <div class="pr2-grp"><h4>Voices in the music file</h4><p class="small muted">If a voice is wrong (for example the tenor plays as alto), choose the right one here.</p>
+      ${s.tracks.map((t, i) => `<div class="pr2-tk"><span class="small">${esc(t.name || 'Track ' + (i + 1))}</span><select data-pmtp="${i}">${Object.entries(PR_PARTS).map(([k, n]) => `<option value="${k}" ${t.part === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`).join('')}
+      <div class="btns" style="margin-top:8px"><button type="button" class="btn small" id="pm-psave">Remember these voices for this song</button></div></div>
+    <div class="pr2-grp"><h4>Sounds</h4><button type="button" class="btn small" id="pm-snd">⚙️ Organ presets, church echo and more sound settings</button></div></div>`);
+  $('#pm-cnt').onchange = e => PR.count = e.target.checked;
+  $('#pm-clk').onchange = e => { PR.click = e.target.checked; prRestart(); };
+  $('#pm-rhy').onchange = e => { rhySet().style = e.target.value; save('settings'); prRestart(); };
+  $('#pm-a').onclick = () => { PR.a = prPos(); if (PR.b != null && PR.b <= PR.a) PR.b = null; closeModal(); prMain(h); toast('Repeat starts at ' + mdTime(PR.a)); };
+  $('#pm-b').onclick = () => { const p = prPos(); if (PR.a == null || p > PR.a) { PR.b = p; toast('Repeat ends at ' + mdTime(p)); } closeModal(); prMain(h); };
+  const nl = $('#pm-nl'); if (nl) nl.onclick = () => { PR.a = PR.b = null; closeModal(); prMain(h); };
+  $$('[data-pmmy]').forEach(b => b.onclick = () => { PR.my = b.dataset.pmmy; PR.mode = 'all'; $$('[data-pmmy]').forEach(x => x.classList.toggle('on', x === b)); if (PR.tab === 'score') prMain(h); prMoreSheet(h); });
+  $$('[data-pmtp]').forEach(x => x.onchange = () => { s.tracks[+x.dataset.pmtp].part = x.value; prRestart(); prMain(h); });
+  $('#pm-psave').onclick = () => { (S.settings.midiParts = S.settings.midiParts || {})[h.id] = s.tracks.map(t => t.part); save('settings'); toast('Voices remembered for this song'); };
+  $$('[data-dl]').forEach(b => b.onclick = () => prDownload(h, b.dataset.dl));
+  $('#pm-snd').onclick = () => { closeModal(); prStop(); showView('settings'); setTimeout(() => { const c = $('#snd-card'); if (c) { const d = c.closest('details') || c; if (d.tagName === 'DETAILS') d.open = true; c.scrollIntoView({ behavior: 'smooth' }); } }, 300); };
+}
+function prUI(light) {
+  if (!PR.song) return; const pos = prPos(); const sk = $('#pr-seek'); if (sk && document.activeElement !== sk) sk.value = pos;
+  if (sk) sk.style.setProperty('--p', (pos / Math.max(.01, PR.song.dur) * 100).toFixed(2) + '%');
+  const t = $('#pr-t'); if (t) t.textContent = mdTime(pos / PR.speed); const bb = $('#pr-bar'); if (bb) { const b = (PR.song.beats || []).filter(x => x.s <= pos + .01).pop(); bb.textContent = 'Bar ' + (b ? b.bar : 1); }
+  if ($('#sc-box')) scTick(pos); const sc = $('#pr-score'); if (sc && PR.follow !== false && PR.playing) { const f = Math.min(1, pos / Math.max(1, PR.song.dur)); const target = f * (sc.scrollHeight - sc.clientHeight); if (Math.abs(sc.scrollTop - target) > 3) sc.scrollTop += (target - sc.scrollTop) * .15; }
+  if (light) return;
+  const pb = $('#pr-play'); if (pb) pb.innerHTML = PR.playing ? PR_ICO.pause : PR_ICO.play;
+  const np = $('#pr-nowplay'); if (np) np.innerHTML = PR.playing ? PR_ICO.pause : PR_ICO.play;
+  if (PR.drawList && PR.lastPlaying !== PR.playing && $('#pr-list')) { PR.lastPlaying = PR.playing; const st = $('#pr-list').scrollTop; PR.drawList(); $('#pr-list').scrollTop = st; }
+}
+// Hymn Library: fixing the moving score now starts from the hymn, not from Practice
+drawLibView = (o => function (h, box, ...a) {
+  const r = o.call(this, h, box, ...a);
+  try { const au = $('#hv-audio', box); if (au && edHas('practice') && practiceHas(h) && typeof scHasEngine === 'function' && scHasEngine() && !$('#hv-fixsc', box)) { au.insertAdjacentHTML('afterend', '<button class="btn" id="hv-fixsc" title="Correct a wrong note or word in the moving score">✏️ Fix the moving score</button>'); $('#hv-fixsc', box).onclick = () => { prStop(); PR.hid = h.id; PR.song = null; PR.songId = null; PR.tab = 'score'; PR.full = true; SC.edit = true; if (SOURCES[h.source]) { PR.src = h.source; PR.q = ''; } showView('practice'); }; } } catch (e) { console.warn(e); }
+  return r;
+})(drawLibView);
+
+const PR2_CSS = `
+.pr2{display:grid;grid-template-columns:minmax(280px,360px) 1fr;gap:16px;align-items:start}
+.pr2-lib{position:sticky;top:12px;display:flex;flex-direction:column;max-height:calc(100vh - 40px);padding:14px}
+.pr2-libhead{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.pr2-libhead h2{margin:0}
+.pr2-search{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:999px;padding:0 14px;margin:10px 0 8px;background:var(--card)}
+.pr2-search input{border:0!important;background:transparent!important;outline:0;flex:1;min-height:42px;padding:0!important;box-shadow:none!important}
+.pr2-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;flex:none;scrollbar-width:thin}
+.pr2-chip{flex:none;border:1.5px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:0 12px;min-height:34px;font-weight:600;font-size:13px}
+.pr2-chip.on{background:var(--nac);border-color:var(--nac);color:#fff}
+.pr2-list{overflow-y:auto;flex:1;min-height:200px;margin:4px -6px 0;padding:0 2px}
+.pr2-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;border:0;border-radius:12px;padding:8px;min-height:56px;color:var(--ink)}
+.pr2-row:hover{background:var(--nac-soft)}.pr2-row.on{background:var(--nac-soft)}
+.pr2-num{flex:none;width:40px;height:40px;border-radius:10px;background:#eef1f6;color:var(--nac-dark);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px}
+.pr2-row.on .pr2-num{background:var(--nac);color:#fff}
+.pr2-rt{flex:1;min-width:0;display:flex;flex-direction:column}.pr2-rt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:650}.pr2-rt small{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr2-ri{flex:none;font-size:18px}
+.pr2-empty{text-align:center;padding:40px 20px}.pr2-empty h3{margin:10px 0 4px}
+.pr2-art{flex:none;width:58px;height:58px;border-radius:14px;background:linear-gradient(135deg,#1d4f9c,#3d7fd6);display:flex;align-items:center;justify-content:center;font-size:28px}
+.pr2-art.big{width:84px;height:84px;font-size:40px;margin:0 auto}.pr2-art.sm{width:42px;height:42px;font-size:20px;border-radius:10px}
+.pr2-player{padding:18px}
+.pr2-top{display:flex;align-items:center;gap:14px}.pr2-ti{flex:1;min-width:0}.pr2-ti small{color:var(--muted);font-weight:600}.pr2-ti h2{margin:2px 0 0;line-height:1.2}
+.pr2-prog{margin:18px 0 4px}
+.pr2-prog input[type=range]{width:100%;-webkit-appearance:none;appearance:none;height:8px;border-radius:99px;background:linear-gradient(90deg,var(--nac) var(--p,0%),#dfe5ee var(--p,0%));outline:0;margin:6px 0}
+.pr2-prog input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;border:3px solid var(--nac);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.pr2-times{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}.pr2-times b{color:var(--nac)}
+.pr2-trans{display:flex;align-items:center;justify-content:center;gap:26px;margin:8px 0 12px}
+.pr2-play{width:72px;height:72px;border-radius:50%;border:0;background:var(--nac);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(29,79,156,.35)}
+.pr2-play:hover{background:var(--nac-dark)}.pr2-play:active{transform:scale(.96)}
+.pr2-ib{width:48px;height:48px;border-radius:50%;border:0;background:#eef1f6;color:var(--nac-dark);display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;flex:none}
+.pr2-ib:hover{background:var(--nac-soft)}.pr2-ib.on{background:var(--nac);color:#fff}
+.pr2-loopnote{text-align:center;font-size:13.5px;color:var(--nac-dark);margin:-4px 0 8px}
+.pr2-steps{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.pr2-step{display:flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:999px;padding:3px 8px}
+.pr2-step button{width:38px;height:38px;border-radius:50%;border:0;background:#eef1f6;color:var(--nac-dark);font-size:20px;font-weight:700;line-height:1}
+.pr2-step button:hover{background:var(--nac-soft)}.pr2-step b{min-width:46px;text-align:center}.pr2-step>span{font-size:14px;color:var(--muted);font-weight:600}
+.pr2-tabs{display:flex;background:#eef1f6;border-radius:12px;padding:4px;margin:16px 0 12px}
+.pr2-tabs button{flex:1;border:0;background:transparent;border-radius:9px;min-height:42px;font-weight:700;color:var(--muted)}
+.pr2-tabs button.on{background:var(--card);color:var(--nac);box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.pr2-mixer{display:flex;flex-direction:column;gap:8px}
+.pr2-strip{display:grid;grid-template-columns:44px 110px 1fr auto auto auto;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:8px 10px;background:var(--card)}
+.pr2-strip.master{background:var(--nac-soft);border-color:#c8d6ee}
+.pr2-strip.muted{opacity:.55}.pr2-strip.solo{border-color:var(--nac);box-shadow:0 0 0 2px rgba(29,79,156,.15)}
+.pr2-av{width:40px;height:40px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px}
+.pr2-sn{display:flex;flex-direction:column;min-width:0}.pr2-sn b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr2-sn small{color:var(--muted)}
+.pr2-vol{width:100%;accent-color:var(--nac);min-width:80px}
+.pr2-inst{border:1.5px solid var(--line);background:var(--card);border-radius:999px;min-height:38px;padding:0 12px;font-weight:600;font-size:13px;color:var(--ink);max-width:190px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr2-inst:hover{border-color:var(--nac);color:var(--nac)}
+.pr2-tog{border:1.5px solid var(--line);background:var(--card);border-radius:999px;min-height:38px;padding:0 12px;font-weight:700;font-size:13px;color:var(--ink);white-space:nowrap}
+.pr2-tog.mute{padding:0;width:42px;font-size:18px}.pr2-tog.on{background:var(--nac);border-color:var(--nac);color:#fff}.pr2-tog.mute.on{background:#b3261e;border-color:#b3261e}
+.pr2-sp{display:block}
+.pr2-hint{font-size:12.5px;color:var(--muted);text-align:center;margin:6px 0 0}
+.pr2-score .sc-card>.row>h3{display:none}.pr2-score .seg{border:0;background:transparent;padding:0;gap:6px}.pr2-grp .row+.btns{margin-top:8px}
+.pr2-score .sc-card{border:0;box-shadow:none;padding:0;margin:0;background:transparent}
+.pr2 #sc-edit:not(.primary){display:none}
+.pr2-now{display:none}
+.pr2-sheet h2{margin:0}.pr2-sheethead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:4px}
+.pr2-grp{border-top:1px solid var(--line);padding:12px 0 4px;margin-top:10px}.pr2-grp h4{margin:0 0 8px;font-size:14px}
+.pr2-picks{display:flex;flex-wrap:wrap;gap:6px}
+.pr2-ib2{border:1.5px solid var(--line);background:var(--card);border-radius:999px;min-height:40px;padding:0 14px;font-weight:600;font-size:13.5px;color:var(--ink);text-align:left}
+.pr2-ib2:hover{border-color:var(--nac);color:var(--nac)}.pr2-ib2.on{background:var(--nac);border-color:var(--nac);color:#fff}
+.pr2-sw{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}.pr2-sw input{width:22px;height:22px;accent-color:var(--nac)}
+.pr2-tk{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)}.pr2-tk select{width:auto}
+body.night .pr2-num,body.night .pr2-ib,body.night .pr2-step button,body.night .pr2-tabs{background:#243450;color:#cfe0ff}
+body.night .pr2-strip.master{background:#1d2a40;border-color:#33496d}
+@media(max-width:1100px){.pr2-strip{grid-template-columns:40px 1fr auto auto;grid-template-areas:"av sn tg mu" "vol vol vol in"}.pr2-av{grid-area:av}.pr2-sn{grid-area:sn}.pr2-vol{grid-area:vol}.pr2-inst{grid-area:in}.pr2-strip [data-solo]{grid-area:tg}.pr2-strip [data-mute]{grid-area:mu}.pr2-sp{display:none}}
+@media(max-width:760px){
+  .pr2{display:block}
+  .pr2-lib{position:static;max-height:none;padding:12px;border:0;box-shadow:none;background:transparent}
+  .pr2-list{overflow:visible;margin:4px -4px 0;min-height:0}
+  .pr2:not(.full) .pr2-main{display:none}
+  .pr2.full .pr2-lib{display:none}
+  .pr2-now:not(.hidden){display:flex;align-items:center;gap:10px;position:fixed;left:8px;right:8px;bottom:calc(70px + env(safe-area-inset-bottom,0px));z-index:35;background:var(--nac);color:#fff;border-radius:14px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+  body.dev-phone .pr2-now:not(.hidden){left:50%;right:auto;width:calc(100% - 16px);max-width:464px;transform:translateX(-50%)}
+  .pr2-nowt{flex:1;min-width:0;display:flex;flex-direction:column;cursor:pointer}.pr2-nowt b,.pr2-nowt small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr2-nowt small{opacity:.8}
+  .pr2-nowbtn{width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:var(--nac);display:flex;align-items:center;justify-content:center;flex:none}
+  .pr2-nowbtn svg{width:24px;height:24px}
+  #view-practice:has(.pr2-now:not(.hidden)){padding-bottom:70px}
+  .pr2-player{padding:14px;margin:0 -4px}
+  .pr2-top{gap:10px}.pr2-art{width:48px;height:48px;font-size:24px}.pr2-ti h2{font-size:19px}
+  #view-practice.pr2-isfull>div:not(.pr2){display:none}
+  .pr2-step>span[title]{display:none}.pr2-steps{gap:8px;flex-wrap:nowrap}.pr2-step{padding:3px 5px;gap:4px}.pr2-step button{width:34px;height:34px}.pr2-step b{min-width:40px}
+  .pr2-ti small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pr2-ti h2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .pr2-trans{margin:4px 0 10px}
+  .pr2-strip{grid-template-columns:40px 1fr auto auto;grid-template-areas:"av sn in in" "vol vol tg mu";row-gap:4px;column-gap:8px;padding:8px}
+  .pr2-strip.master{grid-template-areas:"av sn in in" "vol vol vol vol"}
+  .pr2-inst{max-width:150px;justify-self:end;min-height:34px;padding:0 10px}.pr2-tog{min-height:34px}.pr2-tog.mute{width:38px}
+}`;
+(() => { const s = document.createElement('style'); s.textContent = PR2_CSS; document.head.appendChild(s); })();
 /* ===================== Piano Tiles (v1.9.7): tap the falling tiles to play a hymn – Easy, Medium, Hard, and a relaxed Practice mode ===================== */
 const PNT = { q: '', hid: null, game: null, css: false };
 const PNT_LEVELS = { easy: { name: 'Easy', speed: .7, icon: '🙂' }, medium: { name: 'Medium', speed: 1, icon: '😀' }, hard: { name: 'Hard', speed: 1.3, icon: '🔥' }, practice: { name: 'Practice', speed: 1, icon: '🎓' } };
@@ -9688,6 +9886,145 @@ const NET_CSS = `#lic-lock{position:fixed;inset:0;z-index:9000;background:linear
 #lic-lock textarea{width:100%;font:13px monospace;padding:10px;border:1px solid #c9d0dc;border-radius:8px;margin:8px 0 4px;resize:vertical}
 #up-banner,#pwa-banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#e8f5e9;border:1px solid #9ccc9f;border-radius:10px;padding:10px 12px;margin:10px 0}#up-banner span,#pwa-banner span{flex:1;min-width:200px}#pwa-banner{background:#e8eef8;border-color:#9fb6dd}`;
 (() => { const s = document.createElement('style'); s.textContent = NET_CSS; document.head.appendChild(s); })();
+/* ===================== 2.0.0 new look: grouped side menu, phone bottom bar, grouped Home tiles, three button styles ===================== */
+const NAV_SHORT = { home: 'Home', programs: 'Programs', library: 'Hymns', present: 'Projection', cpresent: 'Concert', workshops: 'Workshops', concerts: 'Concerts', choir: 'Choir', flyers: 'Flyers', tickets: 'Tickets', apparel: 'T-shirts', lyricbooks: 'Booklets', picker: 'Slides', practice: 'Practice', tiles: 'Tiles', cong: 'Members', settings: 'Settings', help: 'Help' };
+const NAV_DEF_BAR = ['home', 'programs', 'library', 'practice'];
+let NAV_READY = false;
+function navViews() { return $$('#tabs button[data-view]').map(b => b.dataset.view); }
+function navSet() { const st = S.settings || {}; const nv = st.nav = st.nav || {}; if (!nv.style) nv.style = 'side'; return nv; }
+// the four tabs on the phone bottom bar (the user can change them in Settings)
+function navBar() {
+  const have = navViews(); const nv = navSet(); let bar = (nv.bar || NAV_DEF_BAR).filter(v => have.includes(v) && v !== 'settings' && v !== 'help');
+  bar = [...new Set(bar)];
+  for (const v of have) { if (bar.length >= 4) break; if (!bar.includes(v) && v !== 'settings' && v !== 'help') bar.push(v); }
+  return bar.slice(0, 4);
+}
+function navIcon(v) { const b = $(`#tabs button[data-view="${v}"] .ni`); return b ? b.textContent : '•'; }
+function navLabel(v) { const b = $(`#tabs button[data-view="${v}"] .nt`); const full = b ? b.textContent : v; return v === 'present' && /Service/.test(full) ? 'Projection' : (NAV_SHORT[v] || full); }
+function navSetup() {
+  NAV_READY = true; const nav = $('#tabs'); if (!nav) return;
+  // hide group headings whose tabs this app does not have
+  $$('.ng', nav).forEach(h => { let n = h.nextElementSibling, any = false; while (n && !n.classList.contains('ng')) { if (n.tagName === 'BUTTON') any = true; n = n.nextElementSibling; } h.classList.toggle('hidden', !any && !h.classList.contains('ng-end')); });
+  if (!$('#nav-close')) nav.insertAdjacentHTML('afterbegin', '<div class="nav-sheet-head"><b>📂 All parts of the app</b><button type="button" id="nav-close" class="btn ghost" title="Close">✕</button></div>');
+  $('#nav-close').onclick = () => navMore(false);
+  let bb = $('#botbar'); if (!bb) { bb = document.createElement('nav'); bb.id = 'botbar'; document.body.appendChild(bb); }
+  navDrawBar();
+  $$('#tabs button[data-view]').forEach(b => b.addEventListener('click', () => navMore(false)));
+  let sh = $('#nav-shade'); if (!sh) { sh = document.createElement('div'); sh.id = 'nav-shade'; document.body.appendChild(sh); sh.onclick = () => navMore(false); }
+  navApplyStyle();
+}
+function navApplyStyle() { const nv = navSet(); document.body.classList.toggle('nav-side', nv.style !== 'top'); document.body.classList.toggle('nav-top', nv.style === 'top'); }
+function navDrawBar() {
+  const bb = $('#botbar'); if (!bb) return;
+  bb.innerHTML = navBar().map(v => `<button type="button" data-go="${v}" class="${CUR_VIEW === v ? 'active' : ''}"><span class="ni">${navIcon(v)}</span><span>${esc(navLabel(v))}</span></button>`).join('') + `<button type="button" id="bb-more"><span class="ni">📂</span><span>More</span></button>`;
+  $$('[data-go]', bb).forEach(b => b.onclick = () => { navMore(false); showView(b.dataset.go); });
+  $('#bb-more').onclick = () => navMore(!document.body.classList.contains('nav-open'));
+  navMarkMore();
+}
+function navMarkMore() { const m = $('#bb-more'); if (m) m.classList.toggle('active', !navBar().includes(CUR_VIEW) || document.body.classList.contains('nav-open')); }
+function navMore(open) { document.body.classList.toggle('nav-open', !!open); navMarkMore(); }
+function navSync(name) {
+  if (!NAV_READY) navSetup();
+  $$('#botbar [data-go]').forEach(b => b.classList.toggle('active', b.dataset.go === name)); navMarkMore();
+}
+// Settings card: menu style and the phone bar tabs
+function navCardHTML() {
+  const nv = navSet(); const bar = navBar(); const all = navViews().filter(v => v !== 'settings' && v !== 'help');
+  const opt = sel => all.map(v => `<option value="${v}" ${sel === v ? 'selected' : ''}>${navIcon(v)} ${esc($(`#tabs button[data-view="${v}"] .nt`).textContent)}</option>`).join('');
+  return `<div class="card" id="nav-card"><h2>Menu</h2><p class="small muted">How the menu looks. Phones always use the bar at the bottom.</p>
+    <div class="btns"><button class="btn ${nv.style !== 'top' ? 'primary' : ''}" data-navst="side">Menu on the left (computer and tablet)</button><button class="btn ${nv.style === 'top' ? 'primary' : ''}" data-navst="top">Tabs along the top</button></div>
+    <h3 style="margin-top:14px">Phone bar at the bottom</h3><p class="small muted">Choose the four parts you use most. Everything else is under 📂 More.</p>
+    <div class="row">${[0, 1, 2, 3].map(i => `<label class="f">Button ${i + 1}<select data-navbar="${i}">${opt(bar[i])}</select></label>`).join('')}</div>
+    <div class="btns"><button class="btn small" id="nav-def">Back to the usual buttons</button></div></div>`;
+}
+function navBindCard() {
+  const nv = navSet();
+  $$('[data-navst]').forEach(b => b.onclick = () => { nv.style = b.dataset.navst; save('settings'); navApplyStyle(); renderSettingsFolded(); });
+  $$('[data-navbar]').forEach(s => s.onchange = () => { const bar = navBar(); const i = +s.dataset.navbar; const j = bar.indexOf(s.value); if (j >= 0 && j !== i) bar[j] = bar[i]; bar[i] = s.value; nv.bar = bar; save('settings'); navDrawBar(); renderSettingsFolded(); toast('Phone bar changed'); });
+  $('#nav-def').onclick = () => { delete nv.bar; save('settings'); navDrawBar(); renderSettingsFolded(); };
+}
+renderSettingsFolded = (o => function (...a) { const r = o.apply(this, a); const v = $('#view-settings'); if (v && !$('#nav-card', v)) { const d = document.createElement('div'); d.innerHTML = navCardHTML(); const dev = $('#dev-card', v); (dev ? dev.parentNode : v).insertBefore(d.firstElementChild, dev ? dev.nextSibling : v.firstChild); navBindCard(); } return r; })(renderSettingsFolded);
+
+// ---------- Home: tiles under group headings, older emoji that show on every device ----------
+const TILE_ICON_FIX = { '★': '⭐', '▶': '📽️', '🖼': '🖼️', '🎟': '🎟️', '🗂': '🗂️' };
+const TILE_GROUPS = [
+  ['Services', /service programme|Ready-made|Present|Find a hymn|Slide Picker|Open a programme|Projection/i],
+  ['Concerts & events', /concert|flyer|Ticket|T-shirt|Lyric|workshop/i],
+  ['Choir', /rehearsal|attendance|Choir member|Practi|Piano Tiles|Congregation|voice/i],
+  ['More', /./],
+];
+renderHome = (o => function (...a) {
+  TILES.forEach(t => { if (TILE_ICON_FIX[t[0]]) t[0] = TILE_ICON_FIX[t[0]]; });
+  const r = o.apply(this, a); const v = $('#view-home'); const box = v && $('.tiles', v); if (!box) return r;
+  const btns = $$('.tile', box); const groups = TILE_GROUPS.map(g => ({ name: g[0], re: g[1], items: [] }));
+  btns.forEach(b => { const t = TILES[+b.dataset.tile]; const g = groups.find(x => x.re.test(t[1] + ' ' + t[2])); g.items.push(b); });
+  const wrap = document.createElement('div'); wrap.className = 'tgroups';
+  groups.filter(g => g.items.length).forEach(g => { const sec = document.createElement('section'); sec.className = 'tgroup'; sec.innerHTML = `<h3 class="tg-h">${esc(g.name)}</h3><div class="tiles"></div>`; g.items.forEach(b => $('.tiles', sec).appendChild(b)); wrap.appendChild(sec); });
+  box.replaceWith(wrap); return r;
+})(renderHome);
+
+const NAV_CSS = `
+/* ---------- three button styles ---------- */
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1.5px solid var(--nac);background:#fff;color:var(--nac);font-weight:600;justify-content:center;line-height:1.2;transition:background .15s,box-shadow .15s}
+.btn:hover{background:var(--nac-soft);color:var(--nac-dark);border-color:var(--nac)}
+.btn.primary{background:var(--nac);border-color:var(--nac);color:#fff;box-shadow:0 2px 6px rgba(31,78,156,.25)}.btn.primary:hover{background:var(--nac-dark);border-color:var(--nac-dark);color:#fff}
+.btn.small{min-height:36px;padding:0 12px;font-size:13.5px;border-radius:9px}
+.btn.danger{border-color:var(--bad);color:var(--bad)}.btn.danger:hover{background:#fdecea}
+.btn.ghost{border-color:transparent;background:transparent;box-shadow:none;color:var(--nac);text-decoration:underline;text-underline-offset:3px;padding:0 8px}.btn.ghost:hover{background:transparent;color:var(--nac-dark)}
+.btn:disabled,.btn[disabled]{opacity:.5;cursor:not-allowed}
+summary.btn{display:inline-flex;align-items:center}
+body.night .btn{background:#1a212d;color:#9cc0ff;border-color:#4d6fa8}body.night .btn:hover{background:#243450}
+body.night .btn.primary{background:var(--nac);border-color:var(--nac);color:#fff}body.night .btn.ghost{background:transparent;border-color:transparent;color:#9cc0ff}
+/* ---------- grouped menu ---------- */
+#tabs .ng{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#b9cbef;padding:12px 12px 4px}
+#tabs .ng-end{flex:1;padding:0}
+#tabs button{display:flex;align-items:center;gap:10px;text-align:left}
+#tabs .ni{font-size:17px;width:22px;text-align:center;flex:none}
+.nav-sheet-head{display:none}
+#botbar,#nav-shade{display:none}
+.tgroup{margin-top:14px}.tgroup:first-child{margin-top:0}.tg-h{margin:0 0 8px;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tile{border-radius:14px;min-height:104px;transition:box-shadow .15s,border-color .15s}
+@media(min-width:701px){
+  body.nav-side:not(.dev-phone){padding-left:236px}
+  body.nav-side:not(.dev-phone) #topbar{position:fixed;left:0;top:0;bottom:0;width:236px;flex-direction:column;align-items:stretch;flex-wrap:nowrap;gap:8px;padding:14px 10px;overflow-y:auto;box-shadow:2px 0 10px rgba(0,0,0,.12);z-index:30}
+  body.nav-side.dev-tablet #topbar{left:max(0px,calc(50% - 500px))}
+  body.nav-side:not(.dev-phone) #topbar .brand{padding:2px 6px 6px;font-size:15.5px;white-space:normal;line-height:1.2}
+  body.nav-side:not(.dev-phone) #topbar .brand{order:-2}
+  body.nav-side:not(.dev-phone) #gsearch-wrap{order:-1;flex:none;width:auto}
+  body.nav-side:not(.dev-phone) #gsearch{width:100%}
+  body.nav-side:not(.dev-phone) .gdd{left:0;right:auto}
+  body.nav-side:not(.dev-phone) #nightbtn{position:absolute;top:14px;right:10px}
+  body.nav-side:not(.dev-phone) #topbar .brand{padding-right:40px}
+  body.nav-side:not(.dev-phone) #tabs{flex-direction:column;flex:1 0 auto;flex-wrap:nowrap;overflow:visible;gap:2px}
+  body.nav-side:not(.dev-phone) #tabs button{padding:0 12px;min-height:42px;border-radius:10px;color:#e6edfb;font-weight:600}
+  body.nav-side:not(.dev-phone) #tabs button.active{background:#fff;color:var(--nac)}
+  body.nav-side:not(.dev-phone) .hlist{top:16px}
+  body.nav-top #tabs .ng{display:none}
+  body.nav-top #tabs .ni{width:auto;font-size:15px}
+  body.nav-top #tabs button{gap:6px}
+}
+@media(max-width:700px){
+  body{padding-bottom:calc(70px + env(safe-area-inset-bottom,0px))}
+  #tabs{display:none}
+  #botbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:40;background:#fff;border-top:1px solid var(--line);box-shadow:0 -2px 10px rgba(0,0,0,.08);padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px))}
+  body.dev-phone #botbar{left:50%;right:auto;width:100%;max-width:480px;transform:translateX(-50%)}
+  #botbar button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;background:transparent;border:0;border-radius:10px;padding:6px 2px;min-height:54px;color:var(--muted);font-size:11.5px;font-weight:600}
+  #botbar button .ni{font-size:21px;line-height:1.1;opacity:.75}
+  #botbar button span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #botbar button.active{color:var(--nac)}#botbar button.active .ni{opacity:1}#botbar button.active span:last-child{font-weight:800}
+  body.nav-open #topbar{z-index:43}
+  body.nav-open #nav-shade{display:block;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(10,20,40,.45);z-index:41}
+  body.nav-open #tabs{display:flex;flex-direction:column;flex-wrap:nowrap;position:fixed;left:0;right:0;bottom:0;max-height:82vh;overflow-y:auto;z-index:42;background:#fff;border-radius:18px 18px 0 0;padding:6px 12px calc(16px + env(safe-area-inset-bottom,0px));box-shadow:0 -8px 30px rgba(0,0,0,.25);gap:2px}
+  body.dev-phone.nav-open #tabs{left:50%;right:auto;width:100%;max-width:480px;transform:translateX(-50%)}
+  body.nav-open .nav-sheet-head{display:flex;align-items:center;justify-content:space-between;padding:6px 2px;position:sticky;top:-6px;background:#fff;z-index:1;color:var(--ink)}
+  body.nav-open #tabs .ng{color:var(--muted)}
+  body.nav-open #tabs button{color:var(--ink);min-height:46px;padding:0 10px;border-radius:10px}
+  body.nav-open #tabs button.active{background:var(--nac-soft);color:var(--nac)}
+  body.night #botbar,body.night.nav-open #tabs,body.night.nav-open .nav-sheet-head{background:#1a212d;border-color:var(--line)}
+  body.night.nav-open #tabs button{color:var(--ink)}
+}
+@media print{#botbar,#nav-shade{display:none!important}body.nav-side{padding-left:0!important}}`;
+(() => { const s = document.createElement('style'); s.textContent = NAV_CSS; document.head.appendChild(s); })();
 
 /* ===================== App shell ===================== */
 OUT.present = p => {
@@ -9702,7 +10039,7 @@ const VIEWS = { tiles: renderTiles, picker: renderPicker, home: renderHome, help
 let CUR_VIEW = 'home';
 function showView(name) {
   CUR_VIEW = name; window.scrollTo(0, 0);
-  $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === name));
+  $$('#tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === name)); if (typeof navSync === 'function') navSync(name);
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   VIEWS[name]();
 }
