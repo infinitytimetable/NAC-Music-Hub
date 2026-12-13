@@ -1,10 +1,8 @@
 {
- "version": "1.9.8",
- "date": "2026-12-12",
+ "version": "1.9.9",
+ "date": "2026-12-13",
  "notes": [
-  "Rhythm accompaniment \u2013 Real drums and percussion under any hymn: Gentle, March, Waltz, Festive praise, African rhythm, Timpani, Drum corps and Christmas bells. It follows the tempo and time signature. Choose it in Practice or Settings \u2192 Sounds & organ.",
-  "Orchestra instruments \u2013 Solo violin, viola, cello and double bass, string sections and a full string orchestra (held, pizzicato, tremolo and short notes), woodwinds, saxophones, brass with mutes, timpani, kalimba, steel drums \u2013 and ensembles that give each choir voice its own instrument.",
-  "Real organ and instrument sounds \u2013 Recorded pipe organ, piano, strings, choir, brass, flutes, bells and more \u2013 77 instruments, working without internet. Ready organ presets (Hymn accompaniment, Soft, C\u00e9leste, Full organ, Festive trumpet\u2026), your own presets made from organ stops, a different sound for each voice and a church echo. Settings \u2192 Sounds & organ."
+  "New English Hymnal music \u2013 553 NEH hymns now have their music built in \u2013 soprano, alto, tenor and bass (and descant where the hymn has one). Open any NEH hymn in Practice to hear it with the real organ and instrument sounds, sing one part, slow it down or follow the moving score. A music file you add yourself to a hymn is still used first."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",
