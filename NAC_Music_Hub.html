@@ -7098,9 +7098,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.1.4';
+const APP_VERSION = '2.2.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🧪', 'Pilot: 30 days free (2.2.0)', 'NAC Music Hub, Programme Studio and Service Projector can now be tried for 30 days without a code. After the trial the app still opens and shows all your work (and Backup works); an unlock code from Kay Media GraphiX keeps everything working, and your work from the trial is kept. If you already have a code, nothing changes for you. Please send your suggestions and recommendations on WhatsApp: +260 765 454 713.'],
   ['🎶', 'Making playlists on a phone fixed (2.1.4)', 'When adding hymns to a playlist on a phone, the list of hymns ran out of its window and covered the Done button. The list now scrolls inside the window and Done is always in view. The same goes for Up next and Add to a playlist.'],
   ['🛠️', 'Music Player fixes (2.1.3)', 'The progress line and the words now always move with the music (on some phones they stood still). Searching by words now shows the best match first – the hymn whose title matches comes before hymns that only contain the words – and an apostrophe no longer matters (“gods love” finds “God’s love”). Where a hymn has an introduction, it is played before the first verse only, as in the book, and the next verses start straight with the singing. Instructions printed among the words (“Introduction for 1st verse only”) are no longer shown as words.'],
   ['🔄', 'Computers now update by themselves (2.1.2)', 'Once this version is installed on a Windows PC, new versions install by themselves in the background – when Windows starts and once a day – and your programmes, hymns and settings are kept. An app that is open is never interrupted: it is updated the next time. A small message by the clock says when it is done. You can turn this off in Settings → Updates. The “Update now” button in the update banner now starts the update with one click.'],
@@ -10850,6 +10851,123 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();
 
+/* ===================== 2.2.0 Pilot: a 30-day free trial, then read-only until a code is entered =====================
+   - People with an unlock code see no change.
+   - Without a code, the paid apps work fully for 30 days from the first day they are opened on that device.
+   - After that they open read-only: everything can still be viewed and backed up, but changes are not saved and
+     printing, exports, the projector, Practice and the Music Player ask for a code.
+   - Kay Media GraphiX can lengthen or end the trial for everyone from the website (version.json → "trial").
+   - A pilot line invites suggestions on WhatsApp. */
+const TRIAL = { days: 30, stop: false, pilot: true, left: 30, ended: false, on: false };
+const TRIAL_DAY = 86400000;
+function trialCfg() { try { return JSON.parse(localStorage.getItem('nac-trial-cfg') || '{}') || {}; } catch (e) { return {}; } }
+async function trialStart() {
+  // the first day is kept in two places, and the latest date seen is remembered (turning the clock back does not help)
+  let a = null, b = null; try { a = JSON.parse(localStorage.getItem('nac-trial') || 'null'); } catch (e) { }
+  try { b = await IDB.get('TRIAL'); } catch (e) { }
+  const now = Date.now(); const starts = [a && a.s, b && b.s].filter(x => x > 1.6e12); const seens = [a && a.m, b && b.m, now].filter(x => x > 1.6e12);
+  const t = { s: starts.length ? Math.min(...starts) : now, m: Math.max(...seens) };
+  try { localStorage.setItem('nac-trial', JSON.stringify(t)); } catch (e) { } try { await IDB.set('TRIAL', t); } catch (e) { }
+  return t;
+}
+async function trialCheck() {
+  const c = trialCfg(); TRIAL.days = Math.max(1, +c.days || 30); TRIAL.stop = !!c.stop; TRIAL.pilot = c.pilot !== false;
+  const t = await trialStart(); const used = Math.floor((Math.max(Date.now(), t.m) - t.s) / TRIAL_DAY);
+  TRIAL.left = Math.max(0, TRIAL.days - used); TRIAL.ended = TRIAL.stop || TRIAL.left <= 0; TRIAL.on = true;
+  return TRIAL;
+}
+async function trialFetchCfg() { // the trial settings on the website (only when online)
+  if (navigator.onLine === false) return;
+  try { const r = await fetch(GH.site + 'version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return; const j = await r.json(); if (j.trial) { localStorage.setItem('nac-trial-cfg', JSON.stringify(j.trial)); const was = TRIAL.ended; await trialCheck(); trialBar(); if (TRIAL.ended && !was) trialEndedScreen(); } } catch (e) { }
+}
+const trialApp = () => LIC_APPS[EDITION.id] || 'the app';
+const trialWa = text => `https://wa.me/${SELLER.wa}?text=${encodeURIComponent(text)}`;
+const feedbackLink = () => trialWa(`Hello ${SELLER.name}, my suggestion for ${EDITION.name || trialApp()} (pilot, version ${APP_VERSION}): `);
+const codeLink = () => trialWa(`Hello, I would like an unlock code for ${trialApp()}.\nMy name: \nChurch/congregation: `);
+
+// the unlock check now starts the trial instead of locking
+licGate = async function () {
+  if (!licNeeded()) return true;
+  try { if (await licLoad()) return true; } catch (e) { licLock('This browser cannot check unlock codes. Please open the app in Google Chrome or Microsoft Edge.'); return false; }
+  await trialCheck(); trialBar();
+  if (TRIAL.ended) setTimeout(trialEndedScreen, 600);
+  setTimeout(trialFetchCfg, 5000);
+  return true;
+};
+const trialRO = () => TRIAL.on && TRIAL.ended && !NET.lic;
+
+/* ---------- the pilot line at the top ---------- */
+function trialBar() {
+  let b = document.getElementById('trial-bar');
+  if (NET.lic || !TRIAL.on) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'trial-bar'; const main = document.querySelector('main') || document.body; main.insertBefore(b, main.firstChild); }
+  b.className = TRIAL.ended ? 'ended' : '';
+  b.innerHTML = TRIAL.ended
+    ? `<span>🔒 <b>Your free trial has ended</b> – you can still view your work. Enter a code to keep using everything.</span><span class="tb-btns"><button class="btn small primary" id="tb-code">🔑 Enter code</button><a class="btn small" href="${codeLink()}" target="_blank" rel="noopener">💬 Ask for a code</a></span>`
+    : `<span>🧪 <b>Pilot version</b> – ${TRIAL.left} day${TRIAL.left === 1 ? '' : 's'} left of your free trial.${TRIAL.pilot ? ` Tell us what you think: send your suggestions to ${SELLER.name} on WhatsApp <a href="${feedbackLink()}" target="_blank" rel="noopener"><b>+260 765 454 713</b></a> 💬` : ''}</span><span class="tb-btns"><button class="btn small" id="tb-code">🔑 I have a code</button></span>`;
+  document.getElementById('tb-code').onclick = () => trialCodeBox();
+}
+/* ---------- when the trial is over ---------- */
+function trialEndedScreen() {
+  if (!trialRO()) return;
+  openModal(`<div style="text-align:center"><div style="font-size:44px">⏳</div><h2 style="margin:6px 0">Your 30-day trial of ${esc(trialApp())} has ended</h2>
+    <p>Your work is safe and you can still view it. To keep using everything, get an unlock code from ${esc(SELLER.name)}.</p></div>
+    <div class="btns" style="justify-content:center"><a class="btn primary" href="${codeLink()}" target="_blank" rel="noopener">💬 Ask for a code on WhatsApp</a><button class="btn" id="te-code">🔑 I have a code</button><button class="btn" onclick="closeModal()">View my work</button></div>
+    <p class="small muted" style="text-align:center;margin-top:12px">While it is read-only you can still look at everything and make a backup (Settings → Backup).<br>The <b>NAC Choir Rehearsal</b> app stays free.</p>`);
+  document.getElementById('te-code').onclick = () => trialCodeBox();
+}
+function trialCodeBox() {
+  openModal(`<h2>🔑 Enter your unlock code</h2><p class="small">Paste the code you received from ${esc(SELLER.name)}. It starts with <b>NAC-</b>. You only do this once on this phone or computer.</p>
+    <textarea id="tc-in" rows="4" placeholder="NAC-…" spellcheck="false" style="width:100%"></textarea><div id="tc-err" class="small" style="color:#b3261e;min-height:18px"></div>
+    <div class="btns"><button class="btn primary" id="tc-ok">Unlock</button><a class="btn" href="${codeLink()}" target="_blank" rel="noopener">💬 No code yet? Ask on WhatsApp</a><button class="btn" onclick="closeModal()">Cancel</button></div>`);
+  setTimeout(() => $('#tc-in') && $('#tc-in').focus(), 50);
+  $('#tc-ok').onclick = async () => {
+    const v = $('#tc-in').value.trim(); const err = $('#tc-err'); const app = trialApp();
+    if (!v) { err.textContent = 'Paste the code first.'; return; }
+    let p = null; try { p = await licVerify(v); } catch (e) { err.textContent = 'This browser cannot check codes. Use Chrome or Edge.'; return; }
+    if (!p) { err.textContent = 'This code is not valid. Check that you copied all of it.'; return; }
+    if (!(p.a || []).includes(EDITION.id) && !(p.a || []).includes('all')) { err.textContent = `This code is for ${(p.a || []).map(a => LIC_APPS[a] || a).join(', ')}, not ${app}.`; return; }
+    await licSave(p.code); NET.lic = p; closeModal(); trialBar(); toast(`Unlocked – licensed to ${p.n}. Thank you!`, 5000);
+    if (typeof renderSettingsFolded === 'function' && CUR_VIEW === 'settings') showView('settings');
+  };
+}
+// the old lock screen's "Enter a different code" also uses the new box
+licLock = (o => function (msg) { if (msg) return o.call(this, msg); trialCodeBox(); })(licLock);
+
+/* ---------- read-only after the trial ---------- */
+let trialNagT = 0;
+function trialNag(what) {
+  if (Date.now() - trialNagT < 1500) return; trialNagT = Date.now();
+  toast(`🔒 ${what} needs an unlock code – your free trial has ended.`, 4000);
+  setTimeout(trialEndedScreen, 300);
+}
+save = (o => function (key) { if (trialRO()) { if (key !== 'settings') trialNag('Saving changes'); return; } return o.apply(this, arguments); })(save);
+saveNow = (o => function (key) { if (trialRO()) return Promise.resolve(); return o.apply(this, arguments); })(saveNow);
+downloadBlob = (o => function (blob, name) { if (trialRO() && !/backup/i.test(name || '')) { trialNag('Saving files'); return; } return o.apply(this, arguments); })(downloadBlob);
+window.print = (o => function () { if (trialRO()) { trialNag('Printing'); return; } return o.apply(window, arguments); })(window.print.bind(window));
+if (typeof openProjectorWindow === 'function') openProjectorWindow = (o => async function () { if (trialRO()) { trialNag('The projector'); return; } return o.apply(this, arguments); })(openProjectorWindow);
+const TRIAL_LOCKED_VIEWS = { practice: 'Practice', player: 'The Music Player', present: 'The projector', tiles: 'Piano Tiles' };
+showView = (o => function (name) { if (trialRO() && TRIAL_LOCKED_VIEWS[name]) { trialNag(TRIAL_LOCKED_VIEWS[name]); return; } const r = o.apply(this, arguments); try { trialHome(name); } catch (e) { } return r; })(showView);
+
+/* ---------- the suggestions line on Home and in Settings (for everyone during the pilot) ---------- */
+function trialHome(name) {
+  if (name !== 'home' || !(TRIAL.pilot !== false && trialCfg().pilot !== false)) return;
+  const v = $('#view-home'); if (!v || $('#pilot-line', v)) return;
+  v.insertAdjacentHTML('beforeend', `<p id="pilot-line" class="pilot-line">🧪 This is a <b>pilot version</b> of the NAC Music apps. Your suggestions and recommendations help make them better – send them to ${esc(SELLER.name)} on WhatsApp <a href="${feedbackLink()}" target="_blank" rel="noopener"><b>+260 765 454 713</b></a> 💬</p>`);
+}
+netCardHTML = (o => function () { let h = o.apply(this, arguments);
+  const t = !NET.lic && TRIAL.on ? `<p class="small">${TRIAL.ended ? '🔒 The free trial has ended – the app is read-only until a code is entered.' : `🧪 Free trial: <b>${TRIAL.left} day${TRIAL.left === 1 ? '' : 's'} left</b>.`} <button class="btn small" id="net-trialcode">🔑 Enter a code</button> <a class="btn small" href="${codeLink()}" target="_blank" rel="noopener">💬 Ask for a code</a></p>` : '';
+  const f = `<p class="small">💬 Suggestions or problems? Send them to ${esc(SELLER.name)} on WhatsApp: <a href="${feedbackLink()}" target="_blank" rel="noopener">+260 765 454 713</a></p>`;
+  return h.replace('<h3 style="margin-top:12px">Updates</h3>', t + f + '<h3 style="margin-top:12px">Updates</h3>'); })(netCardHTML);
+bindNetCard = (o => function () { o.apply(this, arguments); const b = document.getElementById('net-trialcode'); if (b) b.onclick = () => trialCodeBox(); })(bindNetCard);
+// "Not unlocked." in Settings reads better during the trial
+(() => { const s = document.createElement('style'); s.textContent = `
+#trial-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;background:#eef4ff;border:1px solid #c9dafc;color:#173a73;border-radius:14px;padding:10px 14px;margin:0 0 12px;font-size:14px;line-height:1.45}
+#trial-bar a{color:#0b5bd3;white-space:nowrap}.pilot-line a{white-space:nowrap}#trial-bar .tb-btns{display:flex;gap:6px;flex-wrap:wrap}
+#trial-bar.ended{background:#fff4e5;border-color:#f3c98b;color:#6b3d00}
+body.night #trial-bar{background:#16233a;border-color:#2b4370;color:#dbe7ff}body.night #trial-bar a{color:#9cc0ff}body.night #trial-bar.ended{background:#3a2a12;border-color:#6b4a1c;color:#ffe2b8}
+.pilot-line{margin:18px 4px 8px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px dashed var(--line);font-size:14px;color:var(--muted);text-align:center}
+.pilot-line a{color:var(--nac)}`; document.head.appendChild(s); })();
 </script>
 <script>/*!
 

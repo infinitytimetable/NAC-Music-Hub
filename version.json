@@ -1,9 +1,14 @@
 {
- "version": "2.1.4",
+ "version": "2.2.0",
  "date": "2026-12-14",
  "notes": [
-  "Making playlists on a phone fixed \u2013 When adding hymns to a playlist on a phone, the list of hymns ran out of its window and covered the Done button. The list now scrolls inside the window and Done is always in view. The same goes for Up next and Add to a playlist."
+  "Pilot: 30 days free \u2013 NAC Music Hub, Programme Studio and Service Projector can now be tried for 30 days without a code. After the trial the app still opens and shows all your work (and Backup works); an unlock code from Kay Media GraphiX keeps everything working, and your work from the trial is kept. If you already have a code, nothing changes for you. Please send your suggestions and recommendations on WhatsApp: +260 765 454 713."
  ],
+ "trial": {
+  "days": 30,
+  "stop": false,
+  "pilot": true
+ },
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",
   "hub": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Music_Hub_PC.zip",
