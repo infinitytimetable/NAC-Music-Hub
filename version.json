@@ -1,8 +1,8 @@
 {
- "version": "2.3.0",
+ "version": "2.3.1",
  "date": "2026-12-14",
  "notes": [
-  "Download playlists as audio files \u2013 In the Music Player, open a playlist and tap \u2b07 Download (also in the playlist\u2019s \u22ef menu, and under \u22ef More for the hymn or list that is playing). Choose MP3, WAV, M4A, OGG, FLAC or MIDI and the quality; play every verse or one; change the key; and give every song \u2013 or single songs \u2013 its own sound and speed. The files are recorded on your phone or computer (no internet needed) and come as one .zip file, numbered in playlist order."
+  "Music Player \u22ef More fixed on narrow phones \u2013 The speed and key controls in \u22ef More no longer run off the edges of narrow phone screens \u2013 they now wrap neatly inside the window."
  ],
  "trial": {
   "days": 30,

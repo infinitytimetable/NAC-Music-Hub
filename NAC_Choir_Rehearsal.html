@@ -7098,9 +7098,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.3.1';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['📱', 'Music Player ⋯ More fixed on narrow phones (2.3.1)', 'The speed and key controls in ⋯ More no longer run off the edges of narrow phone screens – they now wrap neatly inside the window.'],
   ['⬇️', 'Download playlists as audio files (2.3.0)', 'In the Music Player, open a playlist and tap ⬇ Download (also in the playlist’s ⋯ menu, and under ⋯ More for the hymn or list that is playing). Choose MP3, WAV, M4A, OGG, FLAC or MIDI and the quality; play every verse or one; change the key; and give every song – or single songs – its own sound and speed. The files are recorded on your phone or computer (no internet needed) and come as one .zip file, numbered in playlist order.'],
   ['🎼', 'NEH 140 “Make me a servant” corrected (2.2.1)', 'The music of NEH 140 had its voices mixed up (the book writes this song like a keyboard part, with chords in each hand). All four parts have now been written out again from the book, note by note, so it sounds as printed, and the words light up in time.'],
   ['🧪', 'Pilot: 30 days free (2.2.0)', 'NAC Music Hub, Programme Studio and Service Projector can now be tried for 30 days without a code. After the trial the app still opens and shows all your work (and Backup works); an unlock code from Kay Media GraphiX keeps everything working, and your work from the trial is kept. If you already have a code, nothing changes for you. Please send your suggestions and recommendations on WhatsApp: +260 765 454 713.'],
@@ -9777,6 +9778,7 @@ body.night .mlx-prog input{background:linear-gradient(90deg,#9cc0ff var(--p,0%),
 .mlx-sw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mlx-sw button{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer}.mlx-sw button.on{border-color:var(--ink)}
 .mlx-swc{position:relative;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}.mlx-swc input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .mlx-pick{cursor:pointer;padding:6px}.mlx-pick input{width:22px;height:22px;flex:none;accent-color:var(--c)}
+#modal .pr2-steps{flex-wrap:wrap!important;justify-content:flex-start!important;max-width:100%}#modal .pr2-step{flex:none}
 #modal .mlx-list{overflow:auto;overscroll-behavior:contain;flex:none;margin:0;padding:0 2px}#modal .mlx-cover{box-shadow:none}
 .mlx-done{position:sticky;bottom:0;background:var(--card);padding:10px 0 2px;margin-top:6px;z-index:2}
 #ml-mini{position:fixed;right:12px;bottom:16px;z-index:38;display:flex;align-items:center;gap:6px;background:var(--c,#1f4e9c);color:#fff;border-radius:999px;padding:4px 4px 4px 14px;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:min(360px,calc(100vw - 24px))}
