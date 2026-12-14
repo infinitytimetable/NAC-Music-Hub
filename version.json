@@ -1,8 +1,8 @@
 {
- "version": "2.1.0",
- "date": "2026-12-13",
+ "version": "2.1.1",
+ "date": "2026-12-14",
  "notes": [
-  "New: Music Player \u2013 just listen to hymns \u2013 A new Music Player tab (Hub, Programme Studio and Choir Rehearsal) that looks and works like a real music app. Play a whole book in order or shuffled, or make your own playlists. Each hymn has a cover in the church colour with its number. Tap Show lyrics to see one verse at a time, with the line being sung lighting up. The music keeps playing when you leave the app or lock the phone, with play, pause and next on the lock screen. Repeat the list or one hymn, choose the pause between hymns, set a sleep timer, play every verse, give the player and each playlist its own sound, share playlists, play a programme with \ud83c\udfa7 Listen, and (in the Hub) show the words on the projector. Light by day, dark in night mode. The last chord now holds a little and fades instead of stopping short."
+  "Music Player: hymns start at once, words in time \u2013 No more \u201cPreparing the music\u2026\u201d: every hymn now starts in a moment, and Next, Previous, seeking, speed and key changes are instant, even with Full orchestra. It still keeps playing with the screen locked, with play, pause and next on the lock screen. The lyrics now light up exactly when they are sung: NEH hymns follow the words printed under the notes in the book, and CHC hymns follow the words in the score, verse by verse. Refrains are shown where they are sung, and words split in two (like \u201cre ward\u201d) are joined again."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",
