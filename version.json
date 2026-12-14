@@ -1,8 +1,8 @@
 {
- "version": "2.4.0",
+ "version": "2.5.0",
  "date": "2026-12-14",
  "notes": [
-  "NAC Music Hub for Android \u2013 The Music Hub is now also an Android app (.apk) with everything inside \u2013 all hymn books, scores and sounds \u2013 so it works without internet from the first opening. Files you make are saved in Downloads/NAC Music Hub, the phone\u2019s Back button closes windows, and links open WhatsApp directly. The web, phone-browser and PC versions carry on as before."
+  "A new soft 3D look in the Android app \u2013 The NAC Music Hub Android app has a new look: soft raised buttons and cards that press in when tapped, a raised bottom bar with a big Music Player button in the middle, a \u2630 menu with every section, new 3D icons, and a Home screen with a greeting, \u201cContinue listening\u201d and big tiles. Choose NAC blue, purple, green, maroon or gold in Settings \u2192 Android look; night mode has a matching dark 3D look; and \u201cClassic look\u201d switches back. The website, phone-browser and PC versions keep their look."
  ],
  "trial": {
   "days": 30,
