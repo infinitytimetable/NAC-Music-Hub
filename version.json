@@ -1,8 +1,8 @@
 {
- "version": "2.3.1",
+ "version": "2.4.0",
  "date": "2026-12-14",
  "notes": [
-  "Music Player \u22ef More fixed on narrow phones \u2013 The speed and key controls in \u22ef More no longer run off the edges of narrow phone screens \u2013 they now wrap neatly inside the window."
+  "NAC Music Hub for Android \u2013 The Music Hub is now also an Android app (.apk) with everything inside \u2013 all hymn books, scores and sounds \u2013 so it works without internet from the first opening. Files you make are saved in Downloads/NAC Music Hub, the phone\u2019s Back button closes windows, and links open WhatsApp directly. The web, phone-browser and PC versions carry on as before."
  ],
  "trial": {
   "days": 30,

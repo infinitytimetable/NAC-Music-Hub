@@ -7098,9 +7098,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.3.1';
+const APP_VERSION = '2.4.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🤖', 'NAC Music Hub for Android (2.4.0)', 'The Music Hub is now also an Android app (.apk) with everything inside – all hymn books, scores and sounds – so it works without internet from the first opening. Files you make are saved in Downloads/NAC Music Hub, the phone’s Back button closes windows, and links open WhatsApp directly. The web, phone-browser and PC versions carry on as before.'],
   ['📱', 'Music Player ⋯ More fixed on narrow phones (2.3.1)', 'The speed and key controls in ⋯ More no longer run off the edges of narrow phone screens – they now wrap neatly inside the window.'],
   ['⬇️', 'Download playlists as audio files (2.3.0)', 'In the Music Player, open a playlist and tap ⬇ Download (also in the playlist’s ⋯ menu, and under ⋯ More for the hymn or list that is playing). Choose MP3, WAV, M4A, OGG, FLAC or MIDI and the quality; play every verse or one; change the key; and give every song – or single songs – its own sound and speed. The files are recorded on your phone or computer (no internet needed) and come as one .zip file, numbered in playlist order.'],
   ['🎼', 'NEH 140 “Make me a servant” corrected (2.2.1)', 'The music of NEH 140 had its voices mixed up (the book writes this song like a keyboard part, with chords in each hand). All four parts have now been written out again from the book, note by note, so it sounds as printed, and the words light up in time.'],
@@ -9684,6 +9685,7 @@ async function mlExport(p) {
   const data = { type: 'nac-playlist', v: 1, name: p.name, sound: p.sound || '', hymns: p.ids.map(id => { const h = hymnById(id); return h ? { source: h.source, number: h.number, title: h.title } : null; }).filter(Boolean) };
   const name = p.name.replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_') || 'playlist';
   const file = new File([JSON.stringify(data, null, 1)], name + '.nacplaylist.json', { type: 'application/json' });
+  if (window.nacShareFile) { await nacShareFile(file, file.name); return; }
   try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: p.name }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
   downloadBlob(file, file.name); toast('Playlist file saved');
 }
@@ -11121,6 +11123,32 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => { });
 })();
 
+/* ===================== 2.4.0 NAC Music Hub for Android (the APK) =====================
+   Inside the Android app the page talks to the phone through window.NACAndroid:
+   files are saved to Downloads, printing uses Android printing, the Back button closes windows,
+   and "Update now" downloads the new app from the website. Nothing changes in the browser or PC versions. */
+const AND = window.NACAndroid || null;
+const isAndroidApp = () => !!AND;
+if (AND) {
+  const toB64 = async blob => { const ab = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < ab.length; i += 32768) s += String.fromCharCode.apply(null, ab.subarray(i, i + 32768)); return btoa(s); };
+  // every download in the app (backups, PDFs, pictures, audio files, zips…) is saved to Downloads/NAC Music Hub
+  downloadBlob = function (blob, name) { (async () => { try { AND.saveFile(String(name || 'file'), await toB64(blob), blob.type || ''); } catch (e) { toast('Could not save the file'); } })(); };
+  window.nacShareFile = async (blob, name) => { try { AND.shareFile(String(name || 'file'), await toB64(blob), blob.type || ''); } catch (e) { toast('Could not share the file'); } };
+  window.print = function () { try { AND.print(document.title || 'NAC Music Hub'); } catch (e) { } };
+  // the phone's Back button: close a window, leave the full-screen player, or go back to Home
+  window.nacBack = () => {
+    const m = document.getElementById('modal'); if (m && !m.classList.contains('hidden')) { closeModal(); return true; }
+    if (typeof ML !== 'undefined' && ML.full && CUR_VIEW === 'player' && innerWidth <= 900) { ML.full = false; renderPlayer(); return true; }
+    if (CUR_VIEW && CUR_VIEW !== 'home') { showView('home'); return true; }
+    return false;
+  };
+  // a new version: download the new app from the website (it installs over this one and keeps everything)
+  upNow = async function () { toast('Downloading the new NAC Music Hub app… open it when it has downloaded to install.', 7000); AND.openUrl(GH.site + 'downloads/NAC_Music_Hub.apk'); };
+  // links that open other apps (WhatsApp, e-mail, maps, websites)
+  document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href]'); if (!a) return; const h = a.getAttribute('href') || '';
+    if (/^(https?:|mailto:|tel:|whatsapp:|intent:)/i.test(h) && !h.startsWith(location.origin)) { e.preventDefault(); AND.openUrl(a.href); } }, true);
+  document.documentElement.classList.add('android-app');
+}
 /* ===================== 2.2.0 Pilot: a 30-day free trial, then read-only until a code is entered =====================
    - People with an unlock code see no change.
    - Without a code, the paid apps work fully for 30 days from the first day they are opened on that device.
