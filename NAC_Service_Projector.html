@@ -916,13 +916,14 @@ function searchHymns(q, src = '', limit = 0) {
       const n = +m[1], s = m[2].toUpperCase();
       list = list.filter(h => h.number === n && (!s || h.source.startsWith(s))).concat(list.filter(h => h.number !== n && String(h.number).startsWith(m[1]) && (!s || h.source.startsWith(s))));
     } else {
+      q = q.replace(/[’'`‘]/g, '');                       // "gods" finds "God's"
       const words = q.split(/\s+/);
       const scored = [];
       for (const h of list) {
-        const t = h.title.toLowerCase();
+        const t = h.title.toLowerCase().replace(/[’'`‘]/g, '');
         let sc = t.startsWith(q) ? 3 : t.includes(q) ? 2 : 0;
         if (!sc) {
-          const all = (t + ' ' + Object.values(h.lyrics || {}).map(l => (l.verses || []).join(' ') + ' ' + (l.chorus || '')).join(' ') + ' ' + (h.composer || '') + ' ' + (h.tags || []).join(' ')).toLowerCase();
+          const all = (t + ' ' + Object.values(h.lyrics || {}).map(l => (l.verses || []).join(' ') + ' ' + (l.chorus || '')).join(' ') + ' ' + (h.composer || '') + ' ' + (h.tags || []).join(' ')).toLowerCase().replace(/[’'`‘]/g, '');
           if (words.every(w => all.includes(w))) {
             const plain = all.replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' '); const qp = q.replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
             sc = plain.includes(qp) ? 1.8 : words.every(w => new RegExp('\\b' + w.replace(/[^a-z0-9']/g, '') + '\\b').test(plain)) ? 1.2 : 1;
@@ -7097,9 +7098,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.1.2';
+const APP_VERSION = '2.1.3';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🛠️', 'Music Player fixes (2.1.3)', 'The progress line and the words now always move with the music (on some phones they stood still). Searching by words now shows the best match first – the hymn whose title matches comes before hymns that only contain the words – and an apostrophe no longer matters (“gods love” finds “God’s love”). Where a hymn has an introduction, it is played before the first verse only, as in the book, and the next verses start straight with the singing. Instructions printed among the words (“Introduction for 1st verse only”) are no longer shown as words.'],
   ['🔄', 'Computers now update by themselves (2.1.2)', 'Once this version is installed on a Windows PC, new versions install by themselves in the background – when Windows starts and once a day – and your programmes, hymns and settings are kept. An app that is open is never interrupted: it is updated the next time. A small message by the clock says when it is done. You can turn this off in Settings → Updates. The “Update now” button in the update banner now starts the update with one click.'],
   ['⚡', 'Music Player: hymns start at once, words in time (2.1.1)', 'No more “Preparing the music…”: every hymn now starts in a moment, and Next, Previous, seeking, speed and key changes are instant, even with Full orchestra. It still keeps playing with the screen locked, with play, pause and next on the lock screen. The lyrics now light up exactly when they are sung: NEH hymns follow the words printed under the notes in the book, and CHC hymns follow the words in the score, verse by verse. Refrains are shown where they are sung, and words split in two (like “re ward”) are joined again.'],
   ['🎵', 'New: Music Player – just listen to hymns (2.1.0)', 'A new Music Player tab (Hub, Programme Studio and Choir Rehearsal) that looks and works like a real music app. Play a whole book in order or shuffled, or make your own playlists. Each hymn has a cover in the church colour with its number. Tap Show lyrics to see one verse at a time, with the line being sung lighting up. The music keeps playing when you leave the app or lock the phone, with play, pause and next on the lock screen. Repeat the list or one hymn, choose the pause between hymns, set a sleep timer, play every verse, give the player and each playlist its own sound, share playlists, play a programme with 🎧 Listen, and (in the Hub) show the words on the projector. Light by day, dark in night mode. The last chord now holds a little and fades instead of stopping short.'],
@@ -9101,11 +9103,17 @@ function mlVerses(it, h) {
   const pl = mlPlanNow(h); return mlSet().allVerses ? pl.play.slice() : [pl.play[0] || 1];
 }
 function mlMakeTrack(it, h, song) {
-  const o = mlSet(); const vs = mlVerses(it, h); const sp = o.speed; const vlen = song.dur / sp; const step = vlen + .45;
-  return { id: h.id, song, verses: vs, n: vs.length, vlen, step, total: step * (vs.length - 1) + vlen + o.gap, speed: sp, transpose: o.transpose, sound: mlSound(), key: [h.id, vs.join(','), mlSound(), sp, o.transpose].join('|') };
+  const o = mlSet(); const vs = mlVerses(it, h); const sp = o.speed;
+  // an introduction is played before the first verse only: the next verses start where the singing starts
+  const intro = h.source === 'NEH' && DATA.nehWords && DATA.nehWords[h.number] && DATA.nehWords[h.number].i || 0;
+  const skip = vs.map((v, k) => k && intro > 1 && intro < song.fadeFrom - 5 ? Math.max(0, intro - .35) : 0);
+  const vl = skip.map(sk => (song.dur - sk) / sp); const st = []; let t = 0; vl.forEach((d, k) => { st.push(t); t += d + .45; });
+  const total = st[st.length - 1] + vl[vl.length - 1] + o.gap;
+  return { id: h.id, song, verses: vs, n: vs.length, skip, vl, st, total, speed: sp, transpose: o.transpose, sound: mlSound(), key: [h.id, vs.join(','), mlSound(), sp, o.transpose].join('|') };
 }
 // where are we: which verse, and how far into the music of that verse
-function mlWhere(t) { const tr = ML.track; if (!tr) return { k: 0, pos: 0, w: 0 }; t = t ?? mlPos(); const k = Math.min(tr.n - 1, Math.max(0, Math.floor(t / tr.step))); const w = t - k * tr.step; return { k, pos: Math.min(tr.vlen, Math.max(0, w)) * tr.speed, w }; }
+function mlKOf(tr, t) { let k = 0; while (k + 1 < tr.n && tr.st[k + 1] <= t + 1e-6) k++; return k; }
+function mlWhere(t) { const tr = ML.track; if (!tr) return { k: 0, pos: 0, w: 0, vlen: 0 }; t = t ?? mlPos(); const k = mlKOf(tr, t); const w = t - tr.st[k]; return { k, pos: tr.skip[k] + Math.min(tr.vl[k], Math.max(0, w)) * tr.speed, w, vlen: tr.vl[k] }; }
 let ML_SILENT = null;
 function mlSilent() { if (!ML_SILENT) { const sr = 8000; const ab = new AudioBuffer({ length: sr * 10, numberOfChannels: 1, sampleRate: sr }); ML_SILENT = URL.createObjectURL(wavBlob(ab)); } return ML_SILENT; }
 function mlCtx() {
@@ -9131,13 +9139,13 @@ function mlBegin(t) {
   const tr = ML.track; if (!tr) return; const ctx = mlCtx(); if (ctx.state === 'suspended') ctx.resume().catch(() => { });
   mlKill(); t = Math.max(0, Math.min(t, tr.total - .05));
   ML.t0 = ctx.currentTime + .08 - t; ML.sched = t; ML.passes = []; ML.playing = true; ML.endFired = false;
-  mlKeepAlive(true); mlPump(); ML.pumpT = setInterval(mlPump, 250);
+  mlKeepAlive(true); mlPump(); ML.pumpT = setInterval(mlPump, 250); mlTickLoop();
   try { navigator.mediaSession.playbackState = 'playing'; } catch (e) { }
 }
 function mlPassFor(k, fromSong) {
   const tr = ML.track, ctx = ML.ctx; if (ML.passes[k]) return ML.passes[k];
-  const g = ctx.createGain(); g.connect(ML.out); const vs = ML.t0 + k * tr.step;
-  const at = vs + fromSong / tr.speed, fadeAt = vs + tr.song.fadeFrom / tr.speed, endAt = vs + tr.song.dur / tr.speed, now = ctx.currentTime;
+  const g = ctx.createGain(); g.connect(ML.out); const vs = ML.t0 + tr.st[k], sk = tr.skip[k];
+  const at = vs + (fromSong - sk) / tr.speed, fadeAt = vs + (tr.song.fadeFrom - sk) / tr.speed, endAt = vs + (tr.song.dur - sk) / tr.speed, now = ctx.currentTime;
   g.gain.setValueAtTime(1.3, now); if (fadeAt > now) g.gain.setValueAtTime(1.3, fadeAt);
   g.gain.exponentialRampToValueAtTime(.0008, Math.max(endAt, now + .05));
   return (ML.passes[k] = { g, at, from: fromSong, first: true });
@@ -9146,14 +9154,14 @@ function mlPump() {
   if (!ML.playing || !ML.track) return; const tr = ML.track; const now = mlPos();
   const upTo = Math.min(tr.total, now + (document.hidden ? 8 : 2.5)); let guard = 0;
   while (ML.sched < upTo - 1e-4 && guard++ < 40) {
-    const k = Math.floor(ML.sched / tr.step + 1e-9); if (k >= tr.n) { ML.sched = upTo; break; }
-    const vs = k * tr.step, ve = vs + tr.vlen;
-    if (ML.sched >= ve - 1e-6) { ML.sched = k + 1 >= tr.n ? upTo : Math.min(upTo, (k + 1) * tr.step); continue; }
-    const b = Math.min(upTo, ve); const p = mlPassFor(k, (ML.sched - vs) * tr.speed);
-    try { prSchedule(ML.ctx, p.g, { song: tr.song, speed: tr.speed, transpose: tr.transpose, sound: tr.sound, my: '', mode: 'all', at: p.at, from: p.from, to: tr.song.dur, w0: p.first ? -1e9 : (ML.sched - vs) * tr.speed, w1: (b - vs) * tr.speed, noRhythm: true }); } catch (e) { console.warn(e); }
+    const k = mlKOf(tr, ML.sched);
+    const vs = tr.st[k], ve = vs + tr.vl[k], sk = tr.skip[k];
+    if (ML.sched >= ve - 1e-6) { ML.sched = k + 1 >= tr.n ? upTo : Math.min(upTo, tr.st[k + 1]); continue; }
+    const b = Math.min(upTo, ve); const p = mlPassFor(k, sk + (ML.sched - vs) * tr.speed);
+    try { prSchedule(ML.ctx, p.g, { song: tr.song, speed: tr.speed, transpose: tr.transpose, sound: tr.sound, my: '', mode: 'all', at: p.at, from: p.from, to: tr.song.dur, w0: p.first ? -1e9 : sk + (ML.sched - vs) * tr.speed, w1: sk + (b - vs) * tr.speed, noRhythm: true }); } catch (e) { console.warn(e); }
     p.first = false; ML.sched = b;
   }
-  if (document.hidden) mlTick();
+  mlTick();          // the progress bar and the words move on even where the screen does not redraw smoothly
   if (now >= tr.total - .02 && !ML.endFired) { ML.endFired = true; mlEnded(); }
 }
 function mlPause() {
@@ -9175,7 +9183,7 @@ function mlStartQueue(items, start = 0, opts = {}) {
   if (CUR_VIEW === 'player') renderPlayer();
   mlGo(0);
 }
-async function mlGo(t0 = 0, play = true) {
+async function mlGo(t0 = 0, play = true, at = null) {
   const it = ML.queue[ML.idx]; if (!it) return; const h = hymnById(it.id); const tok = ++ML.tok;
   try { prStop(); } catch (e) { }
   mlKill(); ML.playing = false; if (play) { mlUnlock(); mlKeepAlive(true); }
@@ -9186,7 +9194,9 @@ async function mlGo(t0 = 0, play = true) {
   let ready = false; const slow = setTimeout(() => { if (!ready && tok === ML.tok) { ML.loading = true; mlRefresh(); } }, 150);
   try { await Promise.all([sndPrepare(sndUsed(song, mlSound())), mlPlanLoad(h, song)]); } catch (e) { console.warn(e); }
   ready = true; clearTimeout(slow); if (tok !== ML.tok) return; ML.loading = false;
-  ML.track = mlMakeTrack(it, h, song); ML.lyKey = null; ML.pos = Math.max(0, Math.min(t0, ML.track.total - .05));
+  ML.track = mlMakeTrack(it, h, song); ML.lyKey = null; const T = ML.track;
+  if (at) t0 = T.st[at.k] + Math.max(0, at.pos - T.skip[at.k]) / T.speed;      // the same place after a speed, key, sound or verses change
+  ML.pos = Math.max(0, Math.min(t0, T.total - .05));
   if (play) mlBegin(ML.pos);
   mlRefresh(); mlMedia(); mlProject(true);
   clearTimeout(ML.preT); ML.preT = setTimeout(mlPreloadNext, 1200);
@@ -9216,17 +9226,16 @@ function mlNext(skip, auto) {
 }
 function mlPrev() {
   const w = mlWhere();
-  if (ML.track && (w.w > 3 || w.k > 0)) { mlSeek(w.w > 3 ? w.k * ML.track.step : (w.k - 1) * ML.track.step); return; }
+  if (ML.track && (w.w > 3 || w.k > 0)) { mlSeek(w.w > 3 ? ML.track.st[w.k] : ML.track.st[w.k - 1]); return; }
   if (ML.idx > 0) { ML.idx--; mlGo(0); } else if (ML.track) mlSeek(0);
 }
-function mlVerseJump(d) { const tr = ML.track; if (!tr) return; const k = Math.max(0, Math.min(tr.n - 1, mlWhere().k + d)); mlSeek(k * tr.step); }
+function mlVerseJump(d) { const tr = ML.track; if (!tr) return; const k = Math.max(0, Math.min(tr.n - 1, mlWhere().k + d)); mlSeek(tr.st[k]); }
 // change speed, key, sound or verses: carry on from the same place
 function mlRebuild() {
   if (!ML.track || !ML.queue[ML.idx]) { mlRefresh(); return; }
-  const w = mlWhere(); const old = ML.track; const was = ML.playing || ML.loading; const o = mlSet();
-  const it = ML.queue[ML.idx]; const nvs = mlVerses(it, hymnById(it.id)).length; const k = Math.min(w.k, nvs - 1);
-  const nvlen = old.song.dur / o.speed; const within = Math.min((w.w || 0) * old.speed / o.speed, nvlen);
-  mlGo(k * (nvlen + .45) + within, was);
+  const w = mlWhere(); const was = ML.playing || ML.loading;
+  const it = ML.queue[ML.idx]; const nvs = mlVerses(it, hymnById(it.id)).length;
+  mlGo(0, was, { k: Math.min(w.k, nvs - 1), pos: w.pos });
 }
 function mlEnded() {
   const o = mlSet();
@@ -9401,7 +9410,7 @@ function mlLyricsTick(force) {
   }
   const el = $('#mlx-lyr'); if (!el) return; const ts = ML.lyTimes || [];
   let on = -1; for (let i = 0; i < ts.length; i++) if (ts[i] <= w.pos + .15) on = i;
-  if (w.w > tr.vlen) on = -1; // the breath between verses
+  if (w.w > w.vlen) on = -1; // the breath between verses
   if (on === ML.lyOn) return; ML.lyOn = on;
   $$('.mlx-ll', el).forEach((x, i) => { x.classList.toggle('on', i === on); x.classList.toggle('past', i < on); });
   const cur = $('.mlx-ll.on', el); const sc = $('.mlx-lines', el);
@@ -9472,7 +9481,7 @@ function mlDrawBooks() {
     <div class="mlx-list" id="ml-list"></div>`;
   const draw = () => {
     let l = mlBook(ML.src); const q = ML.q.trim();
-    if (q) { const ids = new Set(searchHymns(q, ML.src === 'all' ? '' : ML.src, 400).map(x => x.id)); l = l.filter(x => ids.has(x.id)); }
+    if (q) l = searchHymns(q, ML.src === 'all' ? '' : ML.src, 400).filter(mlHas);
     const el = $('#ml-list'); if (!el) return; const st = el.scrollTop;
     el.innerHTML = l.slice(0, 700).map(x => mlRowHTML(x, `data-mlh="${esc(x.id)}"`) + `<button type="button" class="mlx-add" data-mladd="${esc(x.id)}" title="Add to a playlist" aria-label="Add to a playlist">＋</button></div>`).join('') || '<p class="mlx-none">No hymns with music found.</p>';
     el.scrollTop = st;
@@ -9647,7 +9656,7 @@ function mlPickHymns(p) {
   const draw = () => {
     $('#ml-psrc').innerHTML = keys.map(k => `<button type="button" class="pr2-chip ${src === k ? 'on' : ''}" data-ps="${k}">${k === 'all' ? 'All' : esc(k)}</button>`).join('');
     $$('[data-ps]').forEach(b => b.onclick = () => { src = b.dataset.ps; draw(); });
-    let l = mlBook(src); const q = $('#ml-pq').value.trim(); if (q) { const ids = new Set(searchHymns(q, src === 'all' ? '' : src, 400).map(x => x.id)); l = l.filter(x => ids.has(x.id)); }
+    let l = mlBook(src); const q = $('#ml-pq').value.trim(); if (q) l = searchHymns(q, src === 'all' ? '' : src, 400).filter(mlHas);
     $('#ml-plist').innerHTML = l.slice(0, 400).map(x => `<label class="mlx-row mlx-pick"><input type="checkbox" data-pk="${esc(x.id)}" ${sel.has(x.id) ? 'checked' : ''}>${mlCoverHTML(x, 'sm')}<span class="mlx-rt"><b>${esc(x.title)}</b><small>${esc(hymnRef(x))}</small></span></label>`).join('');
     $$('[data-pk]').forEach(c => c.onchange = () => { if (c.checked) sel.add(c.dataset.pk); else sel.delete(c.dataset.pk); $('#ml-pcount').textContent = sel.size; });
   };
