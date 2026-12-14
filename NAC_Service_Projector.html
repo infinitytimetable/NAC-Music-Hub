@@ -7098,9 +7098,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.1.3';
+const APP_VERSION = '2.1.4';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎶', 'Making playlists on a phone fixed (2.1.4)', 'When adding hymns to a playlist on a phone, the list of hymns ran out of its window and covered the Done button. The list now scrolls inside the window and Done is always in view. The same goes for Up next and Add to a playlist.'],
   ['🛠️', 'Music Player fixes (2.1.3)', 'The progress line and the words now always move with the music (on some phones they stood still). Searching by words now shows the best match first – the hymn whose title matches comes before hymns that only contain the words – and an apostrophe no longer matters (“gods love” finds “God’s love”). Where a hymn has an introduction, it is played before the first verse only, as in the book, and the next verses start straight with the singing. Instructions printed among the words (“Introduction for 1st verse only”) are no longer shown as words.'],
   ['🔄', 'Computers now update by themselves (2.1.2)', 'Once this version is installed on a Windows PC, new versions install by themselves in the background – when Windows starts and once a day – and your programmes, hymns and settings are kept. An app that is open is never interrupted: it is updated the next time. A small message by the clock says when it is done. You can turn this off in Settings → Updates. The “Update now” button in the update banner now starts the update with one click.'],
   ['⚡', 'Music Player: hymns start at once, words in time (2.1.1)', 'No more “Preparing the music…”: every hymn now starts in a moment, and Next, Previous, seeking, speed and key changes are instant, even with Full orchestra. It still keeps playing with the screen locked, with play, pause and next on the lock screen. The lyrics now light up exactly when they are sung: NEH hymns follow the words printed under the notes in the book, and CHC hymns follow the words in the score, verse by verse. Refrains are shown where they are sung, and words split in two (like “re ward”) are joined again.'],
@@ -9651,8 +9652,8 @@ function mlPickHymns(p) {
   const sel = new Set(p.ids); let src = ML.src || 'NEH'; const keys = mlBooks();
   openModal(`<div class="pr2-sheet" style="${mlVars()}"><div class="pr2-sheethead"><h2>＋ Add hymns to “${esc(p.name)}”</h2><button type="button" class="btn ghost" onclick="closeModal()">Close</button></div>
     <div class="mlx-search"><span>🔎</span><input type="search" id="ml-pq" placeholder="Number, title or words"></div>
-    <div class="pr2-chips" id="ml-psrc"></div><div class="mlx-list" id="ml-plist" style="max-height:50vh"></div>
-    <div class="btns" style="margin-top:10px"><button class="btn primary" id="ml-pdone">Done (<span id="ml-pcount">${sel.size}</span>)</button></div></div>`);
+    <div class="pr2-chips" id="ml-psrc"></div><div class="mlx-list" id="ml-plist" style="max-height:min(50vh,520px)"></div>
+    <div class="btns mlx-done"><button class="btn primary" id="ml-pdone">Done (<span id="ml-pcount">${sel.size}</span>)</button></div></div>`);
   const draw = () => {
     $('#ml-psrc').innerHTML = keys.map(k => `<button type="button" class="pr2-chip ${src === k ? 'on' : ''}" data-ps="${k}">${k === 'all' ? 'All' : esc(k)}</button>`).join('');
     $$('[data-ps]').forEach(b => b.onclick = () => { src = b.dataset.ps; draw(); });
@@ -9773,12 +9774,14 @@ body.night .mlx-prog input{background:linear-gradient(90deg,#9cc0ff var(--p,0%),
 .mlx-sw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.mlx-sw button{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer}.mlx-sw button.on{border-color:var(--ink)}
 .mlx-swc{position:relative;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden}.mlx-swc input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .mlx-pick{cursor:pointer;padding:6px}.mlx-pick input{width:22px;height:22px;flex:none;accent-color:var(--c)}
+#modal .mlx-list{overflow:auto;overscroll-behavior:contain;flex:none;margin:0;padding:0 2px}#modal .mlx-cover{box-shadow:none}
+.mlx-done{position:sticky;bottom:0;background:var(--card);padding:10px 0 2px;margin-top:6px;z-index:2}
 #ml-mini{position:fixed;right:12px;bottom:16px;z-index:38;display:flex;align-items:center;gap:6px;background:var(--c,#1f4e9c);color:#fff;border-radius:999px;padding:4px 4px 4px 14px;box-shadow:0 6px 18px rgba(0,0,0,.25);max-width:min(360px,calc(100vw - 24px))}
 #ml-mini button{border:0;background:transparent;color:#fff;font-weight:700;min-height:40px;cursor:pointer}#ml-mopen{display:flex;align-items:center;gap:8px;min-width:0}#ml-mopen .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
 #ml-mpause{width:40px;height:40px;border-radius:50%!important;background:#fff!important;color:var(--c,#1f4e9c)!important;display:flex;align-items:center;justify-content:center}#ml-mpause svg{width:22px;height:22px}
 @media(max-width:700px){#ml-mini{bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
 @media(max-width:900px){
-  .mlx{grid-template-columns:1fr}.mlx-lib{position:static;max-height:none;border-radius:18px;padding:14px}.mlx-list,.mlx-pls{overflow:visible}
+  .mlx{grid-template-columns:1fr}.mlx-lib{position:static;max-height:none;border-radius:18px;padding:14px}.mlx-lib .mlx-list,.mlx-lib .mlx-pls{overflow:visible}
   .mlx-stage{display:none}
   .mlx.full .mlx-stage{display:flex;position:fixed;inset:0;z-index:46;border-radius:0;border:0;min-height:0;overflow:auto;padding:max(10px,env(safe-area-inset-top)) 18px calc(20px + env(safe-area-inset-bottom,0px))}
   .mlx-art{max-width:min(340px,40vh)}.mlx-lyr{height:min(44vh,400px)}

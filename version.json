@@ -1,8 +1,8 @@
 {
- "version": "2.1.3",
+ "version": "2.1.4",
  "date": "2026-12-14",
  "notes": [
-  "Music Player fixes \u2013 The progress line and the words now always move with the music (on some phones they stood still). Searching by words now shows the best match first \u2013 the hymn whose title matches comes before hymns that only contain the words \u2013 and an apostrophe no longer matters (\u201cgods love\u201d finds \u201cGod\u2019s love\u201d). Where a hymn has an introduction, it is played before the first verse only, as in the book, and the next verses start straight with the singing. Instructions printed among the words (\u201cIntroduction for 1st verse only\u201d) are no longer shown as words."
+  "Making playlists on a phone fixed \u2013 When adding hymns to a playlist on a phone, the list of hymns ran out of its window and covered the Done button. The list now scrolls inside the window and Done is always in view. The same goes for Up next and Add to a playlist."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",
