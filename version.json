@@ -1,8 +1,8 @@
 {
- "version": "2.5.0",
- "date": "2026-12-14",
+ "version": "2.6.0",
+ "date": "2026-12-15",
  "notes": [
-  "A new soft 3D look in the Android app \u2013 The NAC Music Hub Android app has a new look: soft raised buttons and cards that press in when tapped, a raised bottom bar with a big Music Player button in the middle, a \u2630 menu with every section, new 3D icons, and a Home screen with a greeting, \u201cContinue listening\u201d and big tiles. Choose NAC blue, purple, green, maroon or gold in Settings \u2192 Android look; night mode has a matching dark 3D look; and \u201cClassic look\u201d switches back. The website, phone-browser and PC versions keep their look."
+  "Updates inside the Android app \u2013 The NAC Music Hub Android app now updates itself: a new version downloads in the background \u2013 only the parts that changed \u2013 and when it is ready you press \u201cRestart now\u201d. Everything you saved stays. (Install this 2.6.0 app once from the website; after that, updates come inside the app.) Also fixed: in the Android app the Music Player buttons Up next, Sound and More opened behind the player."
  ],
  "trial": {
   "days": 30,

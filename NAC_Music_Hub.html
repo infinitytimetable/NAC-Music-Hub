@@ -7098,9 +7098,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🔄', 'Updates inside the Android app (2.6.0)', 'The NAC Music Hub Android app now updates itself: a new version downloads in the background – only the parts that changed – and when it is ready you press “Restart now”. Everything you saved stays. (Install this 2.6.0 app once from the website; after that, updates come inside the app.) Also fixed: in the Android app the Music Player buttons Up next, Sound and More opened behind the player.'],
   ['📱', 'A new soft 3D look in the Android app (2.5.0)', 'The NAC Music Hub Android app has a new look: soft raised buttons and cards that press in when tapped, a raised bottom bar with a big Music Player button in the middle, a ☰ menu with every section, new 3D icons, and a Home screen with a greeting, “Continue listening” and big tiles. Choose NAC blue, purple, green, maroon or gold in Settings → Android look; night mode has a matching dark 3D look; and “Classic look” switches back. The website, phone-browser and PC versions keep their look.'],
   ['🤖', 'NAC Music Hub for Android (2.4.0)', 'The Music Hub is now also an Android app (.apk) with everything inside – all hymn books, scores and sounds – so it works without internet from the first opening. Files you make are saved in Downloads/NAC Music Hub, the phone’s Back button closes windows, and links open WhatsApp directly. The web, phone-browser and PC versions carry on as before.'],
   ['📱', 'Music Player ⋯ More fixed on narrow phones (2.3.1)', 'The speed and key controls in ⋯ More no longer run off the edges of narrow phone screens – they now wrap neatly inside the window.'],
@@ -11150,6 +11151,47 @@ if (AND) {
     if (/^(https?:|mailto:|tel:|whatsapp:|intent:)/i.test(h) && !h.startsWith(location.origin)) { e.preventDefault(); AND.openUrl(a.href); } }, true);
   document.documentElement.classList.add('android-app');
 }
+
+/* ===================== 2.6.0 in-app updates in the Android app =====================
+   Like the Infinity Fragrances app: a new version downloads in the background (only the parts that changed),
+   then "Restart now" opens it. Your hymns, programmes and settings stay. Older Android apps keep the old way. */
+if (AND && typeof AND.updStart === 'function') {
+  const UP = { manual: false };
+  const mbs = n => n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+  const bar = html => { let b = document.getElementById('up-banner'); if (!b) { b = document.createElement('div'); b.id = 'up-banner'; const m = document.querySelector('main') || document.body; m.insertBefore(b, m.firstChild); } b.innerHTML = html; return b; };
+  const unbar = () => { const b = document.getElementById('up-banner'); if (b) b.remove(); };
+  window.__nacUpd = (ev, a, b) => {
+    if (ev === 'checking') { if (UP.manual) toast('Checking for updates…', 2500); }
+    else if (ev === 'downloading') bar(`<span>⬇ Downloading version <b>${esc(a)}</b>… <b id="up-pc">0%</b> <small class="muted">(${mbs(+b || 0)} – you can keep using the app)</small></span>`);
+    else if (ev === 'progress') { const e = document.getElementById('up-pc'); if (e) e.textContent = a + '%'; }
+    else if (ev === 'ready') {
+      const apk = a === 'apk';
+      bar(`<span>🎉 <b>Version ${esc(b)}</b> is ready. ${apk ? 'Install it to update the app' : 'Restart to update'} – everything you saved stays.</span><button class="btn small primary" id="up-go">${apk ? 'Install now' : '🔄 Restart now'}</button><button class="btn small" id="up-later">Later</button>`);
+      document.getElementById('up-go').onclick = () => { if (!apk) toast('Restarting…', 2000); AND.updApply(); };
+      document.getElementById('up-later').onclick = () => { unbar(); if (!apk) toast('The new version opens the next time you start the app.', 5000); };
+    }
+    else if (ev === 'none') { unbar(); if (UP.manual) toast(`You have the newest version (${a}).`, 4000); }
+    else if (ev === 'busy') { if (UP.manual) toast('The update is already downloading…', 3000); }
+    else if (ev === 'error') {
+      bar(`<span>⚠ The update could not download: ${esc(a)}</span><button class="btn small primary" id="up-again">Try again</button><button class="btn small" id="up-apk">Download the app instead</button><button class="btn small ghost" id="up-x">✕</button>`);
+      document.getElementById('up-again').onclick = () => { UP.manual = true; AND.updStart(); };
+      document.getElementById('up-apk').onclick = () => AND.openUrl(GH.site + 'downloads/NAC_Music_Hub.apk');
+      document.getElementById('up-x').onclick = unbar;
+    }
+  };
+  upNow = () => { UP.manual = true; AND.updStart(); };
+  upBanner = function () {
+    const j = NET.latest; if (!j) return;
+    if (S.settings.autoUpdate === false) {   // automatic updates switched off: ask first
+      bar(`<span>🎉 <b>Version ${esc(j.version)}</b> is ready (you have ${APP_VERSION}).</span><button class="btn small primary" id="up-how">Download</button><button class="btn small" id="up-later">Later</button>`);
+      document.getElementById('up-how').onclick = upNow; document.getElementById('up-later').onclick = unbar;
+    } else { UP.manual = false; AND.updStart(); }
+  };
+  upDialog = () => { UP.manual = true; if (S.settings.autoUpdate === false) AND.updStart(); };   // "Check for updates now" found one: download it
+  // the app usually stays open in the background: look again when it comes back after a few hours
+  let upLastLook = Date.now();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && navigator.onLine !== false && S.settings.autoUpdate !== false && Date.now() - upLastLook > 3 * 3600e3) { upLastLook = Date.now(); upCheck(false); } });
+}
 /* ===================== 2.2.0 Pilot: a 30-day free trial, then read-only until a code is entered =====================
    - People with an unlock code see no change.
    - Without a code, the paid apps work fully for 30 days from the first day they are opened on that device.
@@ -11477,8 +11519,7 @@ html.nb3d .view.active{animation:nbIn .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes nbIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 html.nb3d .btn,html.nb3d .tile,html.nb3d .card{transition:box-shadow .18s,transform .18s}
 html.nb-still *{animation:none!important;transition:none!important}
-html.nb3d .mlx-now{bottom:calc(86px + env(safe-area-inset-bottom,0px))!important}html.nb3d #ml-mini{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important}
-html.nb3d .mlx.full .mlx-stage{z-index:55!important}`; document.head.appendChild(s); })();
+html.nb3d .mlx-now{bottom:calc(86px + env(safe-area-inset-bottom,0px))!important}html.nb3d #ml-mini{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important}`; document.head.appendChild(s); })();
 </script>
 <script>/*!
 
