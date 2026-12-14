@@ -7097,9 +7097,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.1.2';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🔄', 'Computers now update by themselves (2.1.2)', 'Once this version is installed on a Windows PC, new versions install by themselves in the background – when Windows starts and once a day – and your programmes, hymns and settings are kept. An app that is open is never interrupted: it is updated the next time. A small message by the clock says when it is done. You can turn this off in Settings → Updates. The “Update now” button in the update banner now starts the update with one click.'],
   ['⚡', 'Music Player: hymns start at once, words in time (2.1.1)', 'No more “Preparing the music…”: every hymn now starts in a moment, and Next, Previous, seeking, speed and key changes are instant, even with Full orchestra. It still keeps playing with the screen locked, with play, pause and next on the lock screen. The lyrics now light up exactly when they are sung: NEH hymns follow the words printed under the notes in the book, and CHC hymns follow the words in the score, verse by verse. Refrains are shown where they are sung, and words split in two (like “re ward”) are joined again.'],
   ['🎵', 'New: Music Player – just listen to hymns (2.1.0)', 'A new Music Player tab (Hub, Programme Studio and Choir Rehearsal) that looks and works like a real music app. Play a whole book in order or shuffled, or make your own playlists. Each hymn has a cover in the church colour with its number. Tap Show lyrics to see one verse at a time, with the line being sung lighting up. The music keeps playing when you leave the app or lock the phone, with play, pause and next on the lock screen. Repeat the list or one hymn, choose the pause between hymns, set a sleep timer, play every verse, give the player and each playlist its own sound, share playlists, play a programme with 🎧 Listen, and (in the Hub) show the words on the projector. Light by day, dark in night mode. The last chord now holds a little and fades instead of stopping short.'],
   ['🎹', 'Piano Tiles settings are back on phones (2.0.2)', 'On a phone, the bar at the bottom was covering the last part of each page, so the Piano Tiles game settings (sound, instrument, speed) could not be reached. Pages now scroll fully above the bar, and the Game settings open under the Play button.'],
@@ -10548,18 +10549,38 @@ function upBanner() {
   const j = NET.latest; if (!j || NET.dismissed === j.version) return;
   let b = document.getElementById('up-banner');
   if (!b) { b = document.createElement('div'); b.id = 'up-banner'; const main = document.querySelector('main') || document.body; main.insertBefore(b, main.firstChild); }
-  b.innerHTML = `<span>🎉 <b>Version ${esc(j.version)}</b> is ready (you have ${APP_VERSION}).</span><button class="btn small primary" id="up-how">${upOnline() ? 'Update now' : 'See what’s new & update'}</button><button class="btn small" id="up-later">Later</button>`;
-  document.getElementById('up-how').onclick = () => upOnline() ? upNow() : upDialog();
+  b.innerHTML = `<span>🎉 <b>Version ${esc(j.version)}</b> is ready (you have ${APP_VERSION}).</span><button class="btn small primary" id="up-how">Update now</button><button class="btn small" id="up-later">Later</button>`;
+  document.getElementById('up-how').onclick = () => upOnline() ? upNow() : upPcNow();
   document.getElementById('up-later').onclick = () => { NET.dismissed = j.version; b.remove(); };
 }
 function upDialog() {
   const j = NET.latest || {}; const notes = (j.notes || []).map(n => `<li>${esc(n)}</li>`).join('');
   openModal(`<h2>Version ${esc(j.version || '')} is ready</h2>${j.date ? `<p class="small muted">Released ${esc(j.date)}</p>` : ''}${notes ? `<ul class="small">${notes}</ul>` : ''}
     ${upOnline() ? '<p>Press <b>Update now</b>. The new version downloads once, then works offline again. Everything you saved stays.</p><div class="btns"><button class="btn primary" id="up-go">Update now</button><button class="btn" onclick="closeModal()">Later</button></div>'
+    : upPc() ? `<p>Press <b>Update now</b>. The updater downloads the new version and installs it. Everything you saved stays.</p><div class="btns"><button class="btn primary" id="up-pc">Update now</button><button class="btn" onclick="closeModal()">Later</button></div>`
     : `<h3>How to update this computer</h3><ol><li>Close this app.</li><li>Double-click <b>Update NAC apps</b> on your desktop (or Start menu → <b>NAC Music apps</b> → <b>Update NAC apps</b>).</li><li>Wait until it says <b>Done</b>. Your programmes, hymns, choir records and settings are kept.</li></ol>
       <p class="small muted">No “Update NAC apps” icon? Download the new installer, unzip it and double-click <b>Install.bat</b>, then choose <b>1 = Update</b>.</p>
       <div class="btns"><a class="btn primary" href="${GH.releases}" target="_blank" rel="noopener">⬇ Download the installer</a><button class="btn" onclick="closeModal()">Close</button></div>`}`);
   const g = document.getElementById('up-go'); if (g) g.onclick = upNow;
+  const pc = document.getElementById('up-pc'); if (pc) pc.onclick = upPcNow;
+}
+/* ---------- the PC version: one-click update through the updater the installer put on the computer ---------- */
+const upPc = () => location.protocol === 'file:';
+function upPcRun(cmd) { // opens nacupdate://… – Windows starts the NAC updater (it may first ask "Open Windows PowerShell?")
+  const f = document.createElement('iframe'); f.style.display = 'none'; f.src = 'nacupdate://' + cmd; document.body.appendChild(f); setTimeout(() => f.remove(), 4000);
+}
+function upPcNow() {
+  upPcRun('now');
+  openModal(`<h2>Updating…</h2>
+    <ol><li>A blue updater window opens. If the browser asks <b>Open Windows PowerShell?</b>, choose <b>Open</b>.</li>
+    <li>It may ask you to close this app – close it, and it carries on.</li>
+    <li>When it says <b>Done</b>, press <b>Reload</b> below (or open the app again).</li></ol>
+    <p class="small muted">If this computer already updated itself in the background, just press Reload.</p>
+    <div class="btns"><button class="btn primary" id="up-reload">🔄 Reload</button><button class="btn" id="up-manual">The updater did not open</button><button class="btn" onclick="closeModal()">Close</button></div>`);
+  document.getElementById('up-reload').onclick = () => location.reload();
+  document.getElementById('up-manual').onclick = () => openModal(`<h2>Update by hand</h2><ol><li>Close this app.</li><li>Double-click <b>Update NAC apps</b> on your desktop (or Start menu → <b>NAC Music apps</b> → <b>Update NAC apps</b>).</li><li>Wait until it says <b>Done</b>, then open the app again.</li></ol>
+    <p class="small muted">No “Update NAC apps” icon? It comes with version 2.1.2 and later. Download the new installer, unzip it and double-click <b>Install.bat</b>, then choose <b>1 = Update</b>. After that, updates come by themselves.</p>
+    <div class="btns"><a class="btn primary" href="${GH.releases}" target="_blank" rel="noopener">⬇ Download the installer</a><button class="btn" onclick="closeModal()">Close</button></div>`);
 }
 async function upNow() {
   try { const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); if (reg) { await reg.update(); const c = await caches.keys(); await Promise.all(c.filter(k => k !== 'nac-assets').map(k => caches.delete(k))); } } catch (e) { }
@@ -10625,6 +10646,7 @@ function netCardHTML() {
     <h3 style="margin-top:12px">Updates</h3>
     <p class="small">This is version <b>${APP_VERSION}</b>. ${S.settings.upLast ? 'Last checked ' + new Date(S.settings.upLast).toLocaleString() + '.' : ''}</p>
     <label class="check"><input type="checkbox" id="net-auto" ${auto ? 'checked' : ''}> Check for updates by itself when the internet is on</label>
+    ${upPc() ? `<label class="check"><input type="checkbox" id="net-pcauto" ${S.settings.pcAuto !== false ? 'checked' : ''}> Install new versions by themselves on this computer <span class="small muted">(about 100 MB per app for each new version)</span></label>` : ''}
     <div class="btns"><button class="btn small primary" id="net-check">Check for updates now</button><a class="btn small" href="${GH.releases}" target="_blank" rel="noopener">⬇ Downloads page</a></div>
     <h3 style="margin-top:12px">Online and on phones</h3>
     <p class="small">All the apps also open online at <a href="${GH.site}" target="_blank" rel="noopener">${GH.site.replace('https://', '')}</a>. On a phone, open the link in Chrome, then choose <b>Add to Home screen</b> (or <b>Install app</b>). After the first opening it works without internet. Data on a phone stays on that phone – use Backup and Restore to move it.</p>
@@ -10635,6 +10657,7 @@ function bindNetCard() {
   const c = document.getElementById('net-code'); if (c) c.onclick = () => licLock();
   document.getElementById('net-auto').onchange = e => { S.settings.autoUpdate = e.target.checked; save('settings'); };
   document.getElementById('net-check').onclick = () => upCheck(true);
+  const pa = document.getElementById('net-pcauto'); if (pa) pa.onchange = e => { S.settings.pcAuto = e.target.checked; save('settings'); upPcRun(e.target.checked ? 'auto-on' : 'auto-off'); toast(e.target.checked ? 'Automatic updates on – if the browser asks “Open Windows PowerShell?”, choose Open' : 'Automatic updates off – the app will still tell you when a new version is ready', 6000); };
   const i = document.getElementById('net-install'); if (i) i.onclick = () => pwaInstall();
   netOffline();
   document.getElementById('net-wa').onclick = () => window.open('https://wa.me/?text=' + encodeURIComponent(`NAC music apps online – hymns, practice with moving scores and more: ${GH.site}`), '_blank');

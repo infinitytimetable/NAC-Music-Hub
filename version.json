@@ -1,8 +1,8 @@
 {
- "version": "2.1.1",
+ "version": "2.1.2",
  "date": "2026-12-14",
  "notes": [
-  "Music Player: hymns start at once, words in time \u2013 No more \u201cPreparing the music\u2026\u201d: every hymn now starts in a moment, and Next, Previous, seeking, speed and key changes are instant, even with Full orchestra. It still keeps playing with the screen locked, with play, pause and next on the lock screen. The lyrics now light up exactly when they are sung: NEH hymns follow the words printed under the notes in the book, and CHC hymns follow the words in the score, verse by verse. Refrains are shown where they are sung, and words split in two (like \u201cre ward\u201d) are joined again."
+  "Computers now update by themselves \u2013 Once this version is installed on a Windows PC, new versions install by themselves in the background \u2013 when Windows starts and once a day \u2013 and your programmes, hymns and settings are kept. An app that is open is never interrupted: it is updated the next time. A small message by the clock says when it is done. You can turn this off in Settings \u2192 Updates. The \u201cUpdate now\u201d button in the update banner now starts the update with one click."
  ],
  "downloads": {
   "rehearsal": "https://infinitytimetable.github.io/NAC-Music-Hub/downloads/NAC_Choir_Rehearsal_PC.zip",
