@@ -1,8 +1,8 @@
 {
- "version": "2.2.0",
+ "version": "2.3.0",
  "date": "2026-12-14",
  "notes": [
-  "Pilot: 30 days free \u2013 NAC Music Hub, Programme Studio and Service Projector can now be tried for 30 days without a code. After the trial the app still opens and shows all your work (and Backup works); an unlock code from Kay Media GraphiX keeps everything working, and your work from the trial is kept. If you already have a code, nothing changes for you. Please send your suggestions and recommendations on WhatsApp: +260 765 454 713."
+  "Download playlists as audio files \u2013 In the Music Player, open a playlist and tap \u2b07 Download (also in the playlist\u2019s \u22ef menu, and under \u22ef More for the hymn or list that is playing). Choose MP3, WAV, M4A, OGG, FLAC or MIDI and the quality; play every verse or one; change the key; and give every song \u2013 or single songs \u2013 its own sound and speed. The files are recorded on your phone or computer (no internet needed) and come as one .zip file, numbered in playlist order."
  ],
  "trial": {
   "days": 30,
