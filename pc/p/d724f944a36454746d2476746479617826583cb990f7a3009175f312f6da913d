@@ -1,0 +1,188 @@
+﻿# Update NAC apps - downloads the newest versions from GitHub and updates every NAC app on this PC
+#   update.ps1                 - with a window: shows what is new and asks first
+#   update.ps1 -Silent         - in the background (the daily task): updates quietly when automatic updates are on
+#   update.ps1 -Url nacupdate://now | auto-on | auto-off   - started from the app's "Update now" button or its setting
+param([switch]$Silent, [string]$Url = '')
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+$Site = 'https://infinitytimetable.github.io/NAC-Music-Hub/'
+$Dl   = $Site + 'downloads/'
+$UpDir = Join-Path $env:LOCALAPPDATA 'NAC Music Updater'
+New-Item -ItemType Directory -Force -Path $UpDir | Out-Null
+$Cfg = Join-Path $UpDir 'settings.txt'
+$Log = Join-Path $UpDir 'update-log.txt'
+$Apps = @(
+  @{ Name = 'NAC Music Hub';         Zip = 'NAC_Music_Hub_PC.zip';         Key = 'hub';       Html = 'NAC_Music_Hub.html' },
+  @{ Name = 'NAC Programme Studio';  Zip = 'NAC_Programme_Studio_PC.zip';  Key = 'studio';    Html = 'NAC_Programme_Studio.html' },
+  @{ Name = 'NAC Service Projector'; Zip = 'NAC_Service_Projector_PC.zip'; Key = 'projector'; Html = 'NAC_Service_Projector.html' },
+  @{ Name = 'NAC Choir Rehearsal';   Zip = 'NAC_Choir_Rehearsal_PC.zip';   Key = 'rehearsal'; Html = 'NAC_Choir_Rehearsal.html' },
+  @{ Name = 'NAC Audio Studio';      Zip = 'NAC_Audio_Studio_PC.zip';      Key = 'audio';     Html = 'NAC_Audio_Studio.html' },
+  @{ Name = 'NAC Video Studio';      Zip = 'NAC_Video_Studio_PC.zip';      Key = 'video';     Html = 'NAC_Video_Studio.html' })
+function Ver($v) { $p = ("$v" -replace '[^0-9.]', '').Split('.') + @('0','0','0'); return [int]$p[0] * 1000000 + [int]$p[1] * 1000 + [int]$p[2] }
+function Say($t, $c = 'Gray') { if (-not $Silent) { Write-Host $t -ForegroundColor $c } }
+function Note($t) { try { Add-Content -Path $Log -Value ("{0}  {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm'), $t) -Encoding UTF8 } catch {} }
+function Wait-Close { if (-not $Silent) { Read-Host '  Press Enter to close' | Out-Null } }
+function AutoOn { -not (Test-Path $Cfg) -or ((Get-Content $Cfg -Raw).Trim() -ne 'auto=off') }
+function App-Running($name) { $d = Join-Path $env:LOCALAPPDATA $name; Get-CimInstance Win32_Process -Filter "Name='chrome.exe' OR Name='msedge.exe'" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like "*$d*" } }
+function Balloon($title, $text) { # a small message by the clock, after a quiet update
+  try { Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing
+    $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true
+    $n.ShowBalloonTip(10000, $title, $text, [System.Windows.Forms.ToolTipIcon]::Info); Start-Sleep 11; $n.Dispose() } catch {}
+}
+
+# ---------- small updates (3.1.1): only the changed pieces of an app are downloaded ----------
+# Each app stays one file on this PC. The website also has it cut into pieces at fixed text markers; the pieces this PC
+# already has (in any installed NAC app) are reused, only new pieces are downloaded, and the file is put together and
+# checked against the website's SHA-256 before the app's normal installer installs it (backups and data as always).
+# If anything goes wrong, the whole app is downloaded as before.
+$Markers = @('<script', "`nDATA.", 'DATA.pdfs.')
+$Cache = Join-Path $UpDir 'pieces'
+$Sha = [Security.Cryptography.SHA256]::Create()
+function Hex($b) { return ([BitConverter]::ToString($b) -replace '-', '').ToLower() }
+function Cut-Parts([byte[]]$b) {
+  $s = [Text.Encoding]::GetEncoding(28591).GetString($b)
+  $set = New-Object 'System.Collections.Generic.SortedSet[int]'; [void]$set.Add(0)
+  foreach ($m in $Markers) { $i = $s.IndexOf($m, 0, [StringComparison]::Ordinal); while ($i -ge 0) { [void]$set.Add($i); $i = $s.IndexOf($m, $i + 1, [StringComparison]::Ordinal) } }
+  $pos = New-Object System.Collections.ArrayList; foreach ($p in $set) { if ($p -lt $b.Length) { [void]$pos.Add($p) } }
+  $res = New-Object System.Collections.ArrayList
+  for ($k = 0; $k -lt $pos.Count; $k++) { if ($k + 1 -lt $pos.Count) { $end = $pos[$k + 1] } else { $end = $b.Length }; [void]$res.Add(@([int]$pos[$k], [int]($end - $pos[$k]))) }
+  return ,$res
+}
+function Get-Url($url, $out) {
+  $r = [Net.HttpWebRequest]::Create($url); $r.AutomaticDecompression = [Net.DecompressionMethods]::GZip -bor [Net.DecompressionMethods]::Deflate
+  $r.Timeout = 600000; $r.ReadWriteTimeout = 600000; $resp = $r.GetResponse()
+  try { $st = $resp.GetResponseStream(); $fs = [IO.File]::Create($out); try { $st.CopyTo($fs) } finally { $fs.Close() } } finally { $resp.Close() }
+}
+function Index-Local {   # every piece this PC already has: in the installed NAC apps and in the pieces folder
+  $idx = @{}
+  foreach ($a in $Apps) {
+    $f = Join-Path (Join-Path $env:LOCALAPPDATA $a.Name) $a.Html; if (-not (Test-Path $f)) { continue }
+    try { $b = [IO.File]::ReadAllBytes($f); foreach ($p in (Cut-Parts $b)) { $h = Hex ($Sha.ComputeHash($b, $p[0], $p[1])); if (-not $idx.ContainsKey($h)) { $idx[$h] = @{ F = $f; A = $p[0]; N = $p[1] } } } } catch {}
+    $b = $null; [GC]::Collect()
+  }
+  if (Test-Path $Cache) { Get-ChildItem $Cache -File | Where-Object { $_.Name -match '^[0-9a-f]{64}$' } | ForEach-Object { $idx[$_.Name] = @{ F = $_.FullName; A = 0; N = [int]$_.Length } } }
+  return $idx
+}
+function Get-Piece($h, $n, $idx) {   # downloads one piece into the pieces folder and checks it
+  if ($idx.ContainsKey($h)) { return 0 }
+  New-Item -ItemType Directory -Force -Path $Cache | Out-Null
+  $t = Join-Path $Cache ($h + '.part'); Get-Url ($Site + 'pc/p/' + $h) $t
+  $b = [IO.File]::ReadAllBytes($t)
+  if ($b.Length -ne $n -or (Hex ($Sha.ComputeHash($b))) -ne $h) { Remove-Item $t -Force -ErrorAction SilentlyContinue; throw "a downloaded piece was damaged" }
+  $f = Join-Path $Cache $h; Move-Item $t $f -Force; $idx[$h] = @{ F = $f; A = 0; N = $n }; return $n
+}
+function Small-Update($a, $latest, $idx, $dir) {   # returns the folder with install.ps1, or $null when not possible
+  $m = Invoke-RestMethod -Uri ($Site + 'pc/' + $a.Key + '.json?t=' + [DateTime]::Now.Ticks) -UseBasicParsing -TimeoutSec 30
+  if ("$($m.v)" -ne "$latest") { return $null }
+  $got = 0; $need = 0; foreach ($p in $m.parts) { if (-not $idx.ContainsKey([string]$p[0])) { $need += [int64]$p[1] } }
+  Say ("  Downloading only the changed parts: about {0:N1} MB (instead of the whole app)" -f ($need / 1MB)) Cyan
+  foreach ($p in $m.parts) { $got += Get-Piece ([string]$p[0]) ([int]$p[1]) $idx }
+  $files = $m.files; foreach ($k in $files.PSObject.Properties.Name) { $v = $files.$k; [void](Get-Piece ([string]$v[0]) ([int]$v[1]) $idx) }
+  New-Item -ItemType Directory -Force -Path $dir | Out-Null
+  $out = Join-Path $dir $m.file; $fs = [IO.File]::Create($out); $buf = New-Object byte[] 1048576; $open = @{}
+  try {
+    foreach ($p in $m.parts) {
+      $src = $idx[[string]$p[0]]; if (-not $open.ContainsKey($src.F)) { $open[$src.F] = [IO.File]::Open($src.F, 'Open', 'Read', 'ReadWrite') }
+      $in = $open[$src.F]; [void]$in.Seek($src.A, 'Begin'); $left = [int64]$src.N
+      while ($left -gt 0) { $r = $in.Read($buf, 0, [int][Math]::Min($buf.Length, $left)); if ($r -le 0) { throw 'a piece could not be read' }; $fs.Write($buf, 0, $r); $left -= $r }
+    }
+  } finally { $fs.Close(); foreach ($s in $open.Values) { $s.Close() } }
+  $st = [IO.File]::OpenRead($out); try { $hash = Hex ($Sha.ComputeHash($st)) } finally { $st.Close() }
+  if ($hash -ne "$($m.sha)") { throw 'the new app file did not check out' }
+  foreach ($k in $files.PSObject.Properties.Name) { $v = $files.$k; Copy-Item $idx[[string]$v[0]].F (Join-Path $dir $k) -Force }
+  Note ("$($a.Name): small update, {0:N1} MB downloaded" -f ($got / 1MB))
+  return $dir
+}
+
+# ---------- the app's setting: automatic updates on or off ----------
+$cmd = ($Url -replace '^nacupdate:/*', '').Trim('/').ToLower()
+if ($cmd -eq 'auto-on' -or $cmd -eq 'auto-off') {
+  Set-Content -Path $Cfg -Value $(if ($cmd -eq 'auto-on') { 'auto=on' } else { 'auto=off' }) -Encoding ASCII
+  Write-Host ''
+  if ($cmd -eq 'auto-on') { Write-Host '  Automatic updates are ON. New versions of the NAC apps will install by themselves.' -ForegroundColor Green }
+  else { Write-Host '  Automatic updates are OFF. The apps will still tell you when a new version is ready.' -ForegroundColor Yellow }
+  Start-Sleep 4; exit 0
+}
+if ($Silent -and -not (AutoOn)) { exit 0 }
+
+# ---------- only one update at a time ----------
+$lock = Join-Path $UpDir 'updating.lock'
+if ((Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalHours -lt 2) { Say '  An update is already running. Try again in a few minutes.' Yellow; Wait-Close; exit 0 }
+Set-Content -Path $lock -Value $PID -Encoding ASCII
+
+try {
+  Say ''
+  Say '  ==================================================' Cyan
+  Say '     Update NAC apps' Cyan
+  Say '  ==================================================' Cyan
+  Say ''
+  Say '  Checking for a new version...'
+  try { $info = Invoke-RestMethod -Uri ($Site + 'version.json?t=' + [DateTime]::Now.Ticks) -UseBasicParsing -TimeoutSec 30 }
+  catch { Say '  Could not reach the internet (or GitHub). Check the connection and try again.' Red; Wait-Close; exit 1 }
+  $latest = "$($info.version)"
+  Say "  Newest version: $latest" Green
+  if ($info.notes -and -not $Silent) { foreach ($n in $info.notes) { Write-Host "    - $n" } }
+  Say ''
+  $todo = @()
+  foreach ($a in $Apps) {
+    $dir = Join-Path $env:LOCALAPPDATA $a.Name; $vf = Join-Path $dir 'version.txt'
+    if (-not (Test-Path $dir)) { continue }
+    $have = if (Test-Path $vf) { (Get-Content $vf -Raw).Trim() } else { '0' }
+    if ((Ver $latest) -gt (Ver $have)) { Say "  $($a.Name): v$have  ->  v$latest"; $todo += $a } else { Say "  $($a.Name): v$have  (up to date)" DarkGray }
+  }
+  # ---------- new NAC apps that are not on this PC yet: offer them (never in the background) ----------
+  $br = ''; foreach ($a in $Apps) { $bf = Join-Path (Join-Path $env:LOCALAPPDATA $a.Name) 'browser.txt'; if (-not $br -and (Test-Path $bf)) { $br = (Get-Content $bf -Raw).Trim() } }
+  $avail = @(); if ($info.downloads) { $avail = @($info.downloads.PSObject.Properties | ForEach-Object { $_.Value }) }
+  $new = @(); foreach ($a in $Apps) { if (Test-Path (Join-Path $env:LOCALAPPDATA $a.Name)) { continue }; if ($avail.Count -and -not ($avail -match [regex]::Escape($a.Zip))) { continue }; $new += $a }
+  if ($new.Count -and -not $Silent) {
+    Say ''
+    Say '  New NAC apps you can add to this PC:' Cyan
+    for ($i = 0; $i -lt $new.Count; $i++) { Write-Host ("    {0} = {1}" -f ($i + 1), $new[$i].Name) }
+    $pick = Read-Host '  Type the numbers to add (like 1,2), or just press Enter to skip'
+    if ($pick) { foreach ($k in ($pick -split '[ ,;]+')) { if ($k -match '^\d+$' -and [int]$k -ge 1 -and [int]$k -le $new.Count) { $n = $new[[int]$k - 1]; if (-not ($todo | Where-Object { $_.Name -eq $n.Name })) { $todo += @{ Name = $n.Name; Zip = $n.Zip; New = $true }; Say "  $($n.Name): will be installed" Green } } } }
+  }
+  if (-not $todo.Count) { Say ''; Say '  Everything is up to date.' Green; if ($cmd -eq 'now') { Say '  If the app still shows an older version, press Reload in the app.' } Wait-Close; exit 0 }
+  if ($Silent) {
+    # never interrupt someone using an app: an app that is open is updated next time
+    $todo = @($todo | Where-Object { -not (App-Running $_.Name) })
+    if (-not $todo.Count) { Note "v$latest is ready - waiting until the apps are closed"; exit 0 }
+  } else {
+    Say ''
+    $ok = Read-Host '  Go ahead now? Your programmes, hymns, choir records and settings are kept. (Y/N, default Y)'
+    if ($ok -and $ok.Trim().ToUpper() -ne 'Y') { Say '  Nothing was changed.'; exit 0 }
+  }
+  $tmp = Join-Path $env:TEMP ('nac-update-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+  New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+  $done = @()
+  $idx = $null; try { Say ''; Say '  Looking at what this PC already has...'; $idx = Index-Local } catch { $idx = $null }
+  foreach ($a in $todo) {
+    Say ''
+    Say "  $($a.Name):" Cyan
+    $setup = $null
+    if ($idx) { try { $d = Small-Update $a $latest $idx (Join-Path $tmp ($a.Key + '-small')); if ($d) { $setup = Get-Item (Join-Path $d 'install.ps1') } } catch { Say "  The small update did not work ($($_.Exception.Message)) - downloading the whole app instead." Yellow; Note "$($a.Name): small update failed - $($_.Exception.Message)" } }
+    if (-not $setup) {
+    Say "  Downloading $($a.Name) (about 100 MB, please wait)..." Cyan
+    $zip = Join-Path $tmp $a.Zip
+    try {
+      $old = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
+      Invoke-WebRequest -Uri ($Dl + $a.Zip) -OutFile $zip -UseBasicParsing -TimeoutSec 3600
+      $ProgressPreference = $old
+    } catch { Say "  Download failed: $($_.Exception.Message)" Red; Note "$($a.Name): download failed - $($_.Exception.Message)"; continue }
+    $x = Join-Path $tmp ($a.Zip -replace '\.zip$', '')
+    Expand-Archive -Path $zip -DestinationPath $x -Force
+    try { Get-ChildItem $x -Recurse -File | Unblock-File } catch {}
+    $setup = Get-ChildItem $x -Recurse -Filter 'install.ps1' | Where-Object { $_.Directory.Name -eq 'setup' } | Select-Object -First 1
+    if (-not $setup) { Say '  The download did not contain the installer.' Red; continue }
+    }
+    $arg = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $setup.FullName, '-AutoUpdate', '-NoOpen'); if ($a.New -and $br) { $arg += @('-Browser', $br) }; if ($Silent) { $arg += '-Silent'; $arg = @('-WindowStyle', 'Hidden') + $arg }
+    & powershell @arg
+    if ($LASTEXITCODE -eq 0 -or $LASTEXITCODE -eq $null) { $done += $a.Name; Note "$($a.Name) updated to v$latest" } else { Note "$($a.Name): not updated (code $LASTEXITCODE)" }
+  }
+  Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+  if ($done.Count -eq $todo.Count) { Remove-Item $Cache -Recurse -Force -ErrorAction SilentlyContinue }   # the pieces now live inside the apps
+  Say ''
+  if ($done.Count -eq $todo.Count) { Say "  Done! Updated to v$latest." Green; if ($todo | Where-Object { $_.New }) { Say '  The new apps are on the desktop and in the Start menu (NAC Music apps).' Green }; if ($cmd -eq 'now') { Say '  Go back to the app and press Reload.' Green } else { Say '  Open the app as usual.' Green } }
+  else { Say "  $($done.Count) of $($todo.Count) apps updated. Try again later, or download the installer from infinitytimetable.github.io/NAC-Music-Hub" Yellow }
+  if ($Silent -and $done.Count) { Balloon 'NAC Music apps updated' ("Updated to version $latest" + ': ' + ($done -join ', ') + '. Your data is kept.') }
+  Wait-Close
+} finally { Remove-Item $lock -Force -ErrorAction SilentlyContinue }

@@ -1,0 +1,1982 @@
+<script>
+/* ===================== NAC Music Hub – core ===================== */
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const clone = o => JSON.parse(JSON.stringify(o));
+function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), ms); }
+
+/* ---------- constants ---------- */
+const SOURCES = { NEH: 'New Apostolic Church Hymnal', CHC: 'Choir Hymn Collection', MCHC: 'Male Choir Hymn Collection', GHC: 'Germany Hymn Collection', CHB: "Children's Hymn Book (Bright and Beautiful)", RB: 'Red Book', NAH: 'New Apostolic Hymnal (old edition)', Leaflet: 'Not in a hymn book' };
+const LANGS = ['English', 'Chewa', 'Bemba', 'Nyanja', 'Tonga', 'Lozi', 'Kaonde', 'Lunda', 'Luvale', 'Swahili', 'Shona', 'Ndebele'];
+const MIN_TITLES = ['Chief Apostle', 'District Apostle', 'District Apostle Helper', 'Apostle', 'Bishop', 'District Elder', 'District Evangelist', 'Shepherd', 'Evangelist', 'Priest', 'Deacon', 'District Rector', 'Rector'];
+const DEFAULT_PERFORMERS = ['Congregation', 'Main Choir', 'Mixed Choir', 'Senior Choir', "Children's Choir", 'YPC', 'Youth Choir', 'Orchestra', 'Solo', 'Duet', 'Quartet', 'Violin and Organ', 'Organ'];
+let SW = 1440; const SH = 1080; // projector slide size (4:3 or 16:9 – see Settings)
+const SEG_MODES = { all: 'All sung in order', choice: 'Officiant chooses one', communion: 'In order until communion ends' };
+
+// Segment templates: [name, mode, congregational by default]
+const SEG = {
+  before: ['Before Service Hymns', 'all', false],
+  opening: ['Opening Hymn', 'choice', true],
+  afterText: ['After Text Hymn', 'choice', false],
+  callUp: ['Call-Up Hymns', 'all', false],
+  conclusion: ['Conclusion of Sermon', 'all', false],
+  repentance: ['Hymn of Repentance', 'choice', true],
+  hcCong: ['Holy Communion – Congregation', 'communion', true],
+  hcChoir: ['Holy Communion – Choir', 'communion', false],
+  departed: ['Serving the Departed', 'all', 'first'],
+  beforeInter: ['Before Intercessory Prayer', 'all', true],
+  afterInter: ['After Intercessory Prayer', 'all', false],
+  baptism: ['Holy Baptism', 'all', false],
+  sealing: ['Holy Sealing', 'all', false],
+  confirmation: ['Confirmation', 'all', false],
+  wedding: ['Wedding Blessing', 'all', false],
+  ordination: ['Ordination', 'all', false],
+  closing: ['Closing Hymns', 'all', 'first'],
+};
+const BASE = ['before', 'opening', 'afterText', 'callUp', 'conclusion', 'repentance', 'hcCong', 'hcChoir'];
+const SERVICES = {
+  sunday: { label: 'Sunday Divine Service', title: 'Divine Service', day: 'Sunday', segs: [...BASE, 'closing'] },
+  midweek: { label: 'Midweek Divine Service', title: 'Divine Service', day: 'Wednesday', segs: [...BASE, 'closing'] },
+  departed: { label: 'Divine Service for the Departed', title: 'Divine Service for the Departed', day: 'Sunday', segs: [...BASE, 'departed', 'beforeInter', 'afterInter', 'closing'] },
+  thanksgiving: { label: 'Thanksgiving Service', title: 'Thanksgiving Festive Divine Service', day: 'Sunday', segs: [...BASE, 'closing'] },
+  easter: { label: 'Easter Service', title: 'Easter Divine Service', day: 'Sunday', segs: [...BASE, 'closing'] },
+  pentecost: { label: 'Pentecost Service', title: 'Pentecost Divine Service', day: 'Sunday', segs: [...BASE, 'closing'] },
+  ascension: { label: 'Ascension Service', title: 'Ascension Day Divine Service', day: 'Thursday', segs: [...BASE, 'closing'] },
+  christmas: { label: 'Christmas Service', title: 'Christmas Divine Service', day: 'Sunday', segs: [...BASE, 'closing'] },
+  newyear: { label: 'New Year Service', title: 'New Year Divine Service', day: 'Sunday', segs: [...BASE, 'closing'] },
+  visit: { label: 'Apostle / District Apostle Visit', title: 'Divine Service', day: 'Sunday', segs: [...BASE, 'closing'] },
+  baptism: { label: 'Holy Baptism', title: 'Divine Service with Holy Baptism', day: 'Sunday', segs: [...BASE, 'baptism', 'closing'] },
+  sealing: { label: 'Holy Sealing', title: 'Divine Service with Holy Sealing', day: 'Sunday', segs: [...BASE, 'sealing', 'closing'] },
+  confirmation: { label: 'Confirmation', title: 'Confirmation Divine Service', day: 'Sunday', segs: [...BASE, 'confirmation', 'closing'] },
+  wedding: { label: 'Wedding', title: 'Wedding Divine Service', day: 'Saturday', segs: ['before', 'opening', 'afterText', 'callUp', 'conclusion', 'wedding', 'closing'] },
+  funeral: { label: 'Funeral', title: 'Funeral Service', day: 'Saturday', segs: ['before', 'opening', 'afterText', 'callUp', 'conclusion', 'closing'] },
+  ordination: { label: 'Ordination', title: 'Divine Service with Ordination', day: 'Sunday', segs: [...BASE, 'ordination', 'closing'] },
+  concert: { label: 'Concert', title: 'Music Concert', day: 'Sunday', segs: ['opening', 'closing'] },
+  other: { label: 'Other', title: 'Divine Service', day: 'Sunday', segs: [...BASE, 'closing'] },
+};
+
+/* ---------- state + IndexedDB ---------- */
+const S = { settings: null, hymns: [], programs: [], ministers: [], performers: [], bible: {}, lessons: [], workshops: [], flyers: [], events: [], apparel: [], lyricbooks: [], hymnIndex: new Map() };
+const IDB = {
+  db: null, mem: null,
+  open() {
+    return new Promise(res => {
+      const fallback = () => { IDB.mem = { kv: new Map(), files: new Map() }; res(); };
+      try {
+        const r = indexedDB.open(EDITION.db, 1);
+        r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('kv'); d.createObjectStore('files'); };
+        r.onsuccess = () => { IDB.db = r.result; res(); };
+        r.onerror = fallback; r.onblocked = fallback;
+      } catch (e) { fallback(); }
+    });
+  },
+  req(store, mode, fn) {
+    if (IDB.mem) { // storage blocked (e.g. in-app preview): keep data in memory only
+      const m = IDB.mem[store]; const fake = { get: k => ({ result: m.get(k) }), put: (v, k) => { m.set(k, v); return {}; }, delete: k => { m.delete(k); return {}; }, getAllKeys: () => ({ result: [...m.keys()] }) };
+      const q = fn(fake); return Promise.resolve(q && q.result);
+    }
+    return new Promise((res, rej) => { const tx = IDB.db.transaction(store, mode); const q = fn(tx.objectStore(store)); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); });
+  },
+  get: (k, store = 'kv') => IDB.req(store, 'readonly', s => s.get(k)),
+  set: (k, v, store = 'kv') => IDB.req(store, 'readwrite', s => s.put(v, k)),
+  del: (k, store = 'kv') => IDB.req(store, 'readwrite', s => s.delete(k)),
+  keys: (store = 'kv') => IDB.req(store, 'readonly', s => s.getAllKeys()),
+};
+const saveTimers = {};
+function save(key) { // debounced persist
+  clearTimeout(saveTimers[key]);
+  saveTimers[key] = setTimeout(() => IDB.set(key, S[key]).catch(e => toast('Could not save: ' + e.message)), 250);
+}
+function saveNow(key) { clearTimeout(saveTimers[key]); return IDB.set(key, S[key]); }
+
+function defaultSettings() {
+  return {
+    country: 'New Apostolic Church - Zambia', apostleArea: '', rectorDistrict: '', congregation: '',
+    logo: DATA.emblem, motto: DATA.motto, mottoText: "Don't be afraid, just believe (2026)",
+    design: 'classic', backCover: 'notes', hyphenate: true, choirDefault: 'title',
+    projFont: 'Cooper Black', wordsMin: 7, wordsMax: 10,
+  };
+}
+function seedHymns(which = ['neh', 'chc']) {
+  const out = [];
+  if (which.includes('neh')) DATA.neh.forEach(h => out.push({
+    id: 'NEH-' + h.n, source: 'NEH', number: h.n, title: h.t, composer: '', lyricist: '', tags: [], score: null, status: 'unchecked',
+    lyrics: { English: { verses: h.v, chorus: h.c || '' } },
+  }));
+  if (which.includes('chc')) DATA.chc.forEach(h => out.push({
+    id: h.n != null ? 'CHC-' + h.n : 'CHC-' + h.t.toLowerCase().replace(/[^a-z0-9]+/g, '-'), source: 'CHC', number: h.n, title: h.t,
+    composer: h.m || '', lyricist: h.w || '', tags: [], status: 'unchecked',
+    score: { file: 'CHC', from: h.s.from, to: h.s.to, top: h.s.top, bottom: h.s.bottom },
+    lyrics: { English: { verses: h.v, chorus: h.c || '' } },
+  }));
+  if (which.includes('chb')) DATA.scores.chb.forEach(h => out.push({
+    id: 'CHB-' + h.n, source: 'CHB', number: h.n, title: h.t, composer: '', lyricist: '', tags: ['Children'], status: 'unchecked', wordsFrom: 'score',
+    score: { file: 'CHB', from: h.s.from, to: h.s.to, top: h.s.top },
+    lyrics: { [h.lang]: { verses: h.v, chorus: h.c || '' } },
+  }));
+  if (which.includes('mchc')) DATA.mchc.forEach(h => out.push({
+    id: 'MCHC-' + h.n, source: 'MCHC', number: h.n, title: h.t, composer: h.m || '', lyricist: h.w || '', tags: ['Male choir'], status: 'unchecked', wordsFrom: h.from ? 'library' : 'score',
+    score: { file: 'MCHC', from: h.s.from, to: h.s.to, top: h.s.top, bottom: h.s.bottom }, translation: h.tr || '',
+    lyrics: { [h.lang]: { verses: h.v, chorus: h.c || '' } },
+  }));
+  if (which.includes('neh')) out.forEach(h => { const m = h.source === 'NEH' && DATA.scores.neh[h.number]; if (m) h.score = { file: 'NEH', from: m.from, to: m.to, top: m.top }; });
+  return out;
+}
+// NEH music and the Bright and Beautiful (CHB) book, added to existing libraries without touching the user's edits
+function applyScores() {
+  const idx = new Map(S.hymns.map(h => [h.id, h])); let linked = 0, added = 0;
+  S.hymns.forEach(h => { const m = h.source === 'NEH' && DATA.scores.neh[h.number]; if (m && !h.score) { h.score = { file: 'NEH', from: m.from, to: m.to, top: m.top }; linked++; } });
+  seedHymns(['chb']).forEach(n => { const h = idx.get(n.id);
+    if (!h) { S.hymns.push(n); added++; return; }
+    if (!h.score) { h.score = n.score; linked++; }
+    const [L] = Object.keys(n.lyrics); if (!(h.lyrics[L] && (h.lyrics[L].verses || []).length)) h.lyrics[L] = n.lyrics[L]; });
+  return { linked, added };
+}
+// translations and new songs from the Chamba Valley and Chiwempala booklets
+function applyBooklets() {
+  const idx = new Map(S.hymns.map(h => [h.id, h])); let added = 0, newSongs = 0;
+  DATA.booklets.new.forEach(n => { if (!idx.has(n.id)) { const h = { id: n.id, source: n.source, number: n.number, title: n.title, composer: n.composer || '', lyricist: '', tags: [], score: null, status: 'unchecked', lyrics: {} }; S.hymns.push(h); idx.set(n.id, h); newSongs++; } });
+  DATA.booklets.ops.forEach(o => { const h = idx.get(o.t); if (h && !(h.lyrics[o.l] && (h.lyrics[o.l].verses || []).length)) { h.lyrics[o.l] = { verses: o.v, chorus: o.c || '' }; added++; } });
+  return { added, newSongs };
+}
+function reindex() { S.hymnIndex = new Map(S.hymns.map(h => [h.id, h])); }
+const hymnById = id => S.hymnIndex.get(id);
+function hymnRef(h) { if (!h) return ''; if (h.source === 'Leaflet') return h.composer || 'Leaflet'; return `${h.number ?? ''} ${h.source}`.trim(); }
+const SCORE_HINT = 'Load that book’s PDF once in Settings → Score PDFs.';
+const builtInFiles = () => Object.keys(DATA.pdfs || {});
+/* ---- online (split) version: big parts live in separate files and load when first needed ---- */
+const ASSETS = { got: {}, wait: {} };
+window.__nacAsset = (n, v) => { ASSETS.got[n] = v; (ASSETS.wait[n] || []).forEach(f => f[0](v)); delete ASSETS.wait[n]; };
+function loadAsset(n) {
+  if (n in ASSETS.got) return Promise.resolve(ASSETS.got[n]);
+  return new Promise((res, rej) => {
+    const first = !ASSETS.wait[n]; (ASSETS.wait[n] = ASSETS.wait[n] || []).push([res, rej]); if (!first) return;
+    const src = (DATA.assets || {})[n]; if (!src) { rej(new Error('missing part: ' + n)); return; }
+    const s = document.createElement('script'); s.src = src; s.async = true;
+    s.onerror = () => { const w = ASSETS.wait[n] || []; delete ASSETS.wait[n]; s.remove(); w.forEach(f => f[1](new Error(navigator.onLine === false ? 'this part has not been downloaded yet – connect to the internet once' : 'could not download ' + n))); };
+    document.head.appendChild(s);
+  });
+}
+async function bookB64(k) { const v = DATA.pdfs && DATA.pdfs[k]; if (typeof v === 'string') return v; if (!v) return null; return await loadAsset('book_' + k); }
+async function chcPart(kind, n) { const d = kind === 'midi' ? DATA.chcMidi : kind === 'nmidi' ? DATA.nehMidi : DATA.chcXml; const v = d && d[n]; if (typeof v === 'string') return v; if (!v) return null; const all = await loadAsset('scores'); return (all[kind] || {})[n] || null; }
+function itemRef(it) { const h = it.hymnId && hymnById(it.hymnId); return h ? hymnRef(h) : (it.ref || ''); }
+function itemTitle(it) { const h = it.hymnId && hymnById(it.hymnId); return it.title || (h ? h.title : ''); }
+function sortHymns() {
+  const order = { NEH: 1, CHC: 2, MCHC: 3, CHB: 4, RB: 5, Leaflet: 9 };
+  S.hymns.sort((a, b) => (order[a.source] || 5) - (order[b.source] || 5) || a.source.localeCompare(b.source) || (a.number || 0) - (b.number || 0) || a.title.localeCompare(b.title));
+}
+
+async function loadAll() {
+  await IDB.open();
+  const EXTRA = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
+  S.medialists = (await IDB.get('medialists')) || {};
+  S.cong = (await IDB.get('cong')) || {};
+  const [settings, hymns, programs, ministers, performers, bible, ...extra] = await Promise.all(['settings', 'hymns', 'programs', 'ministers', 'performers', 'bible', ...EXTRA].map(k => IDB.get(k)));
+  EXTRA.forEach((k, i) => S[k] = extra[i] || []);
+  S.bible = bible || {};
+  S.settings = Object.assign(defaultSettings(), settings || {});
+  S.fresh = !(hymns && hymns.length);
+  S.hymns = hymns && hymns.length ? hymns : seedHymns();
+  S.settings.seeds = S.settings.seeds || (hymns && hymns.length ? ['neh'] : ['neh', 'chc']);
+  if (!S.settings.seeds.includes('scores')) { const fresh = !(hymns && hymns.length); const r = applyScores(); S.settings.seeds.push('scores'); if (!fresh) setTimeout(() => toast(`Music added: ${r.linked} hymns now have their score, ${r.added} children's songs (Bright and Beautiful) added`, 6000), 1600); }
+  if (!S.settings.seeds.includes('booklets')) { const r = applyBooklets(); S.settings.seeds.push('booklets'); if (hymns && hymns.length) setTimeout(() => toast(`${r.added} translations and ${r.newSongs} new songs added from the hymn booklets`, 5000), 1200); }
+  if (!S.settings.seeds.includes('mchc')) { // v1.7: Male Choir Hymn Collection
+    const have = new Set(S.hymns.map(h => h.id)); let n = 0;
+    seedHymns(['mchc']).forEach(h => { if (!have.has(h.id)) { S.hymns.push(h); n++; } });
+    S.settings.seeds.push('mchc'); if (hymns && hymns.length && n) setTimeout(() => toast(n + ' hymns from the Male Choir Hymn Collection added', 5000), 2200);
+  }
+  if (!S.settings.seeds.includes('themes') && typeof applyThemes === 'function') { applyThemes(); S.settings.seeds.push('themes'); }
+  if (!S.settings.seeds.includes('nehTopics18') && typeof applyNehTopics === 'function' && DATA.nehTopics) { applyNehTopics(); S.settings.seeds.push('nehTopics18'); save('hymns'); }
+  const newSeeds = ['neh', 'chc'].filter(k => !S.settings.seeds.includes(k));
+  if (newSeeds.length) { // add books that arrived with a newer version of the hub, keeping the user's edits
+    const have = new Set(S.hymns.map(h => h.id)); let n = 0;
+    seedHymns(newSeeds).forEach(h => { if (!have.has(h.id)) { S.hymns.push(h); n++; } });
+    S.settings.seeds.push(...newSeeds); setTimeout(() => toast(n + ' new hymns added to the library'), 800);
+  }
+  if ((S.settings.chcVer || 1) < 2) { // corrected CHC words: verses only when numbered, no choruses
+    const fresh = new Map(seedHymns(['chc']).map(h => [h.id, h]));
+    S.hymns.forEach(h => { const f = fresh.get(h.id); if (f && h.status !== 'checked') h.lyrics.English = f.lyrics.English; });
+    S.settings.chcVer = 2;
+  }
+  S.programs = programs || [];
+  S.ministers = ministers || [];
+  S.performers = performers && performers.length ? performers : DEFAULT_PERFORMERS.slice();
+  sortHymns(); reindex();
+  await saveNow('hymns'); await saveNow('settings');
+  applyLogo(); if (typeof applyLook === 'function') applyLook();
+}
+function applyLogo() { document.documentElement.style.setProperty('--logo-mask', `url("${S.settings.logo || DATA.emblem}")`); }
+
+/* ---------- dates ---------- */
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function ordinal(n) { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); }
+function fmtDate(iso, sup = false) {
+  if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); if (!y) return iso;
+  const o = ordinal(d); const num = String(d), suf = o.slice(num.length);
+  return (sup ? `${num}<sup>${suf}</sup>` : o) + ' ' + MONTHS[m - 1] + ', ' + y;
+}
+function fmtTime(t) { return t ? t.replace(':', ':') + 'hrs' : ''; }
+function weekday(iso) { if (!iso) return ''; const d = new Date(iso + 'T12:00:00'); return ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getDay()]; }
+
+/* ---------- lyrics helpers ---------- */
+function getLyrics(h, lang) {
+  if (!h) return null; const L = h.lyrics || {};
+  if (lang && L[lang] && L[lang].verses && L[lang].verses.some(v => v.trim())) return { lang, ...L[lang], fallback: false };
+  const first = L.English ? 'English' : Object.keys(L)[0];
+  return first ? { lang: first, ...L[first], fallback: !!lang && lang !== first } : null;
+}
+const flat = t => String(t || '').replace(/\s*\n\s*/g, ' ').trim();
+// Editor format: blocks separated by blank lines; a block starting with "Chorus" / "Refrain" is the chorus.
+function lyricsToText(l) {
+  if (!l) return ''; const out = [];
+  (l.verses || []).forEach((v, i) => { out.push(v); if (i === 0 && l.chorus) out.push('Chorus\n' + l.chorus); });
+  if (!(l.verses || []).length && l.chorus) out.push('Chorus\n' + l.chorus);
+  return out.join('\n\n');
+}
+function textToLyrics(t) {
+  const blocks = String(t || '').replace(/\r/g, '').split(/\n\s*\n/).map(b => b.trim()).filter(Boolean);
+  const verses = []; let chorus = '';
+  for (let b of blocks) {
+    const m = b.match(/^(chorus|refrain)\s*:?\s*\n?/i);
+    if (m) { chorus = b.slice(m[0].length).trim(); continue; }
+    b = b.replace(/^(verse\s*)?\d+[.):]?\s*\n/i, '');
+    verses.push(b);
+  }
+  return { verses, chorus };
+}
+
+/* ---------- hyphenation (sung syllables) ---------- */
+const HY = {
+  pats: null, exc: new Map(),
+  init() {
+    if (HY.pats) return; HY.pats = new Map();
+    for (const p of DATA.hyphPatterns.split(' ')) {
+      const letters = p.replace(/\d/g, ''); const pts = new Array(letters.length + 1).fill(0); let i = 0;
+      for (const c of p) { if (/\d/.test(c)) pts[i] = +c; else i++; }
+      HY.pats.set(letters, pts);
+    }
+    const extra = 'as-so-ciate as-so-ciates dec-li-na-tion oblig-a-tory phil-an-thropic present presents project projects reci-procity re-cog-ni-zance ref-or-ma-tion ret-ri-bu-tion ta-ble ' +
+      'sav-iour sav-iour\'s zi-on hal-le-lu-jah al-le-lu-ia ho-san-na a-men ear-nest pres-ence bless-ed bless-ed-ness je-ho-vah is-ra-el beth-le-hem gol-go-tha cal-va-ry ' +
+      'je-ru-sa-lem gal-i-lee em-man-u-el im-man-u-el geth-sem-a-ne ca-naan heav-en heav-en-ly heav-en-ward glo-ry glo-ri-ous for-ev-er ev-er-more ev-er-y spir-it pow-er ' +
+      'flow-er hour sor-row riv-er ho-ly low-ly lone-ly e-ter-nal fa-ther moth-er broth-er sis-ter mer-cy ten-der wor-ship hon-our la-bour sav-ing ev-er nev-er o-ver un-to ' +
+      'cho-rus a-gain a-bove a-way a-wake a-round a-long a-lone de-sire re-joice re-joic-ing be-hold be-lieve be-gin be-yond be-fore re-deem-er re-deemed re-turn re-turn-ing';
+    for (const w of extra.split(' ')) HY.exc.set(w.replace(/-/g, ''), w);
+  },
+  en(word) {
+    const w = word.toLowerCase(); if (w.length < 4) return word;
+    if (HY.exc.has(w)) return HY.apply(word, HY.exc.get(w));
+    const ww = '.' + w + '.'; const pts = new Array(ww.length + 1).fill(0);
+    for (let i = 0; i < ww.length; i++) for (let j = i + 1; j <= ww.length; j++) {
+      const p = HY.pats.get(ww.slice(i, j)); if (p) for (let k = 0; k < p.length; k++) if (p[k] > pts[i + k]) pts[i + k] = p[k];
+    }
+    let out = ''; const L = /^[aeiou]/.test(w) ? 1 : 2;
+    for (let i = 0; i < word.length; i++) { if (i >= L && i <= word.length - 2 && pts[i + 1] % 2) out += '-'; out += word[i]; }
+    return out;
+  },
+  apply(orig, pattern) { let out = '', j = 0; for (const c of pattern) { if (c === '-') out += '-'; else out += orig[j++]; } return out; },
+  // Bantu languages: open syllables (C)V, consonant clusters belong to the following vowel.
+  bantu(word) {
+    if (word.length < 4) return word;
+    const V = /[aeiouAEIOU]/; let out = '';
+    for (let i = 0; i < word.length; i++) {
+      out += word[i];
+      if (V.test(word[i]) && i < word.length - 1) {
+        let j = i + 1; while (j < word.length && !V.test(word[j]) && /[a-zA-Z']/.test(word[j])) j++;
+        if (j < word.length && j > i + 1 && V.test(word[j])) {
+          // syllabic m/n before consonant (e.g. "mwana" no, "nkhosa" -> n-kho) keep simple: hyphen after vowel
+          out += '-';
+        } else if (j === i + 1 && j < word.length && V.test(word[j]) && word[j].toLowerCase() !== word[i].toLowerCase()) {
+          out += '-'; // vowel hiatus
+        }
+      }
+    }
+    return out.replace(/-$/, '');
+  },
+  line(text, lang) {
+    HY.init();
+    const fn = (!lang || lang === 'English') ? HY.en : HY.bantu;
+    return text.replace(/[A-Za-zÀ-ÿ']+/g, m => (m.includes("'") && m.length < 6) ? m : fn(m));
+  },
+};
+
+/* ---------- slide grouping ---------- */
+const wc = s => (s.match(/\S+/g) || []).length;
+function splitPhrases(text) {
+  const t = String(text || '');
+  if (t.includes('\n')) return t.split(/\n+/).map(s => s.trim()).filter(Boolean).map(s => ({ s, hard: true }));
+  return t.split(/(?<=[,;:.!?])\s+/).map(s => s.trim()).filter(Boolean).map(s => ({ s, hard: false }));
+}
+function chunkLong(s, max) {
+  const w = s.split(/\s+/); if (w.length <= max + 1) return [s];
+  const n = Math.ceil(w.length / max); const size = Math.ceil(w.length / n); const out = [];
+  for (let i = 0; i < w.length; i += size) out.push(w.slice(i, i + size).join(' '));
+  return out;
+}
+function groupSlides(text) {
+  const min = S.settings.wordsMin || 7, max = S.settings.wordsMax || 10;
+  const ph = splitPhrases(text);
+  if (ph.length && ph[0].hard) return ph.flatMap(p => chunkLong(p.s, 12).map(c => [c]));
+  // 1) merge tiny comma fragments ("Forth, forth, my heart,") into units of at least 4 words
+  const strongEnd = t => /[.;:!?]["”’']?$/.test(t);
+  const frags = ph.map(p => p.s); const units = []; let buf = '';
+  for (const f of frags) {
+    if (!buf && wc(f) < 4 && units.length && !strongEnd(units[units.length - 1]) && wc(units[units.length - 1]) + wc(f) <= 8) { units[units.length - 1] += ' ' + f; continue; }
+    buf = buf ? buf + ' ' + f : f;
+    if (wc(buf) >= 4 || strongEnd(buf)) { units.push(buf); buf = ''; }
+  }
+  if (buf) { if (units.length && wc(units[units.length - 1]) + wc(buf) <= max + 2) units[units.length - 1] += ' ' + buf; else units.push(buf); }
+  units.splice(0, units.length, ...units.flatMap(u => chunkLong(u, max)));
+  // 2) greedy: fill slides to min..max words, preferring to break after strong punctuation
+  const slides = []; let cur = [];
+  for (const u of units) {
+    const n = wc(cur.join(' ')); const strong = cur.length && /[.;:!?]["”’']?$/.test(cur[cur.length - 1]);
+    if (cur.length && (n + wc(u) > max || n >= min || (strong && n >= 5))) { slides.push(cur); cur = []; }
+    cur.push(u);
+  }
+  if (cur.length) {
+    const last = slides[slides.length - 1];
+    if (last && wc(cur.join(' ')) < 4 && wc(last.join(' ')) + wc(cur.join(' ')) <= max + 2) last.push(...cur); else slides.push(cur);
+  }
+  return slides.map(sl => [sl.join(' ')]); // one wrapped text block per slide
+}
+
+/* ---------- chosen verses ---------- */
+const oneVerseSeg = (sg, it) => /repentance/i.test(sg.name) || (/closing/i.test(sg.name) && sg.items.filter(x => x.cong)[0] === it);
+function defaultVerses(sg, it) { return it.cong && oneVerseSeg(sg, it) ? [1] : null; }
+// lyrics restricted to the chosen verses; each verse keeps its original number
+function chosenLyrics(it) {
+  const h = it.hymnId && hymnById(it.hymnId); const l = h && getLyrics(h, it.language); if (!l) return null;
+  const all = (l.verses || []).map((v, i) => ({ n: i + 1, text: v }));
+  const sel = Array.isArray(it.verses) ? all.filter(v => it.verses.includes(v.n)) : all;
+  return { ...l, list: sel.length ? sel : all, total: all.length };
+}
+function verseNote(it) {
+  if (!Array.isArray(it.verses)) return '';
+  const l = chosenLyrics(it); if (!l || l.list.length === l.total) return '';
+  const n = l.list.map(v => v.n); return n.length === 1 ? `v. ${n[0]}` : `vv. ${n.join(', ')}`;
+}
+
+/* ===================== Library view ===================== */
+const LIB = { sel: null, q: '', src: '', status: '', lang: 'English' };
+
+function searchHymns(q, src = '', limit = 0) {
+  q = (q || '').trim().toLowerCase();
+  let list = S.hymns;
+  if (src) list = list.filter(h => h.source === src);
+  if (q) {
+    let m = q.match(/^(\d+)\s*([a-z]*)$/i);
+    const m2 = !m && q.match(/^([a-z]+)\s*(\d+)$/i); if (m2 && Object.keys(SOURCES).some(s => s.toLowerCase().startsWith(m2[1]))) m = [q, m2[2], m2[1]];
+    if (m) {
+      const n = +m[1], s = m[2].toUpperCase();
+      list = list.filter(h => h.number === n && (!s || h.source.startsWith(s))).concat(list.filter(h => h.number !== n && String(h.number).startsWith(m[1]) && (!s || h.source.startsWith(s))));
+    } else {
+      q = q.replace(/[’'`‘]/g, '');                       // "gods" finds "God's"
+      const words = q.split(/\s+/);
+      const scored = [];
+      for (const h of list) {
+        const t = h.title.toLowerCase().replace(/[’'`‘]/g, '');
+        let sc = t.startsWith(q) ? 3 : t.includes(q) ? 2 : 0;
+        if (!sc) {
+          const all = (t + ' ' + Object.values(h.lyrics || {}).map(l => (l.verses || []).join(' ') + ' ' + (l.chorus || '')).join(' ') + ' ' + (h.composer || '') + ' ' + (h.tags || []).join(' ')).toLowerCase().replace(/[’'`‘]/g, '');
+          if (words.every(w => all.includes(w))) {
+            const plain = all.replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' '); const qp = q.replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+            sc = plain.includes(qp) ? 1.8 : words.every(w => new RegExp('\\b' + w.replace(/[^a-z0-9']/g, '') + '\\b').test(plain)) ? 1.2 : 1;
+          }
+        }
+        if (sc) scored.push([sc, h]);
+      }
+      scored.sort((a, b) => b[0] - a[0]);
+      list = scored.map(x => x[1]);
+    }
+  }
+  return limit ? list.slice(0, limit) : list;
+}
+
+function renderLibrary() {
+  const v = $('#view-library');
+  const counts = {}; S.hymns.forEach(h => counts[h.source] = (counts[h.source] || 0) + 1);
+  const checked = S.hymns.filter(h => h.status === 'checked').length;
+  v.innerHTML = `
+  <div class="split">
+    <div>
+      <div class="card">
+        <div class="row" style="margin-bottom:8px">
+          <input type="search" id="lib-q" placeholder="Search number, title or words…" value="${esc(LIB.q)}">
+        </div>
+        <div class="row" style="margin-bottom:8px">
+          <select id="lib-src"><option value="">All books</option>${Object.keys(SOURCES).map(s => `<option ${LIB.src === s ? 'selected' : ''} value="${s}">${s} (${counts[s] || 0})</option>`).join('')}</select>
+          <select id="lib-theme"><option value="">Any occasion</option>${THEMES.map(t => `<option ${LIB.theme === t ? 'selected' : ''}>${t}</option>`).join('')}<optgroup label="NEH topical index">${Object.keys(DATA.nehTopics || {}).map(t => `<option value="${esc(t)}" ${LIB.theme === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup></select>
+          <select id="lib-status"><option value="">Any status</option><option value="unchecked" ${LIB.status === 'unchecked' ? 'selected' : ''}>Unchecked</option><option value="checked" ${LIB.status === 'checked' ? 'selected' : ''}>Checked</option></select>
+        </div>
+        <div class="btns" style="margin-bottom:8px"><button class="btn small primary" id="lib-new">+ New hymn</button><button class="btn small" id="lib-books">Books…</button><button class="btn small" id="lib-coll">📚 Collection export</button><span class="muted small" style="align-self:center">${checked} of ${S.hymns.length} proofread</span></div>
+        <div id="lib-list"></div>
+      </div>
+    </div>
+    <div id="lib-editor"></div>
+  </div>`;
+  $('#lib-q').oninput = e => { LIB.q = e.target.value; drawLibList(); };
+  $('#lib-src').onchange = e => { LIB.src = e.target.value; drawLibList(); };
+  $('#lib-status').onchange = e => { LIB.status = e.target.value; drawLibList(); };
+  $('#lib-theme').onchange = e => { LIB.theme = e.target.value; drawLibList(); };
+  $('#lib-new').onclick = () => newHymnDialog();
+  $('#lib-books').onclick = booksDialog; $('#lib-coll').onclick = collectionDialog;
+  drawLibList(); drawLibEditor();
+}
+function drawLibList() {
+  let list = searchHymns(LIB.q, LIB.src);
+  if (LIB.status) list = list.filter(h => (h.status || 'unchecked') === LIB.status);
+  if (LIB.theme) list = list.filter(h => (h.tags || []).includes(LIB.theme) || (h.topics || []).includes(LIB.theme));
+  const shown = list.slice(0, 400);
+  $('#lib-list').innerHTML = shown.map(h => `<div class="it ${h.id === LIB.sel ? 'sel' : ''}" data-id="${esc(h.id)}"><span class="ref">${esc(hymnRef(h))}</span><span class="t">${esc(h.title)}${shown.length < 80 ? lyricSnippet(h, LIB.q) : ''}${Object.keys(h.lyrics || {}).filter(x => x !== 'English').length ? ` <span class="pill">${Object.keys(h.lyrics).filter(x => x !== 'English').map(esc).join(', ')}</span>` : ''}</span>${h.status === 'checked' ? '<span class="pill ok">✓</span>' : ''}</div>`).join('')
+    + (list.length > shown.length ? `<div class="it muted small">…${list.length - shown.length} more – refine the search</div>` : '')
+    + (!list.length ? '<div class="it muted">No hymns found</div>' : '');
+  $$('#lib-list .it[data-id]').forEach(el => el.onclick = () => { LIB.sel = el.dataset.id; LIB.lang = 'English'; LIB.edit = false; drawLibList(); drawLibEditor(); if (innerWidth < 820) $('#lib-editor').scrollIntoView({ behavior: 'smooth' }); });
+}
+// view first: the words, the tags the hymn has, and the buttons to use it – Edit opens the editing panel
+function drawLibView(h, box, langs, l) {
+  const tags = h.tags || []; const cred = [h.lyricist ? 'Words: ' + h.lyricist : '', h.composer ? 'Music: ' + h.composer : ''].filter(Boolean).join(' · ');
+  const vs = (l && l.verses) || []; const hasPractice = typeof practiceHas === 'function' && practiceHas(h);
+  box.innerHTML = `<div class="card lib-view">
+    <div class="row" style="align-items:flex-start;gap:10px"><div style="flex:1"><div class="small muted">${esc(SOURCES[h.source] || h.source)}</div><h2 style="margin:2px 0">${esc(hymnRef(h))} – ${esc(h.title)}</h2>${cred ? `<div class="small muted">${esc(cred)}</div>` : ''}</div>
+      <div class="shrink" style="display:flex;gap:6px;align-items:center">${h.status === 'checked' ? '<span class="pill ok">Proofread</span>' : '<span class="pill warn">Unchecked</span>'}<button class="btn primary" id="hv-edit">✏ Edit</button></div></div>
+    ${tags.length || (h.topics || []).length ? `<div class="btns" style="margin:8px 0 2px">${tags.map(t => `<span class="pill">${esc(t)}</span>`).join('')}${(h.topics || []).map(t => `<span class="pill" style="background:#eef3fb;color:#1f4e9c">📖 ${esc(t)}</span>`).join('')}</div>` : ''}
+    ${libUsageHTML(h)}
+    <div class="btns" style="margin-top:10px">${h.score ? '<button class="btn" id="hv-score">🎼 Score PDF</button>' : ''}${(S.settings.organBooks || []).some(o => o.book === h.source && organPages(o, h.number)) ? '<button class="btn" id="hv-organ">🎹 Organ score</button>' : ''}<button class="btn" id="hv-slides">📽 Slides</button><button class="btn" id="hv-words">⬇ Words (PDF)</button><button class="btn" id="hv-copy">📋 Copy words</button>${hasPractice ? '<button class="btn" id="hv-prac">🎧 Practise</button>' : ''}<button class="btn" id="hv-audio">🎵 Practice audio</button></div>
+    ${langs.length > 1 ? `<div class="lang-tabs" style="margin-top:10px">${langs.map(x => `<button data-l="${esc(x)}" class="${x === LIB.lang ? 'active' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
+    <div class="lib-words">${vs.map((v, i) => `<div class="lv"><span class="lvn">${vs.length > 1 ? i + 1 : ''}</span><div>${esc(v).replace(/\n/g, '<br>')}</div></div>`).join('')}${l && l.chorus ? `<div class="lv ch"><span class="lvn">Ch.</span><div>${esc(l.chorus).replace(/\n/g, '<br>')}</div></div>` : ''}${!vs.length && !(l && l.chorus) ? '<p class="muted small">No words yet – press Edit to add them.</p>' : ''}</div></div>`;
+  $('#hv-edit').onclick = () => { LIB.edit = true; drawLibEditor(); };
+  $$('.lang-tabs button[data-l]', box).forEach(b => b.onclick = () => { LIB.lang = b.dataset.l; drawLibEditor(); });
+  const hs = $('#hv-score'); if (hs) hs.onclick = () => singleScore(h);
+  const ho = $('#hv-organ'); if (ho) ho.onclick = async () => { const ob = S.settings.organBooks.find(o => o.book === h.source && organPages(o, h.number)); try { const b = await organPDF([{ ob, n: h.number }]); downloadBlob(new Blob([b], { type: 'application/pdf' }), `${hymnRef(h)} ${h.title} (organ).pdf`); } catch (e) { toast(e.message); } };
+  $('#hv-slides').onclick = () => previewHymnSlides(h, LIB.lang);
+  const words = () => [h.title, cred, '', ...vs.map((v, i) => (vs.length > 1 ? (i + 1) + '. ' : '') + v), ...(l && l.chorus ? ['', 'Chorus:', l.chorus] : [])].join('\n');
+  $('#hv-copy').onclick = async () => { try { await navigator.clipboard.writeText(words()); toast('Words copied'); } catch (e) { toast('Could not copy'); } };
+  $('#hv-words').onclick = async () => { const { PDFDocument, StandardFonts, rgb } = PDFLib; const d = await PDFDocument.create(); const fb = await d.embedFont(StandardFonts.TimesRomanBold), f = await d.embedFont(StandardFonts.TimesRoman), fi = await d.embedFont(StandardFonts.TimesRomanItalic);
+    const A5 = [419.53, 595.28]; let pg = d.addPage(A5), y = A5[1] - 44; const put = (t, font, sz, dy) => { for (const ln of pdfWrap(pdfClean(t), font, sz, A5[0] - 70)) { if (y < 40) { pg = d.addPage(A5); y = A5[1] - 44; } pg.drawText(ln, { x: 35, y, size: sz, font }); y -= dy; } };
+    put(hymnRef(h) + '  ' + h.title, fb, 15, 20); if (cred) put(cred, fi, 9, 16); y -= 6; vs.forEach((v, i) => { v.split('\n').forEach((ln, j) => put((j === 0 && vs.length > 1 ? (i + 1) + '. ' : '   ') + ln, f, 11.5, 15)); y -= 8; }); if (l && l.chorus) { put('Chorus:', fi, 10, 14); l.chorus.split('\n').forEach(ln => put(ln, fi, 11.5, 15)); }
+    downloadBlob(new Blob([await d.save()], { type: 'application/pdf' }), safeName(`${hymnRef(h)} ${h.title} - words`) + '.pdf'); };
+  const pr = $('#hv-prac'); if (pr) pr.onclick = () => { PR.hid = h.id; showView('practice'); };
+  $('#hv-audio').onclick = () => { if (edHas('choir')) { CH.hymn = h.id; CH.tab = 'practice'; showView('choir'); } else if (edHas('practice') && typeof practiceHas === 'function' && practiceHas(h)) { PR.hid = h.id; PR.song = null; showView('practice'); } else toast('No practice audio for this hymn in this app'); };
+}
+function drawLibEditor() {
+  const box = $('#lib-editor'); const h = hymnById(LIB.sel);
+  if (!h) { box.innerHTML = `<div class="card"><h2>Hymn Library</h2><p class="muted">Choose a hymn on the left to view, proofread or edit it. Add translations (Chewa, Bemba, Lozi…) under the same hymn so programmes can print and project the right language.</p><p class="muted small">Lyrics format: verses separated by a blank line. Start the chorus block with the word <b>Chorus</b>. Optional: press Enter inside a verse to force a slide break on the projector.</p></div>`; return; }
+  const langs = Object.keys(h.lyrics || {}); if (!langs.includes(LIB.lang)) LIB.lang = langs[0] || 'English';
+  const l = (h.lyrics || {})[LIB.lang];
+  if (!LIB.edit) return drawLibView(h, box, langs, l);
+  box.innerHTML = `<div class="card"><div class="btns" style="justify-content:flex-end;margin:-4px 0 6px"><button class="btn small primary" id="he-done">✓ Done – back to view</button></div>
+    <div class="row" style="align-items:center;margin-bottom:10px"><h2 style="margin:0">${esc(hymnRef(h))} – ${esc(h.title)}</h2>
+      <span class="shrink">${h.status === 'checked' ? '<span class="pill ok">Proofread</span>' : '<span class="pill warn">Unchecked</span>'}</span></div>
+    <div class="row">
+      <label class="f">Title<input type="text" id="he-title" value="${esc(h.title)}"></label>
+      <label class="f" style="flex:0 0 110px">Book<select id="he-src">${Object.keys(SOURCES).map(s => `<option ${h.source === s ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      <label class="f" style="flex:0 0 100px">Number<input type="number" id="he-num" value="${h.number ?? ''}"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="f">Composer / arranger<input type="text" id="he-comp" value="${esc(h.composer)}" placeholder="e.g. P. Sililo"></label>
+      <label class="f">Lyricist<input type="text" id="he-lyr" value="${esc(h.lyricist)}"></label>
+      <label class="f">Occasion tags<input type="text" id="he-tags" value="${esc((h.tags || []).join(', '))}" placeholder="e.g. Holy Communion, Departed"></label>
+    </div>
+    <div class="btns" style="margin-top:4px">${THEMES.map(t => `<button class="btn small ${(h.tags || []).includes(t) ? 'primary' : 'ghost'}" data-theme="${esc(t)}" style="padding:2px 8px;font-size:12px">${esc(t)}</button>`).join('')}</div>
+    ${(h.topics || []).length ? `<p class="small muted" style="margin:4px 0">📖 Official NEH topics (Organist Hymnal index): <b>${h.topics.map(esc).join(' · ')}</b></p>` : ''}
+    ${libUsageHTML(h)}
+    <div class="row" style="margin-top:8px">
+      <label class="f">Score PDF (for score booklets)<select id="he-sfile"><option value="">— none —</option>${[...new Set([...(LIBFILES || []), ...(h.score ? [h.score.file] : [])])].map(k => `<option value="${esc(k)}" ${h.score && h.score.file === k ? 'selected' : ''}>${esc(k)}${LIBFILES.includes(k) ? '' : ' (PDF not loaded)'}</option>`).join('')}</select></label>
+      <label class="f" style="flex:0 0 110px">From page<input type="number" id="he-sfrom" value="${h.score ? h.score.from : ''}"></label>
+      <label class="f" style="flex:0 0 110px">To page<input type="number" id="he-sto" value="${h.score ? h.score.to : ''}"></label>
+    </div>
+    <div class="btns" style="margin-top:6px;align-items:center"><label class="btn small">📎 ${h.score && String(h.score.file).startsWith('SHEET-') ? 'Replace' : 'Attach'} score sheet (PDF or photos)<input type="file" accept="application/pdf,image/*" multiple id="he-sheet" hidden></label>
+      ${h.score && String(h.score.file).startsWith('SHEET-') ? '<button class="btn small" id="he-sheet-x">Remove score sheet</button>' : ''}<span class="small muted">Used in score booklets. Photos become one page each.</span></div>
+    <hr class="sep">
+    <div class="lang-tabs">${langs.map(x => `<button data-l="${esc(x)}" class="${x === LIB.lang ? 'active' : ''}">${esc(x)}</button>`).join('')}<button data-add="1">+ Language</button></div>
+    ${h.wordsFrom === 'score' && h.status !== 'checked' ? '<p class="small" style="background:#fff1dc;color:#7a4600;padding:6px 10px;border-radius:6px;margin:0 0 6px">These words were read automatically from the music. Please compare them with the score (tap <b>Score PDF</b>) and correct them, then tap <b>Save & mark proofread</b>.</p>' : ''}<textarea id="he-lyrics" class="lyr-edit" spellcheck="true">${esc(lyricsToText(l))}</textarea>
+    <p class="muted small">Blank line between verses · a block starting with <b>Chorus</b> is the chorus (printed once, projected after every verse) · Enter inside a verse = forced slide break.</p>
+    <div class="btns">
+      <button class="btn primary" id="he-save">Save</button>
+      <button class="btn" id="he-check">${h.status === 'checked' ? 'Mark unchecked' : 'Save & mark proofread ✓'}</button>
+      <button class="btn" id="he-slides">Preview slides</button>
+      ${h.score ? '<button class="btn" id="he-score">Score PDF</button>' : ''}${(S.settings.organBooks || []).some(o => o.book === h.source && organPages(o, h.number)) ? '<button class="btn" id="he-organ">🎹 Organ score</button>' : ''}<button class="btn" id="he-audio">🎧 Practice audio${h.audio && Object.keys(h.audio).length ? ' (' + Object.keys(h.audio).length + ')' : ''}</button>
+      ${LIB.lang !== 'English' ? '<button class="btn danger" id="he-dellang">Remove this language</button>' : ''}
+      ${h.source !== 'NEH' ? '<button class="btn danger" id="he-del">Delete hymn</button>' : ''}
+    </div></div>`;
+  $('#he-done').onclick = () => { LIB.edit = false; drawLibEditor(); };
+  $$('[data-theme]', box).forEach(b => b.onclick = () => { const t = b.dataset.theme; const tags = new Set(h.tags || []); tags.has(t) ? tags.delete(t) : tags.add(t); h.tags = [...tags]; $('#he-tags').value = h.tags.join(', '); save('hymns'); b.classList.toggle('primary'); b.classList.toggle('ghost'); });
+  const hk = $('#he-known'); if (hk) hk.onchange = () => { setKnown(h.id, hk.value); toast('Saved'); };
+  $$('.lang-tabs button[data-l]', box).forEach(b => b.onclick = () => { LIB.lang = b.dataset.l; drawLibEditor(); });
+  $('.lang-tabs button[data-add]', box).onclick = () => {
+    const opts = LANGS.filter(x => !langs.includes(x));
+    openModal(`<h2>Add a language</h2><p class="muted">Paste the words in the same format: verses separated by blank lines, chorus block starting with “Chorus”.</p>
+      <div class="row"><label class="f">Language<input type="text" id="nl-name" list="nl-list" placeholder="e.g. Chewa"><datalist id="nl-list">${opts.map(o => `<option>${o}</option>`).join('')}</datalist></label></div>
+      <label class="f" style="margin-top:8px">Lyrics<textarea id="nl-text" class="lyr-edit" style="min-height:240px"></textarea></label>
+      <div class="btns" style="margin-top:10px"><button class="btn primary" id="nl-ok">Add</button><button class="btn" onclick="closeModal()">Cancel</button></div>`);
+    $('#nl-ok').onclick = () => {
+      const name = $('#nl-name').value.trim(); if (!name) return toast('Type the language name');
+      const nm = name[0].toUpperCase() + name.slice(1);
+      h.lyrics[nm] = textToLyrics($('#nl-text').value); save('hymns'); LIB.lang = nm; closeModal(); drawLibEditor(); toast(nm + ' added');
+    };
+  };
+  const collect = () => {
+    h.title = $('#he-title').value.trim() || h.title;
+    const src = $('#he-src').value, num = $('#he-num').value === '' ? null : +$('#he-num').value;
+    h.composer = $('#he-comp').value.trim(); h.lyricist = $('#he-lyr').value.trim();
+    h.tags = $('#he-tags').value.split(',').map(s => s.trim()).filter(Boolean);
+    const sf = $('#he-sfile').value;
+    if (sf) { const from = +$('#he-sfrom').value || 1, to = +$('#he-sto').value || from; const same = h.score && h.score.from === from && h.score.to === to; h.score = { file: sf, from, to, ...(same ? { top: h.score.top, bottom: h.score.bottom } : {}) }; } else h.score = null;
+    h.lyrics[LIB.lang] = textToLyrics($('#he-lyrics').value);
+    if (src !== h.source || num !== h.number) {
+      const newId = src === 'Leaflet' ? h.id.startsWith('Leaflet') ? h.id : 'Leaflet-' + uid() : `${src}-${num}`;
+      if (newId !== h.id && hymnById(newId)) { toast(`${src} ${num} already exists`); return false; }
+      const old = h.id; h.source = src; h.number = num; h.id = newId;
+      S.programs.forEach(p => p.segments.forEach(sg => sg.items.forEach(it => { if (it.hymnId === old) it.hymnId = newId; })));
+      save('programs'); LIB.sel = newId;
+    }
+    sortHymns(); reindex(); save('hymns'); return true;
+  };
+  $('#he-save').onclick = () => { if (collect()) { toast('Saved'); drawLibList(); drawLibEditor(); } };
+  $('#he-check').onclick = () => { if (collect()) { h.status = h.status === 'checked' ? 'unchecked' : 'checked'; save('hymns'); toast(h.status === 'checked' ? 'Marked as proofread' : 'Marked unchecked'); drawLibList(); drawLibEditor(); } };
+  $('#he-slides').onclick = () => { collect(); previewHymnSlides(h, LIB.lang); };
+  const hs = $('#he-score'); if (hs) hs.onclick = () => singleScore(h);
+  const ho = $('#he-organ'); if (ho) ho.onclick = async () => { const ob = S.settings.organBooks.find(o => o.book === h.source && organPages(o, h.number)); try { const b = await organPDF([{ ob, n: h.number }]); window.open(URL.createObjectURL(new Blob([b], { type: 'application/pdf' })), '_blank'); } catch (e) { toast(e.message); } };
+  $('#he-audio').onclick = () => { CH.hymn = h.id; CH.tab = 'practice'; showView('choir'); };
+  $('#he-sheet').onchange = async e => { const files = [...e.target.files]; if (!files.length) return; try { await attachScoreSheet(h, files); drawLibEditor(); } catch (er) { toast('Could not attach: ' + er.message, 6000); } };
+  const hx = $('#he-sheet-x'); if (hx) hx.onclick = async () => { if (!confirm('Remove the score sheet from this hymn?')) return; await IDB.del(h.score.file, 'files'); h.score = null; save('hymns'); await refreshFiles(); drawLibEditor(); };
+  const dl = $('#he-dellang'); if (dl) dl.onclick = () => { if (confirm('Remove the ' + LIB.lang + ' words from this hymn?')) { delete h.lyrics[LIB.lang]; LIB.lang = 'English'; save('hymns'); drawLibEditor(); } };
+  const dh = $('#he-del'); if (dh) dh.onclick = () => { if (confirm('Delete ' + h.title + '?')) { S.hymns = S.hymns.filter(x => x !== h); reindex(); save('hymns'); LIB.sel = null; drawLibList(); drawLibEditor(); } };
+}
+function newHymnDialog(prefill = {}, after) {
+  openModal(`<h2>New hymn</h2>
+    <div class="row"><label class="f">Title<input type="text" id="nh-title" value="${esc(prefill.title || '')}"></label></div>
+    <div class="row" style="margin-top:8px">
+      <label class="f">Book<select id="nh-src">${Object.keys(SOURCES).map(s => `<option value="${s}" ${(prefill.source || 'Leaflet') === s ? 'selected' : ''}>${s} – ${SOURCES[s]}</option>`).join('')}</select></label>
+      <label class="f" style="flex:0 0 110px">Number<input type="number" id="nh-num"></label>
+    </div>
+    <div class="row" style="margin-top:8px"><label class="f">Composer / arranger (shown as source for Leaflet songs)<input type="text" id="nh-comp"></label><label class="f">Lyricist<input type="text" id="nh-lyr"></label></div>
+    <div class="row" style="margin-top:8px"><label class="f" style="flex:0 0 160px">Language<input type="text" id="nh-lang" value="English" list="nh-ll"><datalist id="nh-ll">${LANGS.map(o => `<option>${o}</option>`).join('')}</datalist></label></div>
+    <label class="f" style="margin-top:8px">Lyrics (optional – needed for congregation hymns)<textarea id="nh-text" class="lyr-edit" style="min-height:200px" placeholder="Verse 1 words…&#10;&#10;Chorus&#10;Chorus words…&#10;&#10;Verse 2 words…"></textarea></label>
+    <div class="btns" style="margin-top:10px"><button class="btn primary" id="nh-ok">Add to library</button><button class="btn" onclick="closeModal()">Cancel</button></div>`);
+  $('#nh-ok').onclick = () => {
+    const title = $('#nh-title').value.trim(); if (!title) return toast('Type a title');
+    const src = $('#nh-src').value, num = $('#nh-num').value === '' ? null : +$('#nh-num').value;
+    if (src !== 'Leaflet' && !num) return toast('Type the hymn number for ' + src);
+    const id = src === 'Leaflet' ? 'Leaflet-' + uid() : `${src}-${num}`;
+    if (hymnById(id)) return toast(`${src} ${num} is already in the library`);
+    const lang = ($('#nh-lang').value.trim() || 'English'); const L = lang[0].toUpperCase() + lang.slice(1);
+    const h = { id, source: src, number: num, title, composer: $('#nh-comp').value.trim(), lyricist: $('#nh-lyr').value.trim(), tags: [], score: null, status: 'unchecked', lyrics: { [L]: textToLyrics($('#nh-text').value) } };
+    S.hymns.push(h); sortHymns(); reindex(); save('hymns'); closeModal(); toast('Added ' + hymnRef(h));
+    if (after) after(h); else { LIB.sel = id; LIB.edit = true; renderLibrary(); }
+  };
+}
+
+/* ===================== Settings view ===================== */
+let LIBFILES = [];
+async function refreshFiles() { let k = []; try { k = (await IDB.keys('files')).map(String); } catch (e) { } LIBFILES = [...new Set([...builtInFiles(), ...k])].sort(); }
+
+function renderSettings() {
+  const st = S.settings; const v = $('#view-settings');
+  v.innerHTML = `
+  <div class="card"><h2>Church details (defaults for new programmes)</h2>
+    <div class="row">
+      <label class="f">Top line<input type="text" data-k="country" value="${esc(st.country)}"></label>
+      <label class="f">Apostle Area<input type="text" data-k="apostleArea" value="${esc(st.apostleArea)}" placeholder="e.g. Lusaka East - Luangwa Apostle Area"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="f">Rector District<input type="text" data-k="rectorDistrict" value="${esc(st.rectorDistrict)}" placeholder="e.g. City Rector District"></label>
+      <label class="f">Congregation<input type="text" data-k="congregation" value="${esc(st.congregation)}" placeholder="e.g. Lusaka Central Congregation"></label>
+    </div>
+  </div>
+  <div class="card"><h2>Logo and year motto</h2>
+    <div class="row" style="align-items:center">
+      <div class="shrink" style="text-align:center"><div class="emb" style="width:70px;height:80px;margin:auto"></div><div class="small muted">Church logo</div></div>
+      <div class="btns"><label class="btn">Upload your own logo<input type="file" accept="image/*" id="st-logo" hidden></label><button class="btn" id="st-logo-reset">Use the standard emblem</button></div>
+      <div class="shrink" style="text-align:center"><img src="${st.motto || ''}" style="width:90px;height:90px;object-fit:contain"><div class="small muted">Year motto</div></div>
+      <div><label class="btn">Replace motto image<input type="file" accept="image/*" id="st-motto" hidden></label>
+        <label class="f" style="margin-top:6px">Motto text<input type="text" data-k="mottoText" value="${esc(st.mottoText)}"></label></div>
+    </div>
+    <div class="small" style="font-weight:700;margin:10px 0 4px">Choose a church logo</div>
+    <div class="btns" id="st-logos">${[DATA.emblem, ...DATA.logos].map((u, i) => `<button class="btn" data-logo="${i}" title="Logo ${i + 1}" style="width:78px;height:86px;padding:6px;background:${(st.logo || DATA.emblem) === u ? '#e8eef8' : '#fff'};border:2px solid ${(st.logo || DATA.emblem) === u ? '#1f4e9c' : '#d7dce5'}"><div style="width:100%;height:100%;background:#1f4e9c;-webkit-mask:url(${u}) center/contain no-repeat;mask:url(${u}) center/contain no-repeat"></div></button>`).join('')}</div>
+    <p class="muted small">Logos with a transparent background work best; the logo is coloured NAC blue on booklets and placed top-right on projector title slides.</p>
+  </div>
+  <div class="card" id="st-save"></div>
+  ${customSettingsHTML()}
+  <div class="card"><h2>Ministers and portraits</h2>
+    <p class="muted small">Saved ministers can be picked for “Conducted by” and the seating plan. Portraits are optional and only appear on a cover when you switch them on.</p>
+    <div id="st-min"></div>
+    <div class="btns" style="margin-top:8px"><button class="btn" id="st-min-add">+ Add minister</button></div>
+  </div>
+  <div class="card"><h2>Performers</h2>
+    <p class="muted small">One per line. These appear in the performer list for every hymn.</p>
+    <textarea id="st-perf" rows="6">${esc(S.performers.join('\n'))}</textarea>
+    <div class="btns" style="margin-top:6px"><button class="btn" id="st-perf-save">Save performers</button></div>
+  </div>
+  <div class="card"><h2>Score PDFs (for A4 score booklets)</h2>
+    <p class="muted small">The music for NEH, CHC and Bright and Beautiful (CHB) is built into the hub – those hymns have their score ready. For another book, load its PDF here under a short name (e.g. RB), then give each hymn its page numbers in the Hymn Library. Loaded PDFs stay in this browser only.</p>
+    <div id="st-files"></div>
+    <div class="row" style="margin-top:8px"><label class="f" style="flex:0 0 200px">Name<input type="text" id="st-fname" placeholder="e.g. RB"></label><label class="btn shrink">Choose PDF…<input type="file" accept="application/pdf" id="st-file" hidden></label></div>
+  </div>
+  <div id="st-organ"></div>
+  <div class="card"><h2>Backup and sharing</h2>
+    <p class="muted small">Everything is stored in this browser only. Download a backup regularly, and use it to move the hub’s data to another device or share your library with other conductors.</p>
+    <div class="btns">
+      <button class="btn primary" id="st-export">Download backup</button>
+      <label class="btn">Restore / merge a backup…<input type="file" accept=".json,application/json" id="st-import" hidden></label>
+      <button class="btn" id="st-export-lib">📤 Send library file (to the other apps)</button>
+      <button class="btn danger" id="st-reset">Reset NEH lyrics to original</button>
+    </div>
+  </div>
+  ${musicSettingsHTML()}
+  <p class="muted small" style="text-align:center">${esc(EDITION.name)} · version ${APP_VERSION} · ${S.hymns.length} hymns in library</p>`;
+  $$('[data-k]', v).forEach(el => {
+    const k = el.dataset.k;
+    if (el.tagName === 'SELECT') el.value = st[k];
+    el.onchange = () => { st[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? +el.value : el.value; save('settings'); toast('Saved'); };
+  });
+  $('#st-logo').onchange = async e => { const f = e.target.files[0]; if (!f) return; st.logo = await fileToDataURL(f, 600, 'image/png'); save('settings'); applyLogo(); renderSettings(); };
+  $('#st-logo-reset').onclick = () => { st.logo = DATA.emblem; save('settings'); applyLogo(); renderSettings(); };
+  $$('[data-logo]', v).forEach(b => b.onclick = () => { const i = +b.dataset.logo; st.logo = i ? DATA.logos[i - 1] : DATA.emblem; save('settings'); applyLogo(); renderSettings(); toast('Logo changed everywhere'); });
+  $('#st-motto').onchange = async e => { const f = e.target.files[0]; if (!f) return; st.motto = await fileToDataURL(f, 800, 'image/png'); save('settings'); renderSettings(); };
+  $('#st-perf-save').onclick = () => { S.performers = $('#st-perf').value.split('\n').map(s => s.trim()).filter(Boolean); save('performers'); toast('Performers saved'); };
+  drawSaveSettings(); drawCustomSettings(); drawMinisters(); bindMusicSettings();
+  const drawOrgan = () => { const b = $('#st-organ'); if (!b) return; b.innerHTML = organBooksHTML(); bindOrganBooks(drawOrgan); }; drawOrgan();
+  $('#st-min-add').onclick = () => { S.ministers.push({ id: uid(), title: 'Priest', name: '', photo: '' }); save('ministers'); drawMinisters(); };
+  drawFiles();
+  $('#st-file').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; const name = ($('#st-fname').value.trim() || f.name.replace(/\.pdf$/i, '')).toUpperCase();
+    toast('Storing ' + name + '…'); await IDB.set(name, f, 'files'); await refreshFiles(); drawFiles(); toast(name + ' PDF stored');
+  };
+  $('#st-export').onclick = doBackup;
+  $('#st-export-lib').onclick = () => downloadJSON({ type: 'nac-music-hub', version: 1, hymns: S.hymns }, `NAC-hymn-library-${new Date().toISOString().slice(0, 10)}.json`);
+  $('#st-import').onchange = e => importBackup(e.target.files[0]);
+  $('#st-reset').onclick = () => {
+    if (!confirm('Replace the English words of all NEH hymns with the original imported text? Your translations, tags and other books are kept.')) return;
+    const seed = new Map(seedHymns().map(h => [h.id, h]));
+    S.hymns.forEach(h => { const o = seed.get(h.id); if (o) { h.lyrics.English = o.lyrics.English; h.title = o.title; } });
+    save('hymns'); toast('NEH lyrics reset');
+  };
+}
+function drawMinisters() {
+  const box = $('#st-min'); if (!box) return;
+  box.innerHTML = S.ministers.length ? S.ministers.map(m => `<div class="row" style="align-items:center;margin-bottom:6px" data-id="${m.id}">
+      <div class="shrink">${m.photo ? `<img src="${m.photo}" style="width:44px;height:44px;border-radius:50%;object-fit:cover">` : '<div style="width:44px;height:44px;border-radius:50%;background:#e4e8f0"></div>'}</div>
+      <select data-f="title" style="flex:0 0 190px">${MIN_TITLES.map(t => `<option ${m.title === t ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <input type="text" data-f="name" value="${esc(m.name)}" placeholder="Full name">
+      <label class="btn small shrink">Portrait<input type="file" accept="image/*" data-f="photo" hidden></label>
+      ${m.photo ? '<button class="btn small shrink" data-f="nophoto">Remove portrait</button>' : ''}
+      <button class="btn small danger shrink" data-f="del">✕</button></div>`).join('') : '<p class="muted small">No ministers saved yet.</p>';
+  $$('[data-id]', box).forEach(row => {
+    const m = S.ministers.find(x => x.id === row.dataset.id);
+    $('[data-f=title]', row).onchange = e => { m.title = e.target.value; save('ministers'); };
+    $('[data-f=name]', row).onchange = e => { m.name = e.target.value.trim(); save('ministers'); };
+    $('[data-f=photo]', row).onchange = async e => { const f = e.target.files[0]; if (!f) return; m.photo = await fileToDataURL(f, 400, 'image/jpeg', true); save('ministers'); drawMinisters(); };
+    const np = $('[data-f=nophoto]', row); if (np) np.onclick = () => { m.photo = ''; save('ministers'); drawMinisters(); };
+    $('[data-f=del]', row).onclick = () => { if (confirm('Remove ' + (m.name || 'this minister') + '?')) { S.ministers = S.ministers.filter(x => x !== m); save('ministers'); drawMinisters(); } };
+  });
+}
+async function drawFiles() {
+  await refreshFiles(); const box = $('#st-files'); if (!box) return;
+  box.innerHTML = LIBFILES.length ? LIBFILES.map(k => `<div class="row" style="align-items:center;margin-bottom:4px"><b>${esc(k.startsWith('SHEET-') ? 'Score sheet – ' + (hymnById(k.slice(6)) ? hymnRef(hymnById(k.slice(6))) + ' ' + hymnById(k.slice(6)).title : k.slice(6)) : k)}</b><span class="muted small">${S.hymns.filter(h => h.score && h.score.file === k).length} hymns linked</span>${builtInFiles().includes(k) ? '<span class="pill ok shrink">Built into the hub</span>' : `<button class="btn small danger shrink" data-del="${esc(k)}">Remove</button>`}</div>`).join('') : '<p class="muted small">No score PDFs stored yet.</p>';
+  $$('[data-del]', box).forEach(b => b.onclick = async () => { if (confirm('Remove the stored PDF ' + b.dataset.del + '?')) { await IDB.del(b.dataset.del, 'files'); drawFiles(); } });
+}
+function fileToDataURL(file, maxSide, type, square = false) {
+  return new Promise((res, rej) => {
+    const img = new Image(); const url = URL.createObjectURL(file);
+    img.onload = () => {
+      let w = img.width, h = img.height, sx = 0, sy = 0, sw = w, sh = h;
+      if (square) { const m = Math.min(w, h); sx = (w - m) / 2; sy = (h - m) / 4; sw = sh = m; w = h = m; }
+      const sc = Math.min(1, maxSide / Math.max(w, h)); const c = document.createElement('canvas');
+      c.width = Math.round(w * sc); c.height = Math.round(h * sc);
+      c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c.toDataURL(type, .85));
+    };
+    img.onerror = rej; img.src = url;
+  });
+}
+function backupObject() { return { type: 'nac-music-hub', version: 1, saved: new Date().toISOString(), cong: S.cong, settings: S.settings, hymns: S.hymns, programs: S.programs, ministers: S.ministers, performers: S.performers, bible: S.bible, lessons: S.lessons, workshops: S.workshops, flyers: S.flyers, events: S.events, apparel: S.apparel, lyricbooks: S.lyricbooks, concerts: S.concerts, members: S.members, rehearsals: S.rehearsals, pictures: S.pictures, backdrops: S.backdrops, roster: S.roster, inventory: S.inventory, reports: S.reports, medialists: S.medialists, appVersion: APP_VERSION }; }
+function downloadJSON(obj, name) { downloadBlob(new Blob([JSON.stringify(obj)], { type: 'application/json' }), name); }
+function downloadBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+async function importBackup(file) {
+  if (!file) return;
+  let d; try { d = JSON.parse(await file.text()); } catch (e) { return toast('That file is not a hub backup'); }
+  if (d.type !== 'nac-music-hub') return toast('That file is not a hub backup');
+  const parts = [];
+  if (d.hymns) { let add = 0, upd = 0; d.hymns.forEach(h => { const ex = hymnById(h.id); if (ex) { Object.assign(ex, h); upd++; } else { S.hymns.push(h); add++; } }); sortHymns(); reindex(); await saveNow('hymns'); parts.push(`${add} hymns added, ${upd} updated`); }
+  if (d.programs) { let n = 0; d.programs.forEach(p => { const i = S.programs.findIndex(x => x.id === p.id); if (i >= 0) S.programs[i] = p; else S.programs.push(p); n++; }); await saveNow('programs'); parts.push(`${n} programmes`); }
+  if (d.ministers) { d.ministers.forEach(m => { if (!S.ministers.some(x => x.id === m.id)) S.ministers.push(m); }); await saveNow('ministers'); }
+  if (d.medialists) { S.medialists = Object.assign({}, d.medialists, S.medialists); await saveNow('medialists'); }
+  for (const k of BK_KEYS) if (Array.isArray(d[k])) { d[k].forEach(x => { const i = S[k].findIndex(y => y.id === x.id); if (i >= 0) S[k][i] = x; else S[k].push(x); }); await saveNow(k); }
+  if (d.cong && !Array.isArray(d.cong) && Object.keys(d.cong).length) { S.cong = d.cong; await saveNow('cong'); parts.push('congregation records'); }
+  if (d.bible) { S.bible = Object.assign({}, d.bible, S.bible); await saveNow('bible'); }
+  if (d.performers) { S.performers = [...new Set([...S.performers, ...d.performers])]; await saveNow('performers'); }
+  if (d.settings && confirm('Also use the church details, logo and settings from this backup?')) { S.settings = Object.assign(defaultSettings(), d.settings); await saveNow('settings'); applyLogo(); }
+  toast('Restored: ' + parts.join(', '), 4000); renderAll();
+}
+
+// first lyric line (any language) that contains the searched words – shown under results
+function lyricSnippet(h, q) {
+  q = (q || '').trim().toLowerCase(); if (!q || /^\d/.test(q) || h.title.toLowerCase().includes(q)) return '';
+  const words = q.split(/\s+/).filter(w => w.length > 1); if (!words.length) return '';
+  for (const [lang, l] of Object.entries(h.lyrics || {})) {
+    const parts = [...(l.verses || []), l.chorus || ''].flatMap(v => flat(v).split(/(?<=[,.;:!?])\s+/));
+    const hit = parts.find(p => words.every(w => p.toLowerCase().includes(w))) || parts.find(p => p.toLowerCase().includes(words[0]));
+    if (hit) { let t = esc(hit.length > 90 ? hit.slice(0, 90) + '…' : hit); words.forEach(w => { t = t.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>'); }); return `<span class="snip">${lang !== 'English' ? '[' + esc(lang) + '] ' : ''}“${t}”</span>`; }
+  }
+  return '';
+}
+
+/* ===================== Programs view ===================== */
+const PG = { sel: null, seatSel: { vestry: null, church: null } };
+const curProg = () => S.programs.find(p => p.id === PG.sel);
+
+function newProgram(type, date) {
+  const sv = SERVICES[type] || SERVICES.sunday; const st = S.settings;
+  const p = {
+    id: uid(), type, created: Date.now(), serviceTitle: sv.title, date: date || '', day: sv.day, time: '09:00',
+    country: st.country, apostleArea: st.apostleArea, rectorDistrict: st.rectorDistrict, congregation: st.congregation,
+    cond: { ministerId: '', title: '', name: '' }, showPhoto: false, design: st.design, backCover: st.backCover, includeSeating: false,
+    seating: { vestryList: '', churchList: '', vestry: [], church: [] }, notes: '',
+    segments: sv.segs.map(k => ({ id: uid(), name: SEG[k][0], mode: SEG[k][1], cong: SEG[k][2], items: [] })),
+  };
+  p.segments.forEach(sg => sg.items.push(newItem(sg)));
+  return p;
+}
+function newItem(sg) { const c = sg.cong === true || (sg.cong === 'first' && !sg.items.length); return { id: uid(), hymnId: '', title: '', ref: '', language: 'English', performer: c ? 'Congregation' : '', cong: c, slide: c ? 'full' : S.settings.choirDefault }; }
+function progLabel(p) { return `${p.serviceTitle || 'Programme'}${p.date ? ' – ' + fmtDate(p.date) : ''}`; }
+function condLine(p) {
+  const m = p.cond.ministerId && S.ministers.find(x => x.id === p.cond.ministerId);
+  const t = m ? m.title : p.cond.title, n = m ? m.name : p.cond.name; return [t, n].filter(Boolean).join(' ');
+}
+function condPhoto(p) { const m = p.cond.ministerId && S.ministers.find(x => x.id === p.cond.ministerId); return p.showPhoto ? (p.photo || (m && m.photo) || '') : ''; }
+
+function renderPrograms() {
+  const v = $('#view-programs');
+  if (!PG.sel && S.programs.length) PG.sel = S.programs.slice().sort((a, b) => b.created - a.created)[0].id;
+  const list = S.programs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created - a.created);
+  v.innerHTML = `<div class="split">
+    <div><div class="card"><h2>Programmes</h2>
+      <div class="row" style="margin-bottom:8px">
+        <label class="f">Service<select id="np-type">${Object.entries(SERVICES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}</select></label>
+      </div>
+      <div class="row" style="margin-bottom:10px"><label class="f">Date<input type="date" id="np-date"></label><button class="btn primary shrink" id="np-go">+ New</button></div>
+      <button class="btn small" id="np-tpl" style="margin-bottom:10px">★ Ready-made programmes…</button>
+      <div class="prog-list">${list.map(p => `<div class="p ${p.id === PG.sel ? 'sel' : ''}" data-id="${p.id}"><b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')} · ${esc(p.congregation || '')}</span></div>`).join('') || '<p class="muted small">No programmes yet. Choose a service and date, then press + New.</p>'}</div>
+    </div></div>
+    <div id="pg-editor"></div></div>`;
+  $('#np-go').onclick = () => { const p = newProgram($('#np-type').value, $('#np-date').value); if (p.date) p.day = weekday(p.date); S.programs.push(p); PG.sel = p.id; save('programs'); renderPrograms(); };
+  $('#np-tpl').onclick = progTemplateDialog;
+  $$('.prog-list .p', v).forEach(el => el.onclick = () => { PG.sel = el.dataset.id; renderPrograms(); });
+  drawProgEditor();
+}
+
+function drawProgEditor() {
+  const box = $('#pg-editor'); const p = curProg();
+  if (!p) { box.innerHTML = `<div class="card"><h2>Welcome</h2><p>Create a programme on the left. Each programme gives you:</p><ul><li>the one-page <b>A4 hymn programme</b></li><li>the folded <b>A5 booklet</b> (cover, programme, congregation lyrics, seating plan)</li><li><b>projector slides</b> in Cooper Black</li><li>a <b>conductor’s copy</b> and a <b>score booklet</b> (Letter)</li></ul><p class="muted small">Tip: set your Apostle Area, Rector District and Congregation once in Settings.</p></div>`; return; }
+  const minOpts = S.ministers.map(m => `<option value="${m.id}" ${p.cond.ministerId === m.id ? 'selected' : ''}>${esc(m.title + ' ' + m.name)}</option>`).join('');
+  box.innerHTML = `
+  <div class="card out-btns"><div class="btns">
+    <button class="btn primary" data-out="a4">A4 hymn programme</button>
+    <button class="btn primary" data-out="a5">A5 folded booklet</button>
+    <button class="btn primary" data-out="present">▶ Present on projector</button>
+    <button class="btn" data-out="cond">Conductor’s copy</button>
+    <button class="btn" data-out="score">Score booklet (Letter)</button>
+    <button class="btn" data-out="pptx">⬇ Slides – PowerPoint</button>
+    <button class="btn" data-out="phone">📱 Phone copy (WhatsApp)</button>
+    <button class="btn" data-out="share">✉ Send…</button>
+    ${(S.settings.organBooks || []).length ? '<button class="btn" data-out="organ">🎹 Organist’s book</button>' : ''}
+  </div></div>
+  <div class="card"><h2>Service details</h2>
+    <div class="row">
+      <label class="f">Service title (printed)<input type="text" data-p="serviceTitle" value="${esc(p.serviceTitle)}"></label>
+      <label class="f" style="flex:0 0 150px">Date<input type="date" data-p="date" value="${esc(p.date)}"></label>
+      <label class="f" style="flex:0 0 130px">Day<select data-p="day">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(d => `<option ${p.day === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+      <label class="f" style="flex:0 0 110px">Time<input type="time" data-p="time" value="${esc(p.time)}"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="f">Top line<input type="text" data-p="country" value="${esc(p.country)}"></label>
+      <label class="f">Apostle Area<input type="text" data-p="apostleArea" value="${esc(p.apostleArea)}"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="f">Rector District<input type="text" data-p="rectorDistrict" value="${esc(p.rectorDistrict)}"></label>
+      <label class="f">Congregation<input type="text" data-p="congregation" value="${esc(p.congregation)}"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label class="f">Conducted by (saved minister)<select id="pc-min"><option value="">— type below —</option>${minOpts}</select></label>
+      <label class="f" style="flex:0 0 190px">Ministry title<input type="text" id="pc-title" list="mt-list" value="${esc(p.cond.title)}" ${p.cond.ministerId ? 'disabled' : ''}><datalist id="mt-list">${MIN_TITLES.map(t => `<option>${t}</option>`).join('')}</datalist></label>
+      <label class="f">Name<input type="text" id="pc-name" value="${esc(p.cond.name)}" ${p.cond.ministerId ? 'disabled' : ''}></label>
+    </div>
+    <div class="row" style="margin-top:10px;align-items:center">
+      <label class="check shrink"><input type="checkbox" data-p="showPhoto" ${p.showPhoto ? 'checked' : ''}> Minister’s photo on cover</label>
+      ${p.showPhoto ? `<label class="btn small shrink">${p.photo ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/*" id="pc-photo" hidden></label>${p.photo ? '<button class="btn small shrink" id="pc-nophoto">Use saved portrait</button>' : ''}<span class="small muted shrink">${condPhoto(p) ? '✓ photo ready' : 'No photo – it will not be shown'}</span>` : ''}
+    </div>
+    <div class="row" style="margin-top:10px">
+      <label class="f">Booklet design<select data-p="design">${designOpts(p.design)}</select></label>
+      <label class="f">Back cover<select data-p="backCover"><option value="notes">Notes lines</option><option value="emblem">Church emblem</option><option value="motto">Year motto</option></select></label>
+      <label class="check shrink"><input type="checkbox" data-p="includeSeating" ${p.includeSeating ? 'checked' : ''}> Include seating plan</label>
+    </div>
+  </div>
+  <div class="card"><div class="row" style="align-items:center;margin-bottom:10px"><h2 style="margin:0">Hymns by segment</h2>
+     <div class="btns shrink"><button class="btn small" id="sg-add">+ Segment</button></div></div>
+    <div id="segs"></div>
+    <datalist id="lang-list">${LANGS.map(l => `<option>${l}</option>`).join('')}</datalist>
+    <datalist id="perf-list">${S.performers.map(l => `<option>${esc(l)}</option>`).join('')}</datalist>
+  </div>
+  ${(p.picks || []).length ? `<div class="card"><h2>Extra projector slides <span class="small muted">(from the Slide Picker)</span></h2><div class="pk-lib" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr))">${p.picks.map(x => `<div><img src="${x.img}" style="aspect-ratio:4/3;object-fit:contain;background:#000"><select data-pkw="${x.id}" style="font-size:12px;padding:3px">${[['start', 'At the start'], ['info', 'With the information'], ['end', 'At the end']].map(([v, n]) => `<option value="${v}" ${x.where === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn small ghost danger" data-pkx="${x.id}">✕</button></div>`).join('')}</div></div>` : ''}
+  <div class="card ${p.includeSeating ? '' : 'hidden'}" id="seat-card"><h2>Seating plan</h2><div id="seat-ed"></div></div>
+  <div class="card"><h2>Programme</h2><div class="btns">
+    <button class="btn" id="pg-dup">Duplicate programme</button>
+    <button class="btn danger" id="pg-del">Delete programme</button></div></div>`;
+  $$('[data-p]', box).forEach(el => {
+    const k = el.dataset.p; if (el.tagName === 'SELECT') el.value = p[k];
+    el.onchange = () => {
+      p[k] = el.type === 'checkbox' ? el.checked : el.value;
+      if (k === 'date' && p.date) { p.day = weekday(p.date); $('[data-p=day]', box).value = p.day; }
+      save('programs');
+      if (['showPhoto', 'includeSeating', 'serviceTitle', 'date', 'congregation'].includes(k)) { if (k === 'serviceTitle' || k === 'date' || k === 'congregation') refreshProgList(); else drawProgEditor(); }
+    };
+  });
+  $('#pc-min').onchange = e => { p.cond.ministerId = e.target.value; save('programs'); drawProgEditor(); };
+  $('#pc-title').onchange = e => { p.cond.title = e.target.value; save('programs'); };
+  $('#pc-name').onchange = e => { p.cond.name = e.target.value; save('programs'); };
+  const ph = $('#pc-photo'); if (ph) ph.onchange = async e => { const f = e.target.files[0]; if (!f) return; p.photo = await fileToDataURL(f, 500, 'image/jpeg', true); save('programs'); drawProgEditor(); };
+  const np = $('#pc-nophoto'); if (np) np.onclick = () => { p.photo = ''; save('programs'); drawProgEditor(); };
+  $('#sg-add').onclick = () => {
+    const opts = Object.values(SEG).map(s => `<option>${s[0]}</option>`).join('');
+    openModal(`<h2>Add segment</h2><div class="row"><label class="f">Segment name<input type="text" id="ns-name" list="ns-l"><datalist id="ns-l">${opts}</datalist></label>
+      <label class="f">How it is sung<select id="ns-mode">${Object.entries(SEG_MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="ns-cong"> Congregation sings (lyrics printed and projected)</label>
+      <div class="btns" style="margin-top:12px"><button class="btn primary" id="ns-ok">Add</button><button class="btn" onclick="closeModal()">Cancel</button></div>`);
+    $('#ns-name').oninput = e => { const s = Object.values(SEG).find(x => x[0].toLowerCase() === e.target.value.toLowerCase()); if (s) { $('#ns-mode').value = s[1]; $('#ns-cong').checked = s[2]; } };
+    $('#ns-ok').onclick = () => { const name = $('#ns-name').value.trim(); if (!name) return; const sg = { id: uid(), name, mode: $('#ns-mode').value, cong: $('#ns-cong').checked, items: [] }; sg.items.push(newItem(sg)); const ci = p.segments.findIndex(s => /closing/i.test(s.name)); if (ci >= 0) p.segments.splice(ci, 0, sg); else p.segments.push(sg); save('programs'); closeModal(); drawSegments(); };
+  };
+  box.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { const k = b.dataset.out; EMBED.cur = progPayload(p); if (['a4', 'a5', 'score', 'pptx', 'phone', 'cond'].includes(k)) withPreflight(p, () => OUT[k](p)); else OUT[k](p); });
+  $$('[data-pkx]', box).forEach(b => b.onclick = () => { p.picks = p.picks.filter(x => x.id !== b.dataset.pkx); save('programs'); drawProgEditor(); });
+  $$('[data-pkw]', box).forEach(el => el.onchange = () => { p.picks.find(x => x.id === el.dataset.pkw).where = el.value; save('programs'); });
+  $('#pg-dup').onclick = () => { const c = clone(p); c.id = uid(); c.created = Date.now(); c.serviceTitle += ' (copy)'; S.programs.push(c); PG.sel = c.id; save('programs'); renderPrograms(); };
+  $('#pg-del').onclick = () => { if (confirm('Delete this programme?')) { S.programs = S.programs.filter(x => x !== p); PG.sel = null; save('programs'); renderPrograms(); } };
+  drawSegments();
+  if (p.includeSeating) drawSeatEditor(p);
+}
+function refreshProgList() { const p = curProg(); const el = $(`.prog-list .p[data-id="${p.id}"]`); if (el) el.innerHTML = `<b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')} · ${esc(p.congregation || '')}</span>`; }
+
+function drawSegments() {
+  const p = curProg(); const box = $('#segs');
+  box.innerHTML = p.segments.map((sg, si) => `<div class="seg" data-si="${si}">
+    <div class="seg-head">
+      <input type="text" class="name" value="${esc(sg.name)}" data-sf="name">
+      <select data-sf="mode" title="How this segment is sung">${Object.entries(SEG_MODES).map(([k, v]) => `<option value="${k}" ${sg.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <span class="btns"><button class="btn small ghost" data-sa="up" title="Move up">▲</button><button class="btn small ghost" data-sa="down" title="Move down">▼</button><button class="btn small ghost danger" data-sa="del" title="Remove segment">✕</button></span>
+    </div>
+    <div class="items">${sg.items.map((it, ii) => itemRow(it, ii)).join('')}
+      <button class="btn small" data-sa="additem" style="margin-top:6px">+ Hymn</button></div></div>`).join('');
+  $$('.seg', box).forEach(el => {
+    const si = +el.dataset.si, sg = p.segments[si];
+    $$('[data-sf]', el).forEach(i => i.onchange = () => { sg[i.dataset.sf] = i.value; save('programs'); });
+    $$('[data-sa]', el).forEach(b => b.onclick = () => {
+      const a = b.dataset.sa;
+      if (a === 'additem') { sg.items.push(newItem(sg)); }
+      else if (a === 'del') { if (!confirm('Remove the segment “' + sg.name + '”?')) return; p.segments.splice(si, 1); }
+      else if (a === 'up' && si > 0) { [p.segments[si - 1], p.segments[si]] = [p.segments[si], p.segments[si - 1]]; }
+      else if (a === 'down' && si < p.segments.length - 1) { [p.segments[si + 1], p.segments[si]] = [p.segments[si], p.segments[si + 1]]; }
+      save('programs'); drawSegments();
+    });
+    $$('.item', el).forEach(row => bindItem(row, sg, +row.dataset.ii));
+  });
+}
+function itemRow(it, ii) {
+  const h = it.hymnId && hymnById(it.hymnId); const ref = itemRef(it);
+  let warn = '';
+  if (it.cong && h) { const l = getLyrics(h, it.language); if (!l || !(l.verses || []).length) warn = 'no lyrics in library'; else if (l.fallback) warn = `no ${it.language} words – English used`; }
+  else if (it.cong && !h && it.title) warn = 'not in library – lyrics can’t be printed';
+  const rq = h && typeof recentUse === 'function' && recentUse(curProg(), it); if (rq) warn = (warn ? warn + ' · ' : '') + '⚠ sung on ' + fmtDate(rq.date);
+  return `<div class="item" data-ii="${ii}">
+    <span class="num">${ii + 1}.</span>
+    <div class="hp"><input type="text" class="hp-in" value="${esc(itemTitle(it))}" placeholder="Number, title or words of the hymn…" autocomplete="off">
+      <div class="ref ${warn ? 'missing' : ''}">${esc(ref)}${warn ? ' · ' + esc(warn) : ''} ${h ? knownBadge(h.id) : ''}</div></div>
+    <label class="il"><span>Language</span><input type="text" data-if="language" value="${esc(it.language)}" list="lang-list" placeholder="Language"></label>
+    <label class="il"><span>Performer</span><input type="text" data-if="performer" value="${esc(it.performer)}" list="perf-list" placeholder="Performer"></label>
+    <div class="opts"><label class="check" title="Congregation sings: lyrics printed in booklet and projected"><input type="checkbox" data-if="cong" ${it.cong ? 'checked' : ''}>Cong.</label>
+      ${h && (getLyrics(h, it.language) || {}).verses?.length > 1 ? `<button class="btn small" data-ia="verses" title="Choose the verses to be sung">${esc(verseNote(it) || 'All verses')}</button>` : ''}
+      ${it.cong && h && Object.keys(h.lyrics || {}).filter(L => L !== (getLyrics(h, it.language) || {}).lang && (h.lyrics[L].verses || []).length).length ? `<select data-if="language2" title="Show a second language under the words (slides and lyric booklets)" style="width:auto;padding:5px"><option value="">+ 2nd language</option>${Object.keys(h.lyrics).filter(L => L !== (getLyrics(h, it.language) || {}).lang && (h.lyrics[L].verses || []).length).map(L => `<option ${it.language2 === L ? 'selected' : ''}>${esc(L)}</option>`).join('')}</select>` : ''}
+      ${it.cong ? '' : `<select data-if="slide" title="Projector" style="width:auto;padding:5px"><option value="title" ${it.slide === 'title' ? 'selected' : ''}>Title slide</option><option value="full" ${it.slide === 'full' ? 'selected' : ''}>Full lyrics</option><option value="skip" ${it.slide === 'skip' ? 'selected' : ''}>No slide</option></select>`}</div>
+    <div class="tools"><button class="btn small ghost" data-ia="up" title="Move up">▲<span class="tl"> Up</span></button><button class="btn small ghost" data-ia="down" title="Move down">▼<span class="tl"> Down</span></button><button class="btn small ghost danger" data-ia="del" title="Remove">✕<span class="tl"> Remove</span></button></div>
+  </div>`;
+}
+function bindItem(row, sg, ii) {
+  const it = sg.items[ii];
+  $$('[data-if]', row).forEach(i => i.onchange = () => {
+    const k = i.dataset.if; it[k] = i.type === 'checkbox' ? i.checked : i.value.trim();
+    if (k === 'cong' || k === 'language') it.verses = defaultVerses(sg, it);
+    if (k === 'cong') { if (it.cong) { it.slide = 'full'; if (!it.performer) it.performer = 'Congregation'; } else { it.slide = S.settings.choirDefault; if (it.performer === 'Congregation') it.performer = ''; } }
+    if (k === 'performer' && it.performer && !S.performers.includes(it.performer)) { S.performers.push(it.performer); save('performers'); }
+    if (k === 'performer' && /^congregation$/i.test(it.performer) && !it.cong) { it.cong = true; it.slide = 'full'; }
+    save('programs'); drawSegments();
+  });
+  $$('[data-ia]', row).forEach(b => b.onclick = () => {
+    const a = b.dataset.ia;
+    if (a === 'verses') return verseDialog(sg, it);
+    if (a === 'del') sg.items.splice(ii, 1);
+    else if (a === 'up' && ii > 0) [sg.items[ii - 1], sg.items[ii]] = [sg.items[ii], sg.items[ii - 1]];
+    else if (a === 'down' && ii < sg.items.length - 1) [sg.items[ii + 1], sg.items[ii]] = [sg.items[ii], sg.items[ii + 1]];
+    save('programs'); drawSegments();
+  });
+  hymnPicker($('.hp', row), it, sg);
+}
+function hymnPicker(wrap, it, sg) {
+  const inp = $('.hp-in', wrap); let dd = null, hi = 0, results = [];
+  const close = () => { if (dd) { dd.remove(); dd = null; } };
+  const choose = h => {
+    close();
+    if (h === 'new') { newHymnDialog({ title: inp.value.trim() }, nh => { it.hymnId = nh.id; it.title = ''; it.ref = ''; it.verses = defaultVerses(sg, it); save('programs'); drawSegments(); }); return; }
+    if (h === 'text') { it.hymnId = ''; it.title = inp.value.trim(); it.ref = ''; save('programs'); drawSegments(); return; }
+    it.hymnId = h.id; it.title = ''; it.ref = ''; it.verses = defaultVerses(sg, it); save('programs'); drawSegments();
+  };
+  const draw = () => {
+    results = rankByThemes(searchHymns(inp.value, '', 40), segThemes(curProg(), sg)).slice(0, 12); close(); const th = segThemes(curProg(), sg);
+    if (!inp.value.trim()) return;
+    dd = document.createElement('div'); dd.className = 'dd';
+    dd.innerHTML = (results.length ? '' : '<div class="muted" style="cursor:default">No hymn found by title or words</div>') + results.map((h, i) => `<div data-i="${i}" class="${i === hi ? 'hi' : ''}"><b>${esc(hymnRef(h))}</b>${(h.tags || []).some(t => th.includes(t)) ? '<span title="Suits this segment">★ </span>' : ''}${esc(h.title)} ${knownBadge(h.id)}${(() => { const q = recentUse(curProg(), { hymnId: h.id }); return q ? ` <span class="pill warn">sung ${esc(fmtDate(q.date))}</span>` : ''; })()}${lyricSnippet(h, inp.value)}</div>`).join('')
+      + `<div data-i="new" style="border-top:1px solid #e4e7ee;color:#1f4e9c;font-weight:600">+ Add “${esc(inp.value.trim())}” as a Leaflet song (not in a hymn book)…</div><div data-i="text" class="muted">Use as typed (not saved in the library)</div>`;
+    wrap.appendChild(dd);
+    $$('[data-i]', dd).forEach(d => d.onmousedown = e => { e.preventDefault(); const i = d.dataset.i; choose(i === 'new' || i === 'text' ? i : results[+i]); });
+  };
+  inp.oninput = () => { hi = 0; draw(); };
+  inp.onkeydown = e => {
+    if (!dd) return;
+    if (e.key === 'ArrowDown') { hi = Math.min(hi + 1, results.length - 1); draw(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { hi = Math.max(hi - 1, 0); draw(); e.preventDefault(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (results[hi]) choose(results[hi]); }
+    else if (e.key === 'Escape') close();
+  };
+  inp.onblur = () => setTimeout(() => { close(); if (!inp.value.trim() && (it.hymnId || it.title)) { it.hymnId = ''; it.title = ''; save('programs'); drawSegments(); } }, 150);
+}
+
+/* ---------- seating plan editor ---------- */
+const SEAT_PRESET = {
+  vestry: () => {
+    const items = [{ type: 'table', label: '', x: 30, y: 38, w: 40, h: 16 }];
+    const pos = [[50, 20], [38, 22], [62, 22], [26, 46], [74, 46], [38, 66], [62, 66]];
+    pos.forEach((q, i) => items.push({ type: 'seat', label: String(i + 1), x: q[0] - 4.5, y: q[1] - 6, w: 9, h: 12 }));
+    return items.map(o => ({ id: uid(), ...o }));
+  },
+  church: () => {
+    const items = [];
+    const L = [[7, 2], [7, 6], [6, 3], [5, 4]], R = [[8, 13, 14], [9, 12, 15], [10, 11]];
+    [[2, 7], [3, 6], [4, 5]].forEach((r, ri) => r.forEach((n, ci) => items.push({ type: 'seat', label: String(n), x: 8 + ci * 9, y: 4 + ri * 9, w: 6, h: 8 })));
+    items.push({ type: 'seat', label: '1', x: 46, y: 6, w: 6, h: 8 });
+    R.forEach((r, ri) => r.forEach((n, ci) => items.push({ type: 'seat', label: String(n), x: 66 + ci * 9, y: 4 + ri * 9, w: 6, h: 8 })));
+    items.push({ type: 'altar', label: 'Altar', x: 38, y: 32, w: 24, h: 7 });
+    const rows = [['Ministers', 'Orchestra'], ['Ministers', 'Music Leaders'], ['Choir', 'Choir'], ['Choir', 'Children Choir'], ['Congregation', 'Congregation'], ['Congregation', 'Congregation']];
+    rows.forEach((r, ri) => { items.push({ type: 'block', label: r[0], x: 8, y: 44 + ri * 9, w: 34, h: 7 }); items.push({ type: 'block', label: r[1], x: 58, y: 44 + ri * 9, w: 34, h: 7 }); });
+    return items.map(o => ({ id: uid(), ...o }));
+  },
+};
+function diagramHTML(items, edit, selId) {
+  return items.map(o => `<div class="d-item ${o.type} ${o.id === selId ? 'sel' : ''}" data-id="${o.id}" style="left:${o.x}%;top:${o.y}%;width:${o.w}%;height:${o.h}%">${esc(o.label)}</div>`).join('');
+}
+function drawSeatEditor(p) {
+  const s = p.seating; const box = $('#seat-ed');
+  const part = (k, title) => `<div><h3>${title}</h3>
+    <label class="f">Names in order (one per line, numbered automatically)<textarea data-list="${k}List" rows="7" placeholder="District Apostle …&#10;Apostle …&#10;Bishop …">${esc(s[k + 'List'])}</textarea></label>
+    <div class="btns" style="margin:8px 0"><button class="btn small" data-add="${k}:seat">+ Seat</button><button class="btn small" data-add="${k}:block">+ Block</button><button class="btn small" data-add="${k}:table">+ Table</button><button class="btn small" data-add="${k}:altar">+ Altar</button><button class="btn small" data-add="${k}:label">+ Text</button><button class="btn small" data-preset="${k}">Sample layout</button></div>
+    <div class="diagram edit" data-d="${k}">${diagramHTML(s[k], true, PG.seatSel[k])}</div>
+    <div class="row sel-tools" data-tools="${k}" style="margin-top:6px"></div></div>`;
+  box.innerHTML = `<p class="muted small">Drag seats and blocks to arrange them. Tap one to rename, resize or delete it. Numbers on the seats match the numbered name lists.</p><div class="seat-wrap">${part('vestry', 'Sitting arrangement in the Vestry')}${part('church', 'Sitting arrangement in Church')}</div>`;
+  $$('[data-list]', box).forEach(t => t.onchange = () => { s[t.dataset.list] = t.value; save('programs'); });
+  $$('[data-preset]', box).forEach(b => b.onclick = () => { const k = b.dataset.preset; if (s[k].length && !confirm('Replace the current diagram with the sample layout?')) return; s[k] = SEAT_PRESET[k](); save('programs'); drawSeatEditor(p); });
+  $$('[data-add]', box).forEach(b => b.onclick = () => {
+    const [k, type] = b.dataset.add.split(':');
+    const n = s[k].filter(o => o.type === 'seat').length + 1;
+    const dims = { seat: [7, 9, String(n)], block: [30, 8, 'Choir'], table: [36, 14, ''], altar: [24, 7, 'Altar'], label: [24, 6, 'Text'] }[type];
+    const o = { id: uid(), type, label: dims[2], x: 40, y: 40, w: dims[0], h: dims[1] }; s[k].push(o); PG.seatSel[k] = o.id; save('programs'); drawSeatEditor(p);
+  });
+  $$('.diagram[data-d]', box).forEach(d => {
+    const k = d.dataset.d; let drag = null;
+    d.onpointerdown = e => {
+      const el = e.target.closest('.d-item'); if (!el) { PG.seatSel[k] = null; drawSeatEditor(p); return; }
+      const o = s[k].find(x => x.id === el.dataset.id); PG.seatSel[k] = o.id;
+      $$('.d-item', d).forEach(x => x.classList.toggle('sel', x === el)); drawSelTools(p, k);
+      const r = d.getBoundingClientRect(); drag = { o, el, r, dx: (e.clientX - r.left) / r.width * 100 - o.x, dy: (e.clientY - r.top) / r.height * 100 - o.y };
+      d.setPointerCapture(e.pointerId); e.preventDefault();
+    };
+    d.onpointermove = e => {
+      if (!drag) return; const { o, el, r } = drag;
+      o.x = Math.max(0, Math.min(100 - o.w, (e.clientX - r.left) / r.width * 100 - drag.dx));
+      o.y = Math.max(0, Math.min(100 - o.h, (e.clientY - r.top) / r.height * 100 - drag.dy));
+      el.style.left = o.x + '%'; el.style.top = o.y + '%';
+    };
+    d.onpointerup = () => { if (drag) { drag = null; save('programs'); } };
+  });
+  ['vestry', 'church'].forEach(k => drawSelTools(p, k));
+}
+function drawSelTools(p, k) {
+  const s = p.seating; const t = $(`[data-tools="${k}"]`); const o = s[k].find(x => x.id === PG.seatSel[k]);
+  if (!o) { t.innerHTML = ''; return; }
+  t.innerHTML = `<label class="f">Label<input type="text" data-o="label" value="${esc(o.label)}"></label>
+    <label class="f" style="flex:0 0 90px">Width<input type="number" data-o="w" value="${Math.round(o.w)}"></label>
+    <label class="f" style="flex:0 0 90px">Height<input type="number" data-o="h" value="${Math.round(o.h)}"></label>
+    <button class="btn small shrink" data-o="dup">Copy</button><button class="btn small danger shrink" data-o="del">Delete</button>`;
+  $$('input[data-o]', t).forEach(i => i.onchange = () => { o[i.dataset.o] = i.type === 'number' ? Math.max(2, Math.min(100, +i.value)) : i.value; save('programs'); drawSeatEditor(p); });
+  $('[data-o=dup]', t).onclick = () => { const c = { ...o, id: uid(), x: Math.min(o.x + 3, 100 - o.w), y: Math.min(o.y + 3, 100 - o.h) }; if (c.type === 'seat' && /^\d+$/.test(c.label)) c.label = String(s[k].filter(x => x.type === 'seat').length + 1); s[k].push(c); PG.seatSel[k] = c.id; save('programs'); drawSeatEditor(p); };
+  $('[data-o=del]', t).onclick = () => { s[k] = s[k].filter(x => x !== o); PG.seatSel[k] = null; save('programs'); drawSeatEditor(p); };
+}
+
+/* ---------- modal ---------- */
+function openModal(html) { const m = $('#modal'); $('.box', m).innerHTML = html; m.classList.remove('hidden'); m.onclick = e => { if (e.target === m) closeModal(); }; }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modal .box').innerHTML = ''; }
+
+function verseDialog(sg, it) {
+  const h = hymnById(it.hymnId); const l = getLyrics(h, it.language); if (!l) return;
+  const one = it.cong && oneVerseSeg(sg, it); const cur = Array.isArray(it.verses) ? it.verses : l.verses.map((_, i) => i + 1);
+  openModal(`<h2>Verses to sing – ${esc(hymnRef(h))} ${esc(h.title)}</h2>
+    <p class="muted small">${one ? 'Only one verse is sung in this segment – choose which one.' : 'Untick the verses that will not be sung.'} The booklet prints only the chosen verses and the projector shows only these${l.chorus ? ' (the chorus still follows each verse)' : ''}.</p>
+    <div style="max-height:55vh;overflow:auto">${l.verses.map((v, i) => `<label class="check" style="align-items:flex-start;margin:8px 0"><input type="${one ? 'radio' : 'checkbox'}" name="vs" value="${i + 1}" ${cur.includes(i + 1) ? 'checked' : ''} style="margin-top:3px"><span><b>Verse ${i + 1}</b> – ${esc(flat(v).slice(0, 110))}${flat(v).length > 110 ? '…' : ''}</span></label>`).join('')}</div>
+    <div class="btns" style="margin-top:12px"><button class="btn primary" id="vs-ok">Save</button>${one ? '' : '<button class="btn" id="vs-all">All verses</button>'}<button class="btn" onclick="closeModal()">Cancel</button></div>`);
+  $('#vs-ok').onclick = () => {
+    const sel = $$('#modal input[name=vs]:checked').map(x => +x.value);
+    if (!sel.length) return toast('Choose at least one verse');
+    it.verses = sel.length === l.verses.length && !one ? null : sel; save('programs'); closeModal(); drawSegments();
+  };
+  const all = $('#vs-all'); if (all) all.onclick = () => { it.verses = null; save('programs'); closeModal(); drawSegments(); };
+}
+
+/* ===================== Print outputs ===================== */
+const OUT = {};
+const WAVE_TOP = `<svg class="wave top" viewBox="0 0 148 30" preserveAspectRatio="none"><path d="M0 0H148V9C120 20 95 2 62 10S18 22 0 13Z" fill="#1f4e9c"/><path d="M0 13C18 22 30 14 62 10S120 20 148 9V12C118 25 96 6 62 14S20 26 0 17Z" fill="#3a8fd6" opacity=".7"/></svg>`;
+const WAVE_BOT = `<svg class="wave bot" viewBox="0 0 148 30" preserveAspectRatio="none"><path d="M0 30H148V14C125 6 104 26 70 18S22 6 0 16Z" fill="#1f4e9c"/><path d="M0 16C22 6 40 10 70 18S125 6 148 14V11C122 2 102 22 70 14S20 2 0 12Z" fill="#3a8fd6" opacity=".7"/></svg>`;
+const PAGE_DESIGNS = [['classic', 'Classic – blue bars'], ['wave', 'Wave – blue waves'], ['simple', 'Simple – black & white'], ['frame', 'Frame – blue & gold border'], ['band', 'Band – blue header band'], ['rays', 'Sunrise – blue rays'], ['side', 'Side – blue edge stripe']];
+const designOpts = cur => PAGE_DESIGNS.map(([v, n]) => `<option value="${v}" ${cur === v ? 'selected' : ''}>${n}</option>`).join('');
+const RAYS = `<svg class="rays" viewBox="0 0 148 22" preserveAspectRatio="xMidYMin slice">${Array.from({ length: 13 }, (_, i) => { const t = Math.PI * (1.08 + i * .84 / 12); return `<line x1="${74 + 9 * Math.cos(t)}" y1="${22 + 9 * Math.sin(t)}" x2="${74 + 30 * Math.cos(t)}" y2="${22 + 30 * Math.sin(t)}" stroke="#3a8fd6" stroke-width=".9" stroke-linecap="round" opacity=".55"/>`; }).join('')}</svg>`;
+function deco(design) {
+  if (design === 'frame') return '<div class="frm"></div><i class="crn tl"></i><i class="crn tr"></i><i class="crn bl"></i><i class="crn br"></i>';
+  if (design === 'band') return '<div class="bnd top"></div><div class="bnd bot"></div>';
+  if (design === 'rays') return RAYS + '<div class="rbar"></div>';
+  if (design === 'side') return '<div class="sde"></div>';
+  if (design === 'concert') return '<div class="cbar top"></div><div class="cbar bot"></div>';
+  if (design === 'wave') return WAVE_TOP + WAVE_BOT;
+  if (design === 'simple') return '<div class="rule top"></div><div class="rule bot"></div>';
+  if (design === 'classic') return '<div class="bar top"></div><div class="bar bot"></div>';
+  return '';
+}
+const pageHTML = (cls, design, inner) => { const ft = typeof LK === 'function' ? LK().footer : ''; return `<div class="page ${cls} d-${design}">${deco(design)}${inner}${ft ? `<div class="pfoot">${esc(ft)}</div>` : ''}</div>`; };
+
+/* measuring + flowing content into fixed pages */
+function flowPages(blocks, cls, design, headerFor) {
+  const m = $('#measure'); const pages = [];
+  let page = null, flowEl = null;
+  const start = () => {
+    m.innerHTML = pageHTML(cls, design, `<div class="flow"></div>`); page = m.firstElementChild; flowEl = $('.flow', page);
+    if (headerFor) flowEl.insertAdjacentHTML('beforeend', headerFor(pages.length));
+  };
+  const push = () => { if (page && flowEl.children.length) pages.push(page.outerHTML); };
+  start();
+  for (const b of blocks) {
+    flowEl.insertAdjacentHTML('beforeend', b.html);
+    const fits = flowEl.scrollHeight <= flowEl.clientHeight + 1;
+    if (!fits) {
+      const last = flowEl.lastElementChild;
+      const onlyThis = flowEl.children.length === 1 + (headerFor ? 1 : 0);
+      if (!onlyThis) { last.remove(); push(); start(); flowEl.insertAdjacentHTML('beforeend', b.html); }
+    }
+  }
+  push(); m.innerHTML = '';
+  return pages;
+}
+
+/* ---------- labels ---------- */
+function lyricLabel(sg) {
+  let n = sg.name.replace(/\s*[–-]\s*congregation\b.*$/i, '').replace(/\s*\(congregation\)/i, '').trim();
+  n = n.replace(/hymns$/i, 'Hymn');
+  if (!/hymn/i.test(n)) n += ' Hymn';
+  return n.toUpperCase();
+}
+function perfLang(it) {
+  const parts = []; const vn = verseNote(it); if (vn) parts.push(vn); if (it.language && it.language !== 'English') parts.push(it.language);
+  if (it.performer) parts.push(it.performer);
+  return parts.join(' – ');
+}
+function headerLines(p) { return [p.country, p.apostleArea, p.rectorDistrict, p.congregation].filter(Boolean); }
+function filledSegments(p) { return p.segments.map(sg => ({ ...sg, items: sg.items.filter(it => it.hymnId || it.title) })).filter(sg => sg.items.length); }
+
+/* ---------- programme blocks (A5 + A4) ---------- */
+function progSegHTML(sg) {
+  return `<div class="pseg"><div class="h">${esc(sg.name)}</div>${sg.items.map((it, i) => `<div class="prow"><span class="n">${i + 1}.</span><span class="t">${esc(itemTitle(it))}${perfLang(it) ? ` <i>[${esc(perfLang(it))}]</i>` : ''}</span><span class="r">${esc(itemRef(it))}</span></div>`).join('')}</div>`;
+}
+
+/* ---------- A4 one-page programme ---------- */
+OUT.a4 = p => {
+  const segs = filledSegments(p);
+  if (!segs.length) return toast('Add some hymns first');
+  const cond = condLine(p);
+  const inner = `<div class="a4prog">
+    <div class="hd"><div class="emb"></div><div class="txt"><div class="c">NEW APOSTOLIC CHURCH</div>${[p.apostleArea, p.rectorDistrict, p.congregation].filter(Boolean).map(l => `<div class="a">${esc(l)}</div>`).join('')}</div><div class="emb" style="visibility:hidden"></div></div>
+    <div class="stmt">Programme of hymns for the <b>${esc(p.serviceTitle)}</b> held on ${esc(p.day)}, <b>${fmtDate(p.date, true) || '……………'}</b>${p.time ? ' at ' + esc(fmtTime(p.time)) : ''}${cond ? `,<br>conducted by <b>${esc(cond)}</b>` : ''}.</div>
+    <div class="body">${segs.map(progSegHTML).join('')}</div>
+    <div class="foot">${esc(S.settings.mottoText || '')}</div></div>`;
+  // shrink to fit one page
+  const m = $('#measure'); m.innerHTML = pageHTML('a4p', ['frame', 'band', 'rays', 'side', 'wave'].includes(p.design) ? p.design : 'none', inner);
+  const page = m.firstElementChild; const body = $('.body', page);
+  const fits = () => body.scrollHeight <= body.clientHeight + 1 && body.scrollWidth <= body.clientWidth + 1;
+  const setSize = z => { page.style.setProperty('--ar', z + 'pt'); page.style.setProperty('--ah', z + 'pt'); };
+  let size = 12.5; body.style.columnCount = 1; setSize(size);
+  while (!fits() && size > 10.5) setSize(size -= .25);
+  if (!fits()) { body.style.columnCount = 2; size = 12; setSize(size); while (!fits() && size > 6) setSize(size -= .25); }
+  const html = page.outerHTML; m.innerHTML = '';
+  const nm = `Hymn programme - ${p.serviceTitle} ${p.date || ''}`;
+  showPreview('A4 hymn programme', [html], 'A4 portrait', [{ label: '⬇ PDF', fn: () => pagesToPDF([html], nm), primary: true }, { label: '⬇ Word', fn: () => wordProgramme(p), primary: true }, { label: 'Print', fn: () => doPrint([html], 'A4 portrait') }], 'Download a PDF to share on WhatsApp or print, or a Word file to edit.');
+};
+
+/* ---------- A5 booklet ---------- */
+function buildBooklet(p) {
+  const d = p.design || 'classic'; const segs = filledSegments(p);
+  const cond = condLine(p); const photo = condPhoto(p);
+  // cover
+  const cover = pageHTML('a5', d, `<div class="cover">
+    <div class="l1">${esc(p.country)}</div><div class="l2">${esc(p.apostleArea)}</div>
+    <div class="emb"></div>
+    <div class="l3">${esc(p.rectorDistrict)}</div><div class="l4">${esc(p.congregation)}</div>
+    <div class="ttl">Programme of Hymns for the<span class="big">${esc(p.serviceTitle)}</span></div>
+    ${cond ? `<div class="cond">Conducted by our Dear<br>${esc(cond)}</div>` : ''}
+    ${photo ? `<img class="photo" src="${photo}">` : ''}
+    <div class="date">${fmtDate(p.date, true)}</div><div class="time">${esc(fmtTime(p.time))}</div></div>`);
+  // programme
+  const progPages = flowPages(segs.map(sg => ({ html: progSegHTML(sg) })), 'a5', d, i => `<div class="pg-title">PROGRAMME OF HYMNS${i ? ' (continued)' : ''}</div>`);
+  // lyrics
+  const lyrBlocks = []; const missing = [];
+  for (const sg of segs) {
+    const cong = sg.items.filter(it => it.cong); const many = cong.length > 1;
+    cong.forEach((it, i) => {
+      const h = it.hymnId && hymnById(it.hymnId); const l = chosenLyrics(it);
+      if (!l || !l.total) { missing.push(itemTitle(it)); return; }
+      const head = `<div class="seg-label">${esc(lyricLabel(sg))}${many ? ' ' + (i + 1) : ''}</div><div class="htitle">${esc(h.title)} ${esc(hymnRef(h))}${l.lang !== 'English' ? ` [${esc(l.lang)}]` : ''}</div>`;
+      const multi = l.total > 1;
+      const vs = l.list.map(v => `<div class="vs">${multi ? `<span class="vl">Verse ${v.n}</span>` : ''}${esc(flat(v.text))}</div>`);
+      const ch = l.chorus ? `<div class="vs ch"><span class="vl">Chorus</span>${esc(flat(l.chorus))}</div>` : '';
+      vs.forEach((v, vi) => lyrBlocks.push({ html: vi === 0 ? `<div class="hymn">${head}${v}${ch}</div>` : `<div class="hymn">${v}</div>` }));
+    });
+  }
+  const lyrPages = flowPages(lyrBlocks, 'a5', d);
+  // seating
+  let seatPages = [];
+  if (p.includeSeating) {
+    const s = p.seating; const blk = [];
+    const list = t => { const names = String(t || '').split('\n').map(x => x.trim()).filter(Boolean); return names.length ? `<div class="seat-list">${names.map((n, i) => `<div>${i + 1}. ${esc(n)}</div>`).join('')}</div>` : ''; };
+    if (s.vestryList || s.vestry.length) blk.push({ html: `<div class="seat-page"><h4>Sitting arrangement in the Vestry</h4>${list(s.vestryList)}${s.vestry.length ? `<div class="diagram" style="width:78%;margin:0 auto">${diagramHTML(s.vestry)}</div>` : ''}</div>` });
+    if (s.churchList || s.church.length) blk.push({ html: `<div class="seat-page"><h4>Sitting arrangement in Church</h4>${list(s.churchList)}${s.church.length ? `<div class="diagram" style="width:92%;margin:0 auto">${diagramHTML(s.church)}</div>` : ''}</div>` });
+    seatPages = flowPages(blk, 'a5', d);
+  }
+  const notes = pageHTML('a5', d, `<div class="flow notes"><h4>NOTES</h4>${'<div class="ln"></div>'.repeat(17)}</div>`);
+  const bc = p.backCover || 'notes';
+  const back = bc === 'notes' ? notes : bc === 'motto' && S.settings.motto ? pageHTML('a5', d, `<div class="back"><img class="motto" src="${S.settings.motto}"></div>`) : pageHTML('a5', d, `<div class="back"><div class="emb"></div></div>`);
+  const pages = [cover, ...progPages, ...lyrPages, ...seatPages];
+  while ((pages.length + 1) % 4) pages.push(notes);
+  pages.push(back);
+  return { pages, missing };
+}
+function impose(pages, which = 'all') {
+  const n = pages.length, out = [];
+  const half = i => `<div class="half">${pages[i - 1]}</div>`;
+  for (let s = 0; s < n / 4; s++) {
+    const front = `<div class="page a4l">${half(n - 2 * s)}${half(2 * s + 1)}</div>`;
+    const back = `<div class="page a4l">${half(2 * s + 2)}${half(n - 2 * s - 1)}</div>`;
+    if (which !== 'backs') out.push(front);
+    if (which !== 'fronts') out.push(back);
+  }
+  return out;
+}
+OUT.a5 = p => {
+  if (!filledSegments(p).length) return toast('Add some hymns first');
+  const { pages, missing } = buildBooklet(p);
+  const sheets = pages.length / 4;
+  const note = `${pages.length} pages on ${sheets} A4 sheet${sheets > 1 ? 's' : ''} printed on both sides.` +
+    (missing.length ? ` <b style="color:#a15c00">No lyrics found for: ${missing.map(esc).join(', ')}.</b>` : '') +
+    `<br><b>WhatsApp / print shop:</b> “PDF – A5 pages”. <b>To print and fold yourself:</b> “PDF – printer layout”, then print it on A4, both sides, flip on short edge, Actual size, and fold the stack in half.` +
+    ` Printer without duplex: print the odd pages, put the stack back in the tray, then the even pages.`;
+  const nm = `Booklet - ${p.serviceTitle} ${p.date || ''}`;
+  showPreview('A5 folded booklet', pages, 'A5 portrait', [
+    { label: '⬇ PDF – A5 pages', fn: () => pagesToPDF(pages, nm), primary: true },
+    { label: '⬇ PDF – printer layout (fold)', fn: () => pagesToPDF(impose(pages), nm + ' (printer layout)'), primary: true },
+    { label: '⬇ Word', fn: () => wordBooklet(p), primary: true },
+    { label: 'Print booklet (both sides)', fn: () => doPrint(impose(pages), 'A4 landscape') },
+    { label: 'Front sides only', fn: () => doPrint(impose(pages, 'fronts'), 'A4 landscape') },
+    { label: 'Back sides only', fn: () => doPrint(impose(pages, 'backs'), 'A4 landscape') },
+    { label: 'Show printer layout', fn: () => showPreview('A5 booklet – printer layout', impose(pages), 'A4 landscape', [{ label: '⬇ PDF – printer layout', fn: () => pagesToPDF(impose(pages), nm + ' (printer layout)'), primary: true }, { label: 'Print booklet (both sides)', fn: () => doPrint(impose(pages), 'A4 landscape') }, { label: '← Reading order', fn: () => OUT.a5(p) }], 'Each A4 sheet holds two booklet pages; sheet sides alternate front / back. Print on both sides, flip on short edge, then fold.') },
+  ], note);
+};
+
+/* ---------- conductor's copy ---------- */
+OUT.cond = p => {
+  const segs = filledSegments(p); if (!segs.length) return toast('Add some hymns first');
+  const head = i => i ? '' : `<div style="text-align:center;margin-bottom:3mm"><div style="font-weight:800;font-size:14pt;color:#163a75">CONDUCTOR’S COPY</div>
+     <div>${esc(p.serviceTitle)} · ${esc(p.day)} ${fmtDate(p.date)} ${esc(fmtTime(p.time))}</div><div class="small">${esc(headerLines(p).slice(1).join(' · '))}${condLine(p) ? ' · Conducted by ' + esc(condLine(p)) : ''}</div></div>`;
+  const blocks = segs.map(sg => ({
+    html: `<div><div class="sh">${esc(sg.name)}<span>${sg.mode === 'choice' ? 'Officiant chooses one' : sg.mode === 'communion' ? 'Sing in order until communion ends' : ''}</span></div>
+    <table><tr><th style="width:6%">#</th><th style="width:13%">Source</th><th>Title</th><th style="width:22%">Performer / language</th><th style="width:12%">Verses</th><th style="width:16%">Notes</th></tr>
+    ${sg.items.map((it, i) => { const h = it.hymnId && hymnById(it.hymnId); const l = h && getLyrics(h, it.language); return `<tr><td>${i + 1}</td><td><b>${esc(itemRef(it))}</b></td><td>${esc(itemTitle(it))}${h && h.composer && h.source !== 'Leaflet' ? `<br><span class="small">${esc(h.composer)}</span>` : ''}</td><td>${esc(perfLang(it) || '')}</td><td>${l ? (verseNote(it) || 'all ' + l.verses.length) + (l.chorus ? ' + chorus' : '') : '–'}</td><td></td></tr>`; }).join('')}</table></div>`
+  }));
+  const m = $('#measure'); const pages = []; let cur = null;
+  const start = () => { m.innerHTML = `<div class="page a4p"><div class="cond-copy">${head(pages.length)}</div></div>`; cur = $('.cond-copy', m); };
+  start();
+  for (const b of blocks) { cur.insertAdjacentHTML('beforeend', b.html); if (cur.scrollHeight > cur.clientHeight + 1 && cur.children.length > 2) { cur.lastElementChild.remove(); pages.push(m.innerHTML); start(); cur.insertAdjacentHTML('beforeend', b.html); } }
+  pages.push(m.innerHTML); m.innerHTML = '';
+  showPreview('Conductor’s copy', pages, 'A4 portrait', [{ label: '⬇ PDF', fn: () => pagesToPDF(pages, `Conductor copy - ${p.serviceTitle} ${p.date || ''}`), primary: true }, { label: '⬇ Word', fn: () => wordConductor(p), primary: true }, { label: 'Print', fn: () => doPrint(pages, 'A4 portrait') }]);
+};
+
+/* ---------- A4 score booklet (pdf-lib) ---------- */
+// Builds an A4 PDF: optional cover with contents, then each hymn's music cut from the book PDF
+// (only the part between its title and the next hymn's title), each hymn starting on a new page.
+async function buildScorePDF(entries, cover) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const out = await PDFDocument.create(); const cache = {};
+  const A4 = [595.28, 841.89], M = 22;
+  const getSrc = async k => { if (!cache[k]) { const blob = await IDB.get(k, 'files'); if (!blob && DATA.pdfs && DATA.pdfs[k]) { cache[k] = await PDFDocument.load(b64ToBytes(await bookB64(k)), { ignoreEncryption: true }); return cache[k]; } if (!blob) throw new Error('The PDF “' + k + '” is not loaded. ' + SCORE_HINT); cache[k] = await PDFDocument.load(await blob.arrayBuffer(), { ignoreEncryption: true }); } return cache[k]; };
+  let coverPage = null;
+  if (cover) coverPage = out.addPage(A4);
+  const contents = [];
+  for (const e of entries) {
+    const sc = e.h.score; const src = await getSrc(sc.file);
+    let page = null, y = 0; contents.push({ e, page: out.getPageCount() + 1 });
+    for (let pn = sc.from; pn <= sc.to; pn++) {
+      if (pn < 1 || pn > src.getPageCount()) continue;
+      const sp = src.getPage(pn - 1); const { width: W, height: H } = sp.getSize();
+      const topF = pn === sc.from ? (sc.top || 0) : 0, botF = pn === sc.to ? (sc.bottom ?? 1) : 1;
+      if (botF - topF < 0.08) continue;
+      const box = { left: 0, right: W, top: H * (1 - topF), bottom: H * (1 - botF) };
+      const emb = await out.embedPage(sp, box);
+      const scale = Math.min((A4[0] - 2 * M) / W, 1.05); const fh = (box.top - box.bottom) * scale;
+      if (!page || y - fh < M) { page = out.addPage(A4); y = A4[1] - M; }
+      page.drawPage(emb, { x: (A4[0] - W * scale) / 2, y: y - fh, width: W * scale, height: fh });
+      y -= fh + 4;
+    }
+  }
+  if (coverPage) {
+    const fb = await out.embedFont(StandardFonts.HelveticaBold), f = await out.embedFont(StandardFonts.Helvetica);
+    let y = 790; const ctr = (t, font, size, col = rgb(0, 0, 0)) => { const w = font.widthOfTextAtSize(t, size); coverPage.drawText(t, { x: (A4[0] - w) / 2, y, size, font, color: col }); y -= size + 6; };
+    const clean = t => String(t || '').replace(/[^\x20-\x7E -ÿ]/g, '');
+    ctr('NEW APOSTOLIC CHURCH', fb, 20, rgb(.09, .23, .46)); cover.lines.forEach(l => ctr(clean(l), f, 12));
+    y -= 10; ctr(clean(cover.title), fb, 15); if (cover.sub) ctr(clean(cover.sub), f, 12); y -= 16;
+    let lastSg = null;
+    for (const c of contents) {
+      if (y < 50) break;
+      if (c.e.sg && c.e.sg !== lastSg) { coverPage.drawText(clean(c.e.sg.name.toUpperCase()), { x: 60, y, size: 11, font: fb, color: rgb(.09, .23, .46) }); y -= 16; lastSg = c.e.sg; }
+      coverPage.drawText(clean(`${hymnRef(c.e.h)}   ${c.e.h.title}`).slice(0, 72), { x: 72, y, size: 10.5, font: f });
+      coverPage.drawText('p. ' + c.page, { x: 505, y, size: 10.5, font: f }); y -= 15;
+    }
+  }
+  return out.save();
+}
+async function singleScore(h) {
+  // the score on its own page size (NEH = A5, others as printed), so it fills the printable area
+  try { toast('Preparing score…'); const { PDFDocument } = PDFLib; const sc = h.score; const src = await scoreSrc({}, sc.file); const out = await PDFDocument.create();
+    const idx = []; for (let pn = sc.from; pn <= sc.to; pn++) if (pn >= 1 && pn <= src.getPageCount()) idx.push(pn - 1);
+    for (const i of idx) { const sp = src.getPage(i); const { width: sw, height: sh } = sp.getSize();
+      if (sw >= 400) { const [pg] = await out.copyPages(src, [i]); out.addPage(pg); continue; }
+      // small book pages (NEH) are enlarged onto A5 so the music fills the printable area
+      const A5 = [419.53, 595.28], m = 16; const bb = (DATA.bbox && DATA.bbox[sc.file] && DATA.bbox[sc.file][i]) || [0, 0, 1, 1];
+      const box = { left: sw * bb[0], right: sw * bb[2], top: sh * (1 - bb[1]), bottom: sh * (1 - bb[3]) }; const cw = box.right - box.left, ch = box.top - box.bottom;
+      const k = Math.min((A5[0] - 2 * m) / cw, (A5[1] - 2 * m) / ch); const emb = await out.embedPage(sp, box); const pg = out.addPage(A5);
+      pg.drawPage(emb, { x: (A5[0] - cw * k) / 2, y: (A5[1] - ch * k) / 2, width: cw * k, height: ch * k }); }
+    downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), `${hymnRef(h)} - ${h.title}.pdf`); }
+  catch (e) { toast(e.message, 6000); }
+}
+OUT.score = async p => {
+  await refreshFiles();
+  const segs = filledSegments(p); const list = [], missing = [], noPdf = new Set();
+  segs.forEach(sg => sg.items.forEach(it => {
+    const h = it.hymnId && hymnById(it.hymnId);
+    if (h && h.score) { list.push({ sg, it, h }); if (!LIBFILES.includes(h.score.file) && !(DATA.pdfs && DATA.pdfs[h.score.file])) noPdf.add(h.score.file); }
+    else missing.push(itemTitle(it));
+  }));
+  openModal(`<h2>A4 score booklet</h2>
+    <p>${list.length} of ${list.length + missing.length} hymns have music in the library.</p>
+    ${noPdf.size ? `<p class="small" style="color:#b3261e"><b>Book PDF not loaded yet: ${[...noPdf].map(esc).join(', ')}.</b> ${SCORE_HINT}</p>` : ''}
+    ${missing.length ? `<p class="small" style="color:#a15c00"><b>No music linked:</b> ${missing.map(esc).join(', ')}</p>` : ''}
+    <label class="check"><input type="checkbox" id="sc-cover" checked> Cover page with the programme order and page numbers</label>
+    <label class="check"><input type="checkbox" id="sc-choice" checked> Include every option in “officiant chooses” segments</label>
+    <label class="check"><input type="checkbox" id="sc-cong"> Include congregation hymns</label>
+    <div class="btns" style="margin-top:12px"><button class="btn primary" id="sc-go" ${list.length && !noPdf.size ? '' : 'disabled'}>Create PDF</button><button class="btn" onclick="closeModal()">Close</button></div>`);
+  $('#sc-go').onclick = async () => {
+    try {
+      $('#sc-go').textContent = 'Working…'; $('#sc-go').disabled = true;
+      let use = $('#sc-choice').checked ? list : list.filter(x => x.sg.mode !== 'choice' || x.sg.items.filter(i => i.hymnId || i.title)[0] === x.it);
+      if (!$('#sc-cong').checked) use = use.filter(x => !x.it.cong);
+      if (!use.length) throw new Error('Nothing to include – tick “Include congregation hymns”.');
+      const bytes = await buildScorePDF(use, $('#sc-cover').checked ? { lines: headerLines(p).slice(1), title: 'Score booklet – ' + p.serviceTitle, sub: `${p.day} ${fmtDate(p.date)}${p.time ? ' · ' + fmtTime(p.time) : ''}` } : null);
+      downloadBlob(new Blob([bytes], { type: 'application/pdf' }), `Score booklet - ${p.serviceTitle} ${p.date || ''}.pdf`);
+      closeModal(); toast('Score booklet downloaded');
+    } catch (e) { console.error(e); toast('Could not build the PDF: ' + e.message, 6000); $('#sc-go').textContent = 'Create PDF'; $('#sc-go').disabled = false; }
+  };
+};
+
+/* ---------- preview + print ---------- */
+function showPreview(title, pages, size, actions, note = '') {
+  openModal(`<div class="row" style="align-items:center;margin-bottom:10px"><h2 style="margin:0">${esc(title)}</h2><button class="btn shrink" onclick="closeModal()">Close</button></div>
+    ${note ? `<p class="small muted" style="margin-top:0">${note}</p>` : ''}
+    <div class="btns" style="margin-bottom:10px">${actions.map((a, i) => `<button class="btn ${a.primary ? 'primary' : ''}" data-act="${i}">${esc(a.label)}</button>`).join('')}</div>
+    <div id="preview-area">${pages.map(h => `<div class="scaler">${h}</div>`).join('')}</div>`);
+  $$('[data-act]').forEach(b => b.onclick = () => actions[+b.dataset.act].fn());
+  const area = $('#preview-area'); const first = $('.page', area);
+  if (first) {
+    const fit = () => { const w = first.offsetWidth; const sc = Math.min(1, (area.clientWidth - 32) / w); $$('.scaler', area).forEach(s => { s.style.transform = `scale(${sc})`; s.style.height = (s.firstElementChild.offsetHeight * sc) + 'px'; s.style.width = (w * sc) + 'px'; s.style.transformOrigin = 'top left'; }); };
+    fit(); setTimeout(fit, 50);
+  }
+}
+function doPrint(pages, size) {
+  $('#page-size').textContent = `@page{size:${size};margin:0}`;
+  $('#print-root').innerHTML = pages.join('');
+  const imgs = $$('#print-root img'); let pending = imgs.filter(i => !i.complete).length;
+  const go = () => setTimeout(() => window.print(), 120);
+  if (!pending) return go();
+  imgs.forEach(i => { if (!i.complete) i.onload = i.onerror = () => { if (--pending === 0) go(); }; });
+}
+window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
+
+/* ===================== Exports: PDF, Word, PowerPoint ===================== */
+const MM = 96 / 25.4, PT = 72 / 25.4;
+const PAGE_MM = { a4p: [210, 297], a4l: [297, 210], a5: [148, 210] };
+const xmlEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+const safeName = s => String(s || 'export').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
+const b64ToBytes = b64 => { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+const dataURLBytes = d => b64ToBytes(d.split(',')[1]);
+function busy(on, msg = 'Preparing file…') { if (on) toast(msg, 60000); else $('#toast').classList.remove('show'); }
+
+/* ---------- HTML page -> image (for PDF export) ---------- */
+let _cssCache = null;
+function exportCSS() {
+  _cssCache = $$('style').filter(s => s.id !== 'page-size').map(s => s.textContent).join('\n');
+  const mask = getComputedStyle(document.documentElement).getPropertyValue('--logo-mask');
+  return _cssCache + `\n:root,.xp{--logo-mask:${mask}} .xp{margin:0;padding:0;background:#fff}`;
+}
+async function htmlToCanvas(html, wPx, hPx, scale, transparent = false) {
+  const holder = document.createElement('div'); holder.className = 'xp'; holder.innerHTML = typeof inlineBlobs === 'function' ? inlineBlobs(html) : html; if (transparent) holder.style.background = 'transparent';
+  $$('.fit', holder).forEach(f => { }); // already sized
+  const body = new XMLSerializer().serializeToString(holder);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${wPx * scale}" height="${hPx * scale}" viewBox="0 0 ${wPx} ${hPx}"><foreignObject x="0" y="0" width="${wPx}" height="${hPx}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${xmlEsc(exportCSS())}</style>${body}</div></foreignObject></svg>`;
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('page could not be drawn')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });
+  const c = document.createElement('canvas'); c.width = Math.round(wPx * scale); c.height = Math.round(hPx * scale);
+  const x = c.getContext('2d'); if (!transparent) { x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); } x.drawImage(img, 0, 0, c.width, c.height);
+  return c;
+}
+function pageKind(html) { return /class="page a4l/.test(html) ? 'a4l' : /class="page a4p/.test(html) ? 'a4p' : 'a5'; }
+async function pagesToPDF(pages, fileName) {
+  busy(true, 'Making PDF…');
+  try {
+    const doc = await PDFLib.PDFDocument.create();
+    for (const html of pages) {
+      const k = pageKind(html); const [w, h] = PAGE_MM[k];
+      const c = await htmlToCanvas(html, w * MM, h * MM, 2.6);
+      const jpg = await doc.embedJpg(dataURLBytes(c.toDataURL('image/jpeg', 0.9)));
+      const pg = doc.addPage([w * PT, h * PT]); pg.drawImage(jpg, { x: 0, y: 0, width: w * PT, height: h * PT });
+    }
+    if (EMBED.cur && ['programs', 'concerts'].includes(CUR_VIEW)) { doc.setSubject(embedString()); doc.setCreator(EDITION.name); }
+    downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), safeName(fileName) + '.pdf');
+    busy(false); toast('PDF downloaded');
+  } catch (e) { busy(false); console.error(e); toast('Could not make the PDF: ' + e.message, 6000); }
+}
+
+/* ---------- tiny ZIP writer (stored) ---------- */
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC_T[(c ^ u[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function makeZip(files) {
+  const enc = new TextEncoder(); const parts = [], central = []; let off = 0;
+  for (const f of files) {
+    const name = enc.encode(f.name); const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data; const crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true); h.setUint16(26, name.length, true);
+    parts.push(new Uint8Array(h.buffer), name, data);
+    const c = new DataView(new ArrayBuffer(46));
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true);
+    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    central.push(new Uint8Array(c.buffer), name);
+    off += 30 + name.length + data.length;
+  }
+  const csize = central.reduce((a, b) => a + b.length, 0);
+  const e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, csize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...central, new Uint8Array(e.buffer)]);
+}
+
+/* ---------- Word (.docx) builder ---------- */
+class Docx {
+  constructor(pageMM, marginMM = 18) { this.page = pageMM; this.margin = marginMM; this.body = []; this.media = []; this.pid = 1; }
+  tw(mm) { return Math.round(mm * 56.6929); }
+  run(text, o = {}) {
+    const pr = `<w:rPr><w:rFonts w:ascii="${o.font || 'Century Gothic'}" w:hAnsi="${o.font || 'Century Gothic'}" w:cs="${o.font || 'Century Gothic'}"/>${o.bold ? '<w:b/>' : ''}${o.italic ? '<w:i/>' : ''}${o.caps ? '<w:caps/>' : ''}${o.underline ? '<w:u w:val="single"/>' : ''}${o.color ? `<w:color w:val="${o.color}"/>` : ''}<w:sz w:val="${Math.round((o.size || 11) * 2)}"/></w:rPr>`;
+    return String(text).split('\n').map((t, i) => `${i ? '<w:r><w:br/></w:r>' : ''}<w:r>${pr}<w:t xml:space="preserve">${xmlEsc(t)}</w:t></w:r>`).join('');
+  }
+  tab() { return '<w:r><w:tab/></w:r>'; }
+  p(runs, o = {}) {
+    const tabs = o.tabs ? `<w:tabs>${o.tabs.map(t => `<w:tab w:val="${t.align || 'left'}" w:pos="${this.tw(t.mm)}"/>`).join('')}</w:tabs>` : '';
+    const pPr = `<w:pPr>${o.pageBreak ? '<w:pageBreakBefore/>' : ''}${o.keepNext ? '<w:keepNext/>' : ''}${tabs}${o.border ? `<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="${o.border}"/></w:pBdr>` : ''}<w:spacing w:before="${Math.round((o.before || 0) * 20)}" w:after="${Math.round((o.after ?? 4) * 20)}" w:line="${o.line || 252}" w:lineRule="auto"/>${o.indent ? `<w:ind w:left="${this.tw(o.indent)}" w:hanging="${this.tw(o.hanging || 0)}"/>` : ''}<w:jc w:val="${o.align || 'left'}"/></w:pPr>`;
+    this.body.push(`<w:p>${pPr}${Array.isArray(runs) ? runs.join('') : runs}</w:p>`);
+  }
+  text(t, ro = {}, po = {}) { this.p(this.run(t, ro), po); }
+  pageBreak() { this.body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>'); }
+  sectPr() { const [w, h] = this.page, m = this.tw(this.margin); return `<w:sectPr><w:pgSz w:w="${this.tw(w)}" w:h="${this.tw(h)}"${w > h ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${m}" w:right="${m}" w:bottom="${m}" w:left="${m}" w:header="400" w:footer="400" w:gutter="0"/><w:cols w:num="${this.cols || 1}" w:space="${this.tw(5)}"${(this.cols || 1) > 1 ? ' w:sep="1"' : ''}/></w:sectPr>`; }
+  sectionBreak(nextCols = 1) { this.body.push(`<w:p><w:pPr>${this.sectPr()}</w:pPr></w:p>`); this.cols = nextCols; }
+  image(bytes, type, wMM, hMM) {
+    const id = this.media.length + 1; const rid = 'rIdImg' + id; this.media.push({ name: `image${id}.${type}`, bytes, rid });
+    const cx = Math.round(wMM * 36000), cy = Math.round(hMM * 36000); const n = this.pid++;
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="Picture ${n}"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${n}" name="image${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  }
+  table(rows, widthsMM, o = {}) {
+    const grid = widthsMM.map(w => `<w:gridCol w:w="${this.tw(w)}"/>`).join('');
+    const tr = rows.map((r, ri) => `<w:tr>${r.map((cell, ci) => `<w:tc><w:tcPr><w:tcW w:w="${this.tw(widthsMM[ci])}" w:type="dxa"/>${ri === 0 && o.header ? '<w:shd w:val="clear" w:color="auto" w:fill="E8EEF8"/>' : ''}</w:tcPr><w:p><w:pPr><w:spacing w:before="20" w:after="20"/></w:pPr>${this.run(cell, { size: o.size || 9.5, bold: ri === 0 && o.header })}</w:p></w:tc>`).join('')}</w:tr>`).join('');
+    const b = 'w:val="single" w:sz="4" w:space="0" w:color="9AA6BB"';
+    this.body.push(`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders><w:top ${b}/><w:left ${b}/><w:bottom ${b}/><w:right ${b}/><w:insideH ${b}/><w:insideV ${b}/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${tr}</w:tbl>`);
+    this.p('', { after: 2 });
+  }
+  blob() {
+    const doc = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${this.body.join('')}${this.sectPr()}</w:body></w:document>`;
+    const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${this.media.map(x => `<Relationship Id="${x.rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${x.name}"/>`).join('')}</Relationships>`;
+    const types = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
+    const root = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`;
+    const emb = EMBED.cur && ['programs', 'concerts'].includes(CUR_VIEW) ? [{ name: 'nac/programme.json', data: JSON.stringify(EMBED.cur) }] : [];
+    return makeZip([{ name: '[Content_Types].xml', data: emb.length ? types.replace('<Default Extension="xml"', '<Default Extension="json" ContentType="application/json"/><Default Extension="xml"') : types }, { name: '_rels/.rels', data: root }, { name: 'word/document.xml', data: doc }, { name: 'word/_rels/document.xml.rels', data: rels }, ...this.media.map(x => ({ name: 'word/media/' + x.name, data: x.bytes })), ...emb]);
+  }
+}
+/* coloured logo as PNG bytes (logo is used as a mask) */
+async function logoPNG(color = '#1f4e9c', px = 400) {
+  const img = new Image(); await new Promise((r, j) => { img.onload = r; img.onerror = j; img.src = S.settings.logo || DATA.emblem; });
+  const sc = px / Math.max(img.width, img.height); const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0, c.width, c.height); x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, c.width, c.height);
+  return { url: c.toDataURL('image/png'), ratio: c.height / c.width };
+}
+let NAVY = '163A75', BLUE = '1F4E9C';
+
+async function wordProgramme(p) {
+  const d = new Docx([210, 297], 16); const lg = await logoPNG();
+  const segs = filledSegments(p); const cond = condLine(p);
+  d.p([d.image(dataURLBytes(lg.url), 'png', 16, 16 * lg.ratio)], { align: 'center', after: 2 });
+  d.text('NEW APOSTOLIC CHURCH', { bold: true, size: 18, color: NAVY, font: 'Georgia' }, { align: 'center', after: 0 });
+  [p.apostleArea, p.rectorDistrict, p.congregation].filter(Boolean).forEach(l => d.text(l, { bold: true, size: 11 }, { align: 'center', after: 0 }));
+  d.p([d.run('Programme of hymns for the '), d.run(p.serviceTitle, { bold: true, color: NAVY }), d.run(` held on ${p.day}, `), d.run(fmtDate(p.date) || '……………', { bold: true }), d.run(p.time ? ' at ' + fmtTime(p.time) : ''), d.run(cond ? ', conducted by ' : '.'), cond ? d.run(cond + '.', { bold: true, color: NAVY }) : ''], { align: 'center', before: 10, after: 10, border: BLUE });
+  const tabs = [{ mm: 7 }, { mm: 178, align: 'right' }];
+  segs.forEach(sg => {
+    d.text(sg.name.toUpperCase(), { bold: true, size: 10.5 }, { before: 6, after: 1, keepNext: true, border: 'B8C3D8' });
+    sg.items.forEach((it, i) => d.p([d.run(`${i + 1}.`, { size: 10.5 }), d.tab(), d.run(itemTitle(it), { size: 10.5 }), perfLang(it) ? d.run(`  [${perfLang(it)}]`, { size: 10.5, italic: true }) : '', d.tab(), d.run(itemRef(it), { size: 10.5, bold: true })], { tabs, after: 0 }));
+  });
+  if (S.settings.mottoText) d.text(S.settings.mottoText, { size: 8, color: '666666' }, { align: 'center', before: 14 });
+  downloadBlob(d.blob(), safeName(`Hymn programme - ${p.serviceTitle} ${p.date || ''}`) + '.docx'); toast('Word file downloaded');
+}
+async function wordBooklet(p) {
+  busy(true, 'Making Word booklet…');
+  try {
+    const d = new Docx([148, 210], 13); const lg = await logoPNG(); const segs = filledSegments(p); const cond = condLine(p); const photo = condPhoto(p);
+    const C = (t, o = {}, po = {}) => d.text(t, o, { align: 'center', after: 2, ...po });
+    C(p.country, { bold: true, size: 12, font: 'Georgia' }, { before: 10 }); C(p.apostleArea, { bold: true, size: 11, font: 'Georgia' });
+    d.p([d.image(dataURLBytes(lg.url), 'png', 24, 24 * lg.ratio)], { align: 'center', before: 6, after: 6 });
+    C(p.rectorDistrict, { bold: true, size: 13 }); C(p.congregation, { bold: true, size: 13 });
+    C('Programme of Hymns for the', { bold: true, size: 12 }, { before: 12 }); C(p.serviceTitle.toUpperCase(), { bold: true, size: 14, color: NAVY });
+    if (cond) { C('Conducted by our Dear', { italic: true, bold: true, size: 11, font: 'Georgia' }, { before: 10 }); C(cond, { italic: true, bold: true, size: 11, font: 'Georgia' }); }
+    if (photo) d.p([d.image(dataURLBytes(photo), 'jpeg', 34, 34)], { align: 'center', before: 8 });
+    C(fmtDate(p.date), { bold: true, size: 13 }, { before: 16 }); C(fmtTime(p.time), { bold: true, size: 12 });
+    d.text('PROGRAMME OF HYMNS', { bold: true, size: 12, color: NAVY }, { align: 'center', pageBreak: true, after: 6 });
+    const tabs = [{ mm: 6 }, { mm: 122, align: 'right' }];
+    segs.forEach(sg => {
+      d.text(sg.name.toUpperCase(), { bold: true, size: 9 }, { before: 4, after: 1, keepNext: true, border: 'B8C3D8' });
+      sg.items.forEach((it, i) => d.p([d.run(`${i + 1}.`, { size: 9 }), d.tab(), d.run(itemTitle(it), { size: 9 }), perfLang(it) ? d.run(` [${perfLang(it)}]`, { size: 9, italic: true }) : '', d.tab(), d.run(itemRef(it), { size: 9, bold: true })], { tabs, after: 0 }));
+    });
+    let first = true;
+    for (const sg of segs) {
+      const cong = sg.items.filter(it => it.cong); const many = cong.length > 1;
+      cong.forEach((it, i) => {
+        const h = it.hymnId && hymnById(it.hymnId); const l = chosenLyrics(it); if (!l || !l.total) return;
+        d.text(lyricLabel(sg) + (many ? ' ' + (i + 1) : ''), { bold: true, size: 11, color: BLUE }, { align: 'center', keepNext: true, pageBreak: first, before: first ? 0 : 10, after: 0 }); first = false;
+        d.text(`${h.title} ${hymnRef(h)}${l.lang !== 'English' ? ' [' + l.lang + ']' : ''}`.toUpperCase(), { bold: true, size: 11, color: BLUE }, { align: 'center', keepNext: true, after: 4 });
+        const multi = l.total > 1;
+        l.list.forEach((vv, vi) => {
+          if (multi) d.text('Verse ' + vv.n, { bold: true, size: 10 }, { keepNext: true, after: 0 });
+          d.text(flat(vv.text), { size: 10 }, { align: 'both', after: 5 });
+          if (vi === 0 && l.chorus) { d.text('Chorus', { bold: true, italic: true, size: 10 }, { keepNext: true, after: 0 }); d.text(flat(l.chorus), { bold: true, italic: true, size: 10 }, { align: 'both', after: 5 }); }
+        });
+      });
+    }
+    if (p.includeSeating) {
+      const s = p.seating; const names = t => String(t || '').split('\n').map(x => x.trim()).filter(Boolean);
+      const part = async (title, list, items, wPct) => {
+        d.text(title, { bold: true, size: 11, font: 'Georgia' }, { align: 'center', after: 3 });
+        names(list).forEach((n, i) => d.text(`${i + 1}. ${n}`, { size: 9, bold: true }, { after: 0 }));
+        if (items.length) {
+          const wmm = 120 * wPct, hmm = wmm * .75;
+          const c = await htmlToCanvas(`<div class="seat-page" style="width:${wmm}mm;height:${hmm}mm;background:#fff"><div class="diagram" style="width:100%">${diagramHTML(items)}</div></div>`, wmm * MM, hmm * MM, 3);
+          d.p([d.image(dataURLBytes(c.toDataURL('image/png')), 'png', wmm, hmm)], { align: 'center', before: 4, after: 6 });
+        }
+      };
+      d.pageBreak();
+      if (s.vestryList || s.vestry.length) await part('Sitting arrangement in the Vestry', s.vestryList, s.vestry, .75);
+      if (s.churchList || s.church.length) await part('Sitting arrangement in Church', s.churchList, s.church, .95);
+    }
+    d.text('NOTES', { bold: true, size: 11, color: BLUE, underline: true }, { align: 'center', pageBreak: true, after: 8 });
+    for (let i = 0; i < 16; i++) d.p('', { border: '9BB0D6', after: 10 });
+    downloadBlob(d.blob(), safeName(`Booklet - ${p.serviceTitle} ${p.date || ''}`) + '.docx');
+    busy(false); toast('Word booklet downloaded (A5 pages in reading order)');
+  } catch (e) { busy(false); console.error(e); toast('Could not make the Word file: ' + e.message, 6000); }
+}
+function wordConductor(p) {
+  const d = new Docx([210, 297], 14);
+  d.text('CONDUCTOR’S COPY', { bold: true, size: 15, color: NAVY }, { align: 'center', after: 0 });
+  d.text(`${p.serviceTitle} · ${p.day} ${fmtDate(p.date)} ${fmtTime(p.time)}`, { size: 11 }, { align: 'center', after: 0 });
+  d.text(headerLines(p).slice(1).join(' · ') + (condLine(p) ? ' · Conducted by ' + condLine(p) : ''), { size: 9 }, { align: 'center', after: 8 });
+  filledSegments(p).forEach(sg => {
+    d.p([d.run(sg.name.toUpperCase(), { bold: true, size: 11, color: NAVY }), d.run(sg.mode === 'choice' ? '   Officiant chooses one' : sg.mode === 'communion' ? '   Sing in order until communion ends' : '', { size: 9, color: 'A15C00' })], { before: 6, after: 2, keepNext: true });
+    d.table([['#', 'Source', 'Title', 'Performer / language', 'Verses', 'Notes'], ...sg.items.map((it, i) => { const h = it.hymnId && hymnById(it.hymnId); const l = h && getLyrics(h, it.language); return [String(i + 1), itemRef(it), itemTitle(it) + (h && h.composer && h.source !== 'Leaflet' ? '\n' + h.composer : ''), perfLang(it), l ? (verseNote(it) || 'all ' + l.verses.length) + (l.chorus ? ' + chorus' : '') : '–', '']; })], [9, 24, 62, 38, 19, 30], { header: true });
+  });
+  downloadBlob(d.blob(), safeName(`Conductor copy - ${p.serviceTitle} ${p.date || ''}`) + '.docx'); toast('Word file downloaded');
+}
+
+/* ---------- slides: PowerPoint + PDF ---------- */
+function measureSlide(s) { // returns rendered stage (sized) for a slide
+  const m = $('#measure'); m.innerHTML = `<div class="stage">${slideHTML(s)}</div>`; const st = m.firstElementChild; fitStage(st); bindTools(st); return st;
+}
+async function slidesPPTX(deck, name) {
+  busy(true, 'Making PowerPoint…');
+  try {
+    const pptx = new PptxGenJS(); if (SW > 1440) { pptx.defineLayout({ name: 'NAC169', width: 13.333, height: 7.5 }); pptx.layout = 'NAC169'; } else pptx.layout = 'LAYOUT_4x3'; pptx.title = name;
+    const L = SL(), hex = c => String(c || '#000000').replace('#', '').toUpperCase(), TX = hex(L.text);
+    const lg = await logoPNG(L.logoColor, 300); const font = S.settings.projFont || 'Cooper Black';
+    const inch = px => px / 144;
+    for (const s of deck.slides) {
+      const sl = pptx.addSlide();
+      if (s.type === 'black') { sl.background = { color: '000000' }; continue; }
+      if (s.type !== 'ws') { sl.background = L.bgImg ? { data: L.bgImg.replace(/^data:/, '') } : { color: hex(L.bg) }; if (L.bgImg && L.bgDim) sl.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: SW / 144, h: 7.5, fill: { color: '000000', transparency: 100 - L.bgDim }, line: { color: '000000', transparency: 100 } }); }
+      const st = measureSlide(s);
+      if (s.type === 'info' || s.type === 'welcome' || s.type === 'ws' || s.cs) { // information slides are placed as a picture so the layout stays exact
+        const html = st.outerHTML.replace('class="stage"', 'class="stage" style="transform:none"');
+        const c = await htmlToCanvas(html, SW, SH, 1); sl.addImage({ data: s.cs ? c.toDataURL('image/jpeg', .86) : c.toDataURL('image/png'), x: 0, y: 0, w: SW / 144, h: 7.5 }); continue;
+      }
+      if (s.type === 'lyric') {
+        const f = $('.fit', st); const fs = parseFloat(f.style.fontSize) * .5;
+        const lines = s.lines.map(l => S.settings.hyphenate ? HY.line(l, s.lang) : l).join('\n');
+        if (L.label !== 'hide') sl.addText(s.label, { x: L.label === 'tr' ? inch(SW - 640) : inch(40), y: inch(26), w: inch(600), h: inch(80), fontFace: font, fontSize: 29, color: hex(L.labelColor), align: L.label === 'tr' ? 'right' : 'left' });
+        sl.addText(lines, { x: inch(80), y: inch(150), w: inch(SW - 160), h: inch(820), fontFace: font, fontSize: fs, color: TX, align: 'center', valign: 'middle', lineSpacingMultiple: 1.05 });
+      } else {
+        if (L.logo !== 'hide') sl.addImage({ data: lg.url, x: L.logo === 'tl' ? inch(56) : inch(SW - 56 - 150), y: inch(46), w: inch(150), h: inch(150) * lg.ratio });
+        if (L.band) sl.addShape(pptx.ShapeType.rect, { x: 0, y: inch(1080 - 42), w: inch(SW), h: inch(42), fill: { color: hex(L.bandColor) }, line: { color: hex(L.bandColor) } });
+        if (s.type === 'cover') { sl.addText(s.seg.toUpperCase(), { x: inch(80), y: inch(300), w: inch(SW - 160), h: inch(500), fontFace: font, fontSize: 60, align: 'center', valign: 'middle', color: TX }); continue; }
+        sl.addText(s.seg.toUpperCase(), { x: L.logo === 'tl' ? inch(244) : inch(56), y: inch(50), w: inch(SW - 300), h: inch(80), fontFace: font, fontSize: 26, color: hex(L.segColor), align: L.logo === 'tl' ? 'right' : 'left' });
+        const ref = s.ref ? (/^\d/.test(s.ref) ? 'HYMN – ' + s.ref : s.ref) : '';
+        const ht = $('.ht', st); const tfs = ht ? parseFloat(ht.style.fontSize || 104) * .5 : 52;
+        const runs = [];
+        if (ref) runs.push({ text: ref, options: { fontSize: 60, breakLine: true } });
+        runs.push({ text: '“' + s.title + '”', options: { fontSize: tfs, breakLine: !!(s.lang || s.perf) } });
+        if (s.lang || s.perf) runs.push({ text: [s.lang ? '[' + s.lang + ']' : '', s.perf].filter(Boolean).join('  ·  '), options: { fontSize: 35, color: TX } });
+        sl.addText(runs, { x: inch(80), y: inch(250), w: inch(SW - 160), h: inch(680), fontFace: font, align: 'center', valign: 'middle', color: TX, paraSpaceAfter: 14 });
+      }
+    }
+    $('#measure').innerHTML = '';
+    const blob = await pptx.write({ outputType: 'blob' });
+    downloadBlob(blob, safeName(name) + '.pptx'); busy(false); toast('PowerPoint downloaded');
+  } catch (e) { busy(false); console.error(e); toast('Could not make the PowerPoint: ' + e.message, 6000); }
+}
+async function slidesPDF(deck, name) {
+  busy(true, 'Making slide PDF…');
+  try {
+    const doc = await PDFLib.PDFDocument.create(); const W = SW, H = SH;
+    for (const s of deck.slides) {
+      if (s.type === 'black') continue;
+      const st = measureSlide(s); const html = st.outerHTML.replace('class="stage"', 'class="stage" style="transform:none"');
+      const c = await htmlToCanvas(html, W, H, 0.75);
+      const jpg = await doc.embedJpg(dataURLBytes(c.toDataURL('image/jpeg', 0.88)));
+      const pg = doc.addPage([720, 540]); pg.drawImage(jpg, { x: 0, y: 0, width: 720, height: 540 });
+    }
+    $('#measure').innerHTML = '';
+    downloadBlob(new Blob([await doc.save()], { type: 'application/pdf' }), safeName(name) + ' - slides.pdf'); busy(false); toast('Slide PDF downloaded');
+  } catch (e) { busy(false); console.error(e); toast('Could not make the slide PDF: ' + e.message, 6000); }
+}
+
+/* ===================== Score booklet (Letter) – layout of the CA Music Booklet sample ===================== */
+const LETTER = [612, 792];
+const SB_COVERS = {
+  watercolour: { name: 'Blue watercolour', css: 'background:radial-gradient(ellipse at 18% 12%,#ffffffcc 0 18%,transparent 40%),radial-gradient(ellipse at 80% 30%,#b9dcf2 0 22%,transparent 55%),radial-gradient(ellipse at 30% 75%,#8fc3e8 0 25%,transparent 60%),radial-gradient(ellipse at 85% 85%,#cfe8f7 0 20%,transparent 55%),linear-gradient(160deg,#e9f5fc,#a9d2ee 55%,#dff0fa);', title: '#2e6b4a', accent: '#e07b39', text: '#2e6b4a' },
+  gold: { name: 'Gold festive', css: 'background:linear-gradient(135deg,#fffaf0 0%,#fff 45%,#fbf1d9 100%);', border: 'border:10px double #c9a227;', title: '#8a6a12', accent: '#b8860b', text: '#5a4510' },
+  band: { name: 'NAC blue band', css: 'background:linear-gradient(180deg,#1f4e9c 0 26%,#fff 26% 92%,#1f4e9c 92%);', title: '#fff', accent: '#1f4e9c', text: '#163a75', bandTop: true },
+  sky: { name: 'Sky gradient', css: 'background:linear-gradient(180deg,#0f3b78 0%,#3a8fd6 45%,#cfe6f8 80%,#fff 100%);', title: '#fff', accent: '#ffd479', text: '#0f2f5c', skyText: true },
+};
+function scoreNote(it) {
+  const l = chosenLyrics(it); const parts = [];
+  if (l && Array.isArray(it.verses) && l.list.length < l.total) {
+    const n = l.list.map(v => v.n);
+    parts.push(n.length === 1 ? `${ordinal(n[0])} Verse` : `${n.length} Verses`);
+  }
+  if (it.language && it.language !== 'English') parts.push((parts.length ? 'in ' : '') + it.language);
+  return parts.length ? `(${parts.join(' ')})` : '';
+}
+function sbCoverHTML(p, style) {
+  if (style === 'theme' && p.concert) return `<div class="page sbp" style="width:612pt;height:792pt;position:relative;overflow:hidden">${flyerHTML(cCoverFlyer(p.concert), 'letter')}</div>`;
+  const st = SB_COVERS[style] || SB_COVERS.watercolour; const cond = condLine(p);
+  const dateTxt = `${(p.day || '').toUpperCase()}, ${fmtDate(p.date, true).toUpperCase()}`;
+  const sky = st.skyText;
+  return `<div class="page sbp" style="width:612pt;height:792pt;position:relative;overflow:hidden;font-family:'Segoe UI',Arial,sans-serif;${st.css}${st.border || ''}box-sizing:border-box">
+    <div style="position:absolute;left:0;right:0;top:${st.bandTop ? '70pt' : '150pt'};text-align:center">
+      <div style="font-family:'Felix Titling','Trajan Pro',Georgia,serif;font-size:30pt;letter-spacing:1pt;color:${st.title}">MUSIC BOOKLET</div>
+      <div style="font-size:12pt;font-weight:700;color:${st.bandTop ? '#fff' : st.title};margin-top:10pt">FOR THE</div>
+      <div style="font-family:'Felix Titling','Trajan Pro',Georgia,serif;font-size:34pt;color:${st.accent};margin-top:${st.bandTop ? '70pt' : '10pt'};line-height:1.1;padding:0 30pt">${esc((p.serviceTitle || 'Divine Service').toUpperCase())}</div>
+    </div>
+    <div style="position:absolute;left:30pt;right:30pt;top:${st.bandTop ? '360pt' : '330pt'};text-align:center;font-weight:700;letter-spacing:.6pt;color:${sky ? '#0f2f5c' : st.text};font-size:12.5pt;line-height:2.3">
+      <div>TO BE HELD ON</div><div style="font-size:14pt">${dateTxt}</div>
+      ${cond ? `<div>CONDUCTED BY ${esc(cond.toUpperCase())},</div>` : ''}
+      ${p.congregation ? `<div>AT ${esc(p.congregation.toUpperCase())}</div>` : ''}</div>
+    <div style="position:absolute;left:34pt;bottom:34pt;display:flex;align-items:center;gap:10pt">
+      <div style="width:62pt;height:62pt;background:${st.bandTop ? '#fff' : '#1f4e9c'};display:flex;align-items:center;justify-content:center;border-radius:4pt"><div class="emb" style="width:40pt;height:46pt;background:${st.bandTop ? '#1f4e9c' : '#fff'}"></div></div>
+      <div style="font-size:8.5pt;font-weight:700;color:${st.bandTop ? '#fff' : '#163a75'};line-height:1.3">NEW APOSTOLIC CHURCH<br>${esc((p.apostleArea || p.rectorDistrict || '').toUpperCase())}</div></div></div>`;
+}
+function sbTocHTML(p, rows, pageNo, footer) {
+  const tr = rows.map(r => r.seg ? `<tr><td colspan="5" style="text-align:center;font-weight:800;padding:2.5pt;border:.6pt solid #222">${esc(r.seg.toUpperCase())}</td></tr>`
+    : `<tr><td style="width:22pt">${r.sn}.</td><td>${esc(r.title)}${r.note ? ' ' + esc(r.note) : ''}</td><td style="width:110pt">${esc(r.perf)}</td><td style="width:70pt">${esc(r.src)}</td><td style="width:34pt;text-align:center">${r.page}</td></tr>`).join('');
+  return `<div class="page sbp" style="width:612pt;height:792pt;position:relative;background:#fff;font-family:Calibri,'Segoe UI',Arial,sans-serif;color:#111">
+    <div style="position:absolute;left:58pt;right:58pt;top:48pt">
+      <div style="font-weight:800;font-size:9pt;margin-bottom:4pt">TABLE OF CONTENTS</div>
+      <table style="width:100%;border-collapse:collapse;font-size:8.6pt">
+        <tr style="background:#f4b48a"><th style="text-align:left;border:.6pt solid #222;padding:2pt">SN</th><th style="text-align:left;border:.6pt solid #222;padding:2pt">TITLE</th><th style="text-align:left;border:.6pt solid #222;padding:2pt">PERFORMER</th><th style="text-align:left;border:.6pt solid #222;padding:2pt">SOURCE</th><th style="border:.6pt solid #222;padding:2pt">PAGE</th></tr>
+        ${tr}</table></div>
+    <div style="position:absolute;left:58pt;bottom:26pt;font-size:7.5pt;font-style:italic">${esc(footer)}</div></div>`
+    .replace(/<td(?![^>]*colspan)/g, '<td style="border:.6pt solid #222;padding:1.6pt 3pt"').replace(/<td style="border:.6pt solid #222;padding:1.6pt 3pt" style="/g, '<td style="border:.6pt solid #222;padding:1.6pt 3pt;');
+}
+function sbDividerHTML(name) {
+  return `<div class="page sbp" style="width:612pt;height:792pt;position:relative;background:#fff"><div style="position:absolute;left:0;right:0;top:330pt;text-align:center;font-family:'Times New Roman',serif;font-weight:800;font-size:34pt;line-height:1.35;padding:0 60pt">${esc(name.toUpperCase())}</div></div>`;
+}
+async function htmlPageToPdf(doc, html) {
+  const c = await htmlToCanvas(html, 612 * 96 / 72, 792 * 96 / 72, 2.4);
+  const img = await doc.embedJpg(dataURLBytes(c.toDataURL('image/jpeg', 0.92)));
+  const pg = doc.addPage(LETTER); pg.drawImage(img, { x: 0, y: 0, width: LETTER[0], height: LETTER[1] }); return pg;
+}
+const TOC_ROWS_PER_PAGE = 46;
+
+async function buildScoreBooklet(p, opt) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib;
+  const doc = await PDFDocument.create(); const cache = {};
+  const getSrc = async k => {
+    if (cache[k]) return cache[k];
+    const blob = await IDB.get(k, 'files');
+    if (blob) cache[k] = await PDFDocument.load(await blob.arrayBuffer(), { ignoreEncryption: true });
+    else if (DATA.pdfs && DATA.pdfs[k]) cache[k] = await PDFDocument.load(b64ToBytes(await bookB64(k)), { ignoreEncryption: true });
+    else throw new Error('The PDF “' + k + '” is not loaded. ' + SCORE_HINT);
+    return cache[k];
+  };
+  const fB = await doc.embedFont(StandardFonts.TimesRomanBoldItalic), fI = await doc.embedFont(StandardFonts.TimesRomanItalic), fR = await doc.embedFont(StandardFonts.Helvetica), fRB = await doc.embedFont(StandardFonts.HelveticaBold);
+  const clean = t => String(t || '').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/[^\x20-\x7E -ÿ]/g, '');
+  // 1) collect entries
+  const entries = []; let sn = 0;
+  filledSegments(p).forEach(sg => {
+    let items = sg.items;
+    if (!opt.cong) items = items.filter(it => !it.cong);
+    if (!items.length) return;
+    entries.push({ seg: sg.name });
+    items.forEach(it => entries.push({ sg, it, h: it.hymnId && hymnById(it.hymnId), sn: ++sn }));
+  });
+  if (!sn) throw new Error('No hymns to include.');
+  // 2) body pages first (cover + contents are inserted afterwards)
+  const body = await PDFDocument.create();
+  const fb = { B: await body.embedFont(StandardFonts.TimesRomanBoldItalic), I: await body.embedFont(StandardFonts.TimesRomanItalic), R: await body.embedFont(StandardFonts.TimesRoman) };
+  const W = LETTER[0], H = LETTER[1], M = 34, TOP = H - 40, BOT = 48;
+  const rows = []; const missing = []; const heads = [];
+  const bst = bkSettings(); const BP = bkPal(bst); const tint = bkInk(bst); const TS = opt.legacy ? 0 : (+bst.title || 0);
+  for (const e of entries) {
+    if (e.seg) {
+      rows.push({ seg: e.seg });
+      if (opt.dividers) { const tmp = await PDFDocument.create(); await htmlPageToPdf(tmp, sbDividerHTML(e.seg)); const [pg] = await body.copyPages(tmp, [0]); body.addPage(pg); }
+      continue;
+    }
+    const { it, h } = e; const title = itemTitle(it);
+    rows.push({ sn: e.sn, title, note: scoreNote(it), perf: it.performer || (it.cong ? 'Congregation' : ''), src: itemRef(it), page: body.getPageCount() + 1 });
+    let page = body.addPage(LETTER); let y = TOP;
+    if (TS) { heads.push({ page, y: y + 12, h: { title: title + (scoreNote(it) ? ' ' + scoreNote(it) : ''), number: e.sn, lyricist: h && h.lyricist, composer: h && h.composer } }); y -= BK_TITLE_H[TS] * (W / 794) + 6; }
+    else { // header: orange number + title
+    const num = String(e.sn) + ' ', tt = clean(title), sz = 17;
+    const wNum = fb.B.widthOfTextAtSize(num, sz), wT = fb.B.widthOfTextAtSize(tt, sz); let x = (W - wNum - wT) / 2;
+    page.drawText(num, { x, y: y - sz, size: sz, font: fb.B, color: rgb(.88, .48, .22) }); page.drawText(tt, { x: x + wNum, y: y - sz, size: sz, font: fb.B, color: rgb(0, 0, 0) });
+    y -= sz + 10; }
+    if (h && h.score) {
+      const src = await getSrc(h.score.file); const sc = h.score;
+      ({ page, y } = await flowScore(body, src, sc.file, sc, { page, y }, { W, M, TOP, BOT, FRESH: TOP - 40 - (TS ? BK_TITLE_H[TS] * (W / 794) + 6 : 0), newPage: () => body.addPage(LETTER) }));
+    } else {
+      const l = h && chosenLyrics(it);
+      if (l && l.list.length) {
+        const lines = []; const wrap = (t, f, s, w) => { const out = []; let cur = ''; for (const word of clean(t).split(/\s+/)) { const tryT = cur ? cur + ' ' + word : word; if (f.widthOfTextAtSize(tryT, s) > w && cur) { out.push(cur); cur = word; } else cur = tryT; } if (cur) out.push(cur); return out; };
+        l.list.forEach(v => { lines.push({ t: (l.total > 1 ? `${v.n}. ` : '') + '', f: fb.B }); wrap(flat(v.text), fb.R, 12, W - 2 * M - 40).forEach(t => lines.push({ t, f: fb.R })); if (l.chorus) { lines.push({ t: 'Chorus', f: fb.B }); wrap(flat(l.chorus), fb.I, 12, W - 2 * M - 40).forEach(t => lines.push({ t, f: fb.I })); } lines.push({ t: '', f: fb.R }); });
+        y -= 10;
+        for (const ln of lines) { if (y < BOT + 16) { page = body.addPage(LETTER); y = TOP; } if (ln.t) page.drawText(ln.t, { x: M + 20, y: y - 12, size: 12, font: ln.f }); y -= 16; }
+      } else {
+        missing.push(title);
+        page.drawText('(Music not available in the library)', { x: M + 20, y: y - 30, size: 12, font: fb.I, color: rgb(.4, .4, .4) });
+      }
+    }
+  }
+  const nBody = body.getPageCount();
+  // colour the music (stays sharp), then titles and footers on top
+  if (tint) body.getPages().forEach(pg => { bkUnderlay(body, pg, W, H); bkTintPage(pg, W, H, { ...tint, border: null }); });
+  if (TS && heads.length) { const r = await bkTitleImages(heads.map(x => x.h), TS, BP, W * 96 / 72, tint ? tint.paper : '#ffffff'); const hPt = r.hPx * 72 / 96;
+    for (let i = 0; i < heads.length; i++) { const img = await body.embedJpg(r.imgs[i]); heads[i].page.drawImage(img, { x: 0, y: heads[i].y - hPt, width: W, height: hPt }); } }
+  const lineC = opt.legacy ? rgb(.42, .78, .83) : (() => { const [r1, g1, b1] = hexRGB(BP.a); return rgb(r1 / 255, g1 / 255, b1 / 255); })();
+  // 3) footers on body pages: lines + "occasion" + Page X of Y
+  body.getPages().forEach((pg, i) => {
+    pg.drawLine({ start: { x: 0, y: H - 14 }, end: { x: W, y: H - 14 }, thickness: 1.2, color: lineC });
+    pg.drawLine({ start: { x: 0, y: 30 }, end: { x: W, y: 30 }, thickness: 1.2, color: lineC });
+    pg.drawText(clean(opt.footer), { x: 58, y: 16, size: 7.5, font: fb.I });
+    const t = `Page ${i + 1} of ${nBody}`; pg.drawText(t, { x: W - 58 - fb.I.widthOfTextAtSize(t, 7.5), y: 16, size: 7.5, font: fb.I });
+  });
+  // 4) cover + contents, then body
+  if (opt.cover === 'theme' || SB_COVERS[opt.cover]) await htmlPageToPdf(doc, sbCoverHTML(p, opt.cover));
+  else await bkHtmlPage(doc, bkCoverHTML(bst.cover, opt.words || bkCoverDefaults('score', { p }), BP, 816, 1056), LETTER[0], LETTER[1]);
+  const cf = { B: await doc.embedFont(StandardFonts.TimesRomanBold), R: await doc.embedFont(StandardFonts.TimesRoman) };
+  drawCopyrightPage(doc, LETTER, cf, 'Music booklet – ' + (p.serviceTitle || ''));
+  if (bst.toc === 'classic' || opt.legacy) { for (let k = 0; k < rows.length; k += TOC_ROWS_PER_PAGE) await htmlPageToPdf(doc, sbTocHTML(p, rows.slice(k, k + TOC_ROWS_PER_PAGE), k, opt.footer)); }
+  else { const tp = bkTocPages(rows, BP, bst.toc, { footer: opt.footer, kicker: [p.serviceTitle, p.date ? fmtDate(p.date) : ''].filter(Boolean).join(' · ') });
+    for (const html of tp) await bkHtmlPage(doc, html, LETTER[0], LETTER[1]); }
+  (await doc.copyPages(body, body.getPageIndices())).forEach(pg => doc.addPage(pg));
+  const used = [...new Map(entries.filter(e => e.h).map(e => [e.h.id, e.h])).values()];
+  if (used.length) await drawReferencePages(doc, LETTER, cf, used);
+  try { EMBED.cur = progPayload(p); doc.setSubject(embedString()); } catch (e) { }
+  return { bytes: await doc.save(), missing, pages: doc.getPageCount() };
+}
+OUT.score = async p => {
+  await refreshFiles();
+  const year = (p.date || '').slice(0, 4) || new Date().getFullYear();
+  const def = `${p.serviceTitle}${p.congregation ? ' – ' + p.congregation : ''} – ${year}`;
+  const sbWords = () => p.bkWords || bkCoverDefaults('score', { p });
+  openModal(`<h2>Score booklet</h2>
+    <p class="muted small">Letter size, laid out like the CA Music Booklet: cover, contents with page numbers, a divider page per segment, each piece numbered with its title, footer with Page X of Y. Pieces without music in the library get their words instead.</p>
+    ${(() => { const its = p.segments.flatMap(sg => sg.items).filter(it => it.hymnId || it.title); const no = its.filter(it => { const h = it.hymnId && hymnById(it.hymnId); return !(h && h.score); }); return `<p class="small" style="margin:4px 0">${its.length - no.length} of ${its.length} pieces have music.${no.length ? ` Words only for: ${no.slice(0, 6).map(it => esc(itemTitle(it))).join(', ')}${no.length > 6 ? '…' : ''}. To add music, open the hymn in the Hymn Library and use “Attach score sheet”.` : ''}</p>`; })()}
+    <label class="check" style="margin:8px 0 2px"><input type="radio" name="sbc" value="new" checked> <b>New designs</b> – colours, cover, contents and hymn titles below</label>
+    <div id="sb-design">${bkPanelHTML('score', sbWords())}</div>
+    <div class="small" style="font-weight:700;margin:8px 0 4px">…or one of the earlier covers</div>
+    <div class="btns" id="sb-covers">${[...(p.concert ? [['theme', { name: 'Concert flyer design' }]] : []), ...Object.entries(SB_COVERS)].map(([k, c], i) => `<label style="cursor:pointer;text-align:center;font-size:12px"><div style="width:96px;height:124px;border:2px solid ${i ? '#d7dce5' : '#1f4e9c'};border-radius:6px;overflow:hidden" data-cv="${k}"><div style="transform:scale(.118);transform-origin:0 0">${sbCoverHTML(p, k)}</div></div><input type="radio" name="sbc" value="${k}" ${i ? '' : 'checked'} hidden>${esc(c.name)}</label>`).join('')}</div>
+    <label class="f" style="margin-top:10px">Footer text<input type="text" id="sb-foot" value="${esc(def)}"></label>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="sb-cong" checked> Include congregation hymns</label>
+    <label class="check"><input type="checkbox" id="sb-div" checked> Divider page before each segment</label>
+    <div class="btns" style="margin-top:12px"><button class="btn primary" id="sb-go">⬇ Create score booklet (PDF)</button><button class="btn" onclick="closeModal()">Close</button></div>`);
+  bindBkPanel($('#sb-design'), 'score', sbWords, w => { if (w) p.bkWords = w; else delete p.bkWords; save('programs'); }, () => OUT.score(p));
+  $$('#sb-covers input').forEach(i => i.checked = false); $$('#sb-covers [data-cv]').forEach(d => d.style.borderColor = '#d7dce5');
+  $$('#sb-covers label').forEach(l => l.onclick = () => { $$('#sb-covers [data-cv]').forEach(d => d.style.borderColor = '#d7dce5'); $('[data-cv]', l).style.borderColor = '#1f4e9c'; $('input', l).checked = true; });
+  $('#sb-go').onclick = async () => {
+    const btn = $('#sb-go'); btn.disabled = true; btn.textContent = 'Working…';
+    try {
+      const r = await buildScoreBooklet(p, { cover: ($('input[name=sbc]:checked') || { value: 'new' }).value, words: sbWords(), footer: $('#sb-foot').value, cong: $('#sb-cong').checked, dividers: $('#sb-div').checked });
+      downloadBlob(new Blob([r.bytes], { type: 'application/pdf' }), safeName(`Music booklet - ${p.serviceTitle} ${p.date || ''}`) + '.pdf');
+      closeModal(); toast(`Score booklet downloaded – ${r.pages} pages` + (r.missing.length ? ` (no music or words for: ${r.missing.join(', ')})` : ''), 6000);
+    } catch (e) { console.error(e); toast('Could not build the booklet: ' + e.message, 6000); btn.disabled = false; btn.textContent = '⬇ Create score booklet (PDF)'; }
+  };
+};
+
+/* ===================== Projection ===================== */
+function buildDeck(p) {
+  const deck = { slides: [], segs: [] };
+  const add = s => { deck.slides.push(s); return deck.slides.length - 1; };
+  const wel = welcomeSlide(p);
+  if (wel) { const k = add({ ...wel, segIdx: 0, itemIdx: 0 }); deck.segs.push({ name: 'Welcome', mode: 'all', start: k, end: k, items: [{ start: k, end: k, label: 'Welcome & phone notice' }] }); }
+  const startPicks = pickSlides(p, 'start');
+  if (startPicks.length) { const si = deck.segs.length; const a = deck.slides.length; startPicks.forEach((s, i) => add({ ...s, segIdx: si, itemIdx: i })); deck.segs.push({ name: 'Notices', mode: 'all', start: a, end: deck.slides.length - 1, items: startPicks.map((s, i) => ({ start: a + i, end: a + i, label: 'Picture ' + (i + 1) })) }); }
+  filledSegments(p).forEach(sg => {
+    const seg = { name: sg.name, mode: sg.mode, items: [], cover: null };
+    const usable = sg.items.filter(it => (it.cong ? 'full' : it.slide) !== 'skip');
+    if (!usable.length) return;
+    if (sg.mode === 'choice' && usable.length > 1) seg.cover = add({ type: 'cover', seg: sg.name, segIdx: deck.segs.length });
+    usable.forEach(it => {
+      const item = { it, start: deck.slides.length, label: `${itemRef(it)} ${itemTitle(it)}`.trim() };
+      itemSlides(sg, it).forEach(s => add({ ...s, segIdx: deck.segs.length, itemIdx: seg.items.length }));
+      item.end = deck.slides.length - 1; seg.items.push(item);
+    });
+    seg.start = seg.cover ?? seg.items[0].start; seg.end = deck.slides.length - 1;
+    deck.segs.push(seg);
+  });
+  // service information slides go right after the first Closing Hymn
+  const info = infoSlides(p);
+  if (info.length) {
+    const ci = deck.segs.findIndex(s => /closing/i.test(s.name));
+    const at = ci >= 0 ? deck.segs[ci].items[0].end + 1 : deck.slides.length;
+    const groups = [...new Set(info.map(s => s.group))];
+    const seg = { name: 'Service information', mode: 'all', items: [] };
+    const segPos = ci >= 0 ? ci + 1 : deck.segs.length;
+    const ins = info.map(s => ({ ...s, segIdx: segPos, itemIdx: groups.indexOf(s.group) }));
+    deck.slides.splice(at, 0, ...ins);
+    // re-index everything after the insertion point
+    deck.segs.forEach(sg => { sg.items.forEach(it => { if (it.start >= at) { it.start += ins.length; it.end += ins.length; } }); if (sg.cover != null && sg.cover >= at) sg.cover += ins.length; if (sg.start >= at) sg.start += ins.length; if (sg.end >= at) sg.end += ins.length; });
+    if (ci >= 0) { // split the closing segment: first hymn | info | remaining closing hymns
+      const cs = deck.segs[ci]; const rest = cs.items.slice(1);
+      cs.items = cs.items.slice(0, 1); cs.end = cs.items[0].end;
+      const tail = rest.length ? { ...cs, items: rest, start: rest[0].start, end: rest[rest.length - 1].end, cover: null } : null;
+      groups.forEach((g, gi) => { const idx = ins.map((s, k) => s.group === g ? k : -1).filter(k => k >= 0); seg.items.push({ start: at + idx[0], end: at + idx[idx.length - 1], label: g }); });
+      seg.start = at; seg.end = at + ins.length - 1;
+      deck.segs.splice(ci + 1, 0, seg, ...(tail ? [tail] : []));
+    } else {
+      groups.forEach(g => { const idx = ins.map((s, k) => s.group === g ? k : -1).filter(k => k >= 0); seg.items.push({ start: at + idx[0], end: at + idx[idx.length - 1], label: g }); });
+      seg.start = at; seg.end = at + ins.length - 1; deck.segs.push(seg);
+    }
+    deck.slides.forEach((s, k) => { const si = deck.segs.findIndex(sg => k >= sg.start && k <= sg.end); if (si >= 0) { s.segIdx = si; const ii = deck.segs[si].items.findIndex(it => k >= it.start && k <= it.end); s.itemIdx = ii; } });
+  }
+  const endPicks = pickSlides(p, 'end');
+  if (endPicks.length) { const si = deck.segs.length; const a = deck.slides.length; endPicks.forEach((s, i) => add({ ...s, segIdx: si, itemIdx: i })); deck.segs.push({ name: 'Closing notices', mode: 'all', start: a, end: deck.slides.length - 1, items: endPicks.map((s, i) => ({ start: a + i, end: a + i, label: 'Picture ' + (i + 1) })) }); }
+  add({ type: 'black', segIdx: deck.segs.length });
+  if (typeof styleDeck === 'function') styleDeck(deck, p);
+  return deck;
+}
+function itemSlides(sg, it) {
+  const h = it.hymnId && hymnById(it.hymnId); const mode = it.cong ? 'full' : it.slide;
+  const title = { type: 'title', seg: sg.name, ref: itemRef(it), title: itemTitle(it), lang: it.language && it.language !== 'English' ? it.language : '', perf: it.cong ? '' : it.performer };
+  const out = [title];
+  if (mode !== 'full' || !h) return out;
+  const l = chosenLyrics(it); if (!l) return out;
+  if (l.lang !== 'English') title.lang = l.lang; else title.lang = '';
+  const chorus = l.chorus ? groupSlides(l.chorus) : [];
+  const L2 = it.language2 && h.lyrics[it.language2] && it.language2 !== l.lang ? h.lyrics[it.language2] : null;
+  const pair = (groups, text2) => { if (!L2 || !text2) return groups.map(lines => ({ lines })); const w2 = flat(text2).split(/\s+/); const tot = groups.reduce((a, g) => a + wc(g.join(' ')), 0) || 1; let k = 0;
+    return groups.map((lines, gi) => { const n = gi === groups.length - 1 ? w2.length - k : Math.round(wc(lines.join(' ')) / tot * w2.length); const part = w2.slice(k, k + n).join(' '); k += n; return { lines, lines2: part ? [part] : null }; }); };
+  const ch2 = pair(chorus, L2 && L2.chorus);
+  l.list.forEach(v => {
+    pair(groupSlides(v.text), L2 && (L2.verses || [])[v.n - 1]).forEach(g => out.push({ type: 'lyric', label: String(v.n), lines: g.lines, lines2: g.lines2, lang: l.lang }));
+    ch2.forEach(g => out.push({ type: 'lyric', label: 'Chorus', lines: g.lines, lines2: g.lines2, lang: l.lang }));
+  });
+  if (!l.list.length) chorus.forEach(lines => out.push({ type: 'lyric', label: 'Chorus', lines, lang: l.lang }));
+  return out;
+}
+function slideHTML(s) {
+  const font = `font-family:'${(S.settings.projFont || 'Cooper Black').replace(/["'<>&]/g, '')}','Cooper Black','Cooper Std',Georgia,serif`;
+  if (!s || s.type === 'black') return `<div class="slide black"></div>`;
+  if (s.cs && typeof csSlideHTML === 'function') { const h = csSlideHTML(s); if (h) return h; }
+  if (s.type === 'info') return infoSlideHTML(s, font);
+  if (s.type === 'welcome') return welcomeSlideHTML(s, font);
+  if (s.type === 'ws') return wsSlideHTML(s, font);
+  if (s.type === 'cover') return `<div class="slide title cover" style="${font}"><div class="logo emb"></div><div class="mid"><div class="hn">${esc(s.seg.toUpperCase())}</div></div><div class="band"></div></div>`;
+  if (s.type === 'title') {
+    const ref = s.ref ? (/^\d/.test(s.ref) ? 'HYMN – ' + s.ref : s.ref) : '';
+    return `<div class="slide title" style="${font}"><div class="seg">${esc(s.seg.toUpperCase())}</div><div class="logo emb"></div>
+      <div class="mid">${ref ? `<div class="hn">${esc(ref)}</div>` : ''}<div class="ht">“${esc(s.title)}”</div>${s.lang || s.perf ? `<div class="hl">${esc([s.lang ? '[' + s.lang + ']' : '', s.perf].filter(Boolean).join('  ·  '))}</div>` : ''}</div><div class="band"></div></div>`;
+  }
+  const lines = s.lines.map(l => S.settings.hyphenate ? HY.line(l, s.lang) : l);
+  return `<div class="slide lyric" style="${font}"><div class="lab">${esc(s.label)}</div><div class="txt"><div class="fit">${lines.map(l => `<span>${partLabel(esc(l))}</span>`).join('')}${s.lines2 ? `<div class="l2">${s.lines2.map(l => `<span>${esc(l)}</span>`).join('')}</div>` : ''}</div></div></div>`;
+}
+function fitStage(stage) {
+  $$('.slide .txt', stage).forEach(box => {
+    const f = $('.fit', box); if (!f) return; let size = +(f.dataset.max || (S.settings.slide && S.settings.slide.maxSize) || 150); if (!size) return; f.style.fontSize = size + 'px';
+    while ((f.scrollHeight > box.clientHeight || f.scrollWidth > box.clientWidth) && size > 34) { size -= 4; f.style.fontSize = size + 'px'; }
+  });
+  $$('.slide.cs .cs-ctr', stage).forEach(ctr => { const t = $('.cs-tt,.cs-big,.cs-script.big', ctr); if (!t) return; let z = parseFloat(getComputedStyle(t).fontSize) || 160; let g = 0; while ((ctr.scrollHeight > ctr.clientHeight || t.scrollWidth > ctr.clientWidth) && z > 50 && g++ < 40) { z -= 6; t.style.fontSize = z + 'px'; } });
+  $$('.slide.title .ht', stage).forEach(t => { let z = (S.settings.slide && S.settings.slide.titleSize) || 104; t.style.fontSize = z + 'px'; const mid = t.closest('.mid'); while (mid.scrollHeight > mid.clientHeight && z > 50) { z -= 6; t.style.fontSize = z + 'px'; } });
+}
+function scaleStage(stage, w, h) { const sc = Math.min(w / SW, h / SH); stage.style.transform = `scale(${sc})`; }
+
+/* ---------- presenter (shared by single-screen and two-screen) ---------- */
+const PV = { deck: null, idx: 0, black: false, hold: false, win: null, prog: null, chosen: {} };
+function pvCur() { return PV.deck.slides[PV.idx]; }
+function pvSeg() { const s = pvCur(); return s && PV.deck.segs[s.segIdx]; }
+function pvGo(i) { PV.idx = Math.max(0, Math.min(PV.deck.slides.length - 1, i)); if (!PV.remote) PV.black = false; pvRender(); }
+function pvNext() {
+  const s = pvCur(), seg = pvSeg();
+  if (seg && seg.mode === 'choice' && seg.cover != null) {
+    if (PV.idx === seg.cover) return pvChoose(0);
+    const item = seg.items[s.itemIdx]; if (item && PV.idx === item.end) return pvGo(seg.end + 1);
+  }
+  pvGo(PV.idx + 1);
+}
+function pvPrev() {
+  const s = pvCur(), seg = pvSeg();
+  if (seg && seg.mode === 'choice' && seg.cover != null && s.type !== 'cover') { const item = seg.items[s.itemIdx]; if (item && PV.idx === item.start) return pvGo(seg.cover); }
+  const prev = PV.deck.slides[PV.idx - 1]; const pseg = prev && PV.deck.segs[prev.segIdx];
+  if (pseg && pseg !== seg && pseg.mode === 'choice' && pseg.cover != null) { const ch = PV.chosen[prev.segIdx]; const it = pseg.items[ch ?? 0]; return pvGo(it ? it.end : pseg.cover); }
+  pvGo(PV.idx - 1);
+}
+function pvChoose(n) { const seg = pvSeg(); if (!seg || !seg.items[n]) return; PV.chosen[PV.deck.slides[PV.idx].segIdx] = n; pvGo(seg.items[n].start); }
+function pvEndSeg() { const seg = pvSeg(); if (seg) pvGo(seg.end + 1); }
+function pvKey(e) {
+  const k = e.key;
+  if (['ArrowRight', 'PageDown', ' ', 'Enter', 'ArrowDown'].includes(k)) { pvNext(); e.preventDefault(); }
+  else if (['ArrowLeft', 'PageUp', 'Backspace', 'ArrowUp'].includes(k)) { pvPrev(); e.preventDefault(); }
+  else if (/^[1-9]$/.test(k)) { const seg = pvSeg(); if (seg && seg.mode === 'choice') pvChoose(+k - 1); }
+  else if (k === 'b' || k === 'B' || k === '.') pvBlack();
+  else if (k === 'h' || k === 'H') pvHold();
+  else if (k === 'e' || k === 'E') pvEndSeg();
+  else if (k === 'Escape' && $('#present')) pvCloseOverlay();
+}
+function pvBlack() { PV.black = !PV.black; if (PV.black) PV.hold = false; pvRender(); }
+function pvHold() { PV.hold = !PV.hold; if (PV.hold) PV.black = false; pvRender(); }
+function pvRender() {
+  // single screen: Black blanks this screen. Two screens: Black / Hold affect only the projector.
+  const ov = $('#present .stage');
+  if (ov) { stopTools(ov); ov.innerHTML = PV.black && !PV.remote ? slideHTML({ type: 'black' }) : slideHTML(pvCur()); fitStage(ov); bindTools(ov); }
+  pvSend(false);
+  drawPvCtrl(); drawControlPanel();
+}
+function presentProgram(p, mode) {
+  PV.prog = p; PV.deck = buildDeck(p); PV.idx = 0; PV.black = false; PV.hold = false; PV.liveIdx = 0; PV.chosen = {};
+  if (PV.deck.slides.length <= 1) return toast('Add hymns to this programme first');
+  if (mode === 'window') { pvChannel(); if (PV.remote) { showView('present'); pvRender(); toast('Sent to the projector'); return; } return openProjectorWindow(); }
+  presentHere();
+}
+function presentDeck(deck) { PV.prog = null; PV.deck = deck; PV.idx = 0; PV.black = false; PV.chosen = {}; presentHere(); }
+function presentHere() {
+  pvCloseOverlay();
+  const ov = document.createElement('div'); ov.id = 'present'; ov.innerHTML = `<div class="stage"></div><div id="pv-ctrl"></div>`; document.body.appendChild(ov);
+  const st = $('.stage', ov); const fit = () => scaleStage(st, innerWidth, innerHeight); fit(); addEventListener('resize', fit); PV._fit = fit;
+  document.addEventListener('keydown', pvKey);
+  let tmr; const wake = () => { $('#pv-ctrl').classList.remove('fade'); clearTimeout(tmr); tmr = setTimeout(() => { const c = $('#pv-ctrl'); if (c) c.classList.add('fade'); }, 3500); };
+  ov.addEventListener('pointermove', wake); ov.addEventListener('pointerdown', e => { if (e.target.closest('#pv-ctrl')) return; wake(); if (e.clientX > innerWidth * .35) pvNext(); else pvPrev(); });
+  wake(); if (ov.requestFullscreen) ov.requestFullscreen().catch(() => { });
+  pvRender();
+}
+function drawPvCtrl() {
+  const c = $('#pv-ctrl'); if (!c) return; const seg = pvSeg(); const s = pvCur();
+  const choice = seg && seg.mode === 'choice' && seg.cover != null && s.type === 'cover';
+  c.innerHTML = `<button data-c="prev">◀</button><button class="go" data-c="next">Next ▶</button>
+    ${choice ? seg.items.map((x, i) => `<button data-ch="${i}">${i + 1}. ${esc(x.label.slice(0, 26))}</button>`).join('') : ''}
+    ${seg && seg.mode === 'communion' ? '<button data-c="end">End segment ⏭</button>' : ''}
+    <span class="info">${esc(seg ? seg.name : 'End')} · ${PV.idx + 1}/${PV.deck.slides.length}</span>
+    <button data-c="addh" title="Add a hymn for a special request">＋ Hymn</button><button data-c="black">${PV.black ? 'Show' : 'Black'}</button>${PV.remote ? `<button data-c="hold">${PV.hold ? 'Release' : 'Hold'}</button>` : ''}<button data-c="close">✕</button>`;
+  $$('[data-c]', c).forEach(b => b.onclick = e => { e.stopPropagation(); ({ prev: pvPrev, next: pvNext, end: pvEndSeg, black: pvBlack, hold: pvHold, close: pvClose, addh: pvAddHymnDialog })[b.dataset.c](); });
+  $$('[data-ch]', c).forEach(b => b.onclick = e => { e.stopPropagation(); pvChoose(+b.dataset.ch); });
+}
+function pvCloseOverlay() { const ov = $('#present'); if (ov) { stopTools(ov); ov.remove(); document.removeEventListener('keydown', pvKey); removeEventListener('resize', PV._fit); if (document.fullscreenElement) document.exitFullscreen().catch(() => { }); } }
+function pvClose() { pvCloseOverlay(); if (PV.bc && PV.remote) PV.bc.postMessage({ t: 'slide', html: slideHTML({ type: 'black' }) }); if (PV.win && !PV.win.closed) PV.win.close(); PV.win = null; PV.remote = false; drawControlPanel(); }
+
+/* ---------- second screen ----------
+   The projector is a second copy of this hub opened with #projector. Both windows talk over a BroadcastChannel,
+   so it also works if you open the hub file yourself in another window and press “Use this window as the projector”. */
+const PCH = 'nac-music-hub-projector';
+function pvChannel() {
+  if (PV.bc) return PV.bc;
+  PV.bc = new BroadcastChannel(PCH);
+  PV.bc.onmessage = e => {
+    const m = e.data || {};
+    if (m.t === 'hello') { PV.remote = true; pvSend(true); drawControlPanel(); toast('Projector connected'); }
+    else if (m.t === 'key' && PV.deck) pvKey({ key: m.key, preventDefault() { } });
+    else if (m.t === 'bye') { PV.remote = false; drawControlPanel(); }
+    else if (m.t === 'mstate') { MD.state = m.st; mdTick(); }
+    else if (m.t === 'mended') mdEnded();
+    else if (m.t === 'mblocked') toast('The projector screen blocked the sound. Click once on the projector window to turn the sound on.', 8000);
+  };
+  PV.bc.postMessage({ t: 'ping' });
+  return PV.bc;
+}
+function pvSend(withLogo) {
+  if (!PV.deck) return;
+  if (!PV.hold) PV.liveIdx = PV.black ? -1 : PV.idx;
+  if (!PV.bc || !PV.remote) return;
+  if (PV.hold && !withLogo) return; // projector keeps showing the held slide
+  const li = PV.liveIdx ?? PV.idx; const html = li < 0 ? slideHTML({ type: 'black' }) : slideHTML(PV.deck.slides[li]);
+  PV.bc.postMessage({ t: 'slide', html: inlineBlobs(html), logo: withLogo ? getComputedStyle(document.documentElement).getPropertyValue('--logo-mask') : null });
+}
+// screens: remembered once the browser has allowed window placement, so "Project" can open straight onto the projector
+const PJ = { screens: null };
+async function pjScreens(ask) {
+  if (!window.getScreenDetails) return null;
+  try { if (!ask) { const q = await navigator.permissions.query({ name: 'window-management' }); if (q.state !== 'granted') return null; }
+    const sd = await window.getScreenDetails(); PJ.screens = sd; return sd; } catch (e) { return null; }
+}
+function pjTarget() {
+  const sd = PJ.screens; if (!sd || sd.screens.length < 2) return null;
+  return sd.screens.find(x => x !== sd.currentScreen && !x.isPrimary) || sd.screens.find(x => x !== sd.currentScreen) || null;
+}
+// a small projector-only page (slides, videos and fonts) instead of a second full copy of the app
+function lightReceiverHTML() {
+  const css = $$('style').filter(st => st.id !== 'page-size' && st.id !== 'dev-css').map(st => st.textContent).join('\n');
+  const fns = [fitStage, scaleStage, mediaRx, mdAttach, mdApply, mdRamp, receiverMode].map(f => f.toString()).join('\n');
+  const logo = getComputedStyle(document.documentElement).getPropertyValue('--logo-mask');
+  const js = `const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = ${esc.toString()};
+let SW = ${SW}; const SH = ${SH}; const S = { settings: { slide: ${JSON.stringify((S.settings && S.settings.slide) || {})} } }; const PCH = ${JSON.stringify(PCH)}; const MD = {};
+function bindTools() { } function stopTools() { } function slideHTML() { return '<div class="slide black"></div>'; }
+${fns}
+document.documentElement.style.setProperty('--logo-mask', ${JSON.stringify(logo)}); receiverMode();`;
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>NAC projector screen</title><style>${css}</style><\/head><body>

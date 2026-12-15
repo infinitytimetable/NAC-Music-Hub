@@ -1,0 +1,636 @@
+<script>document.ondblclick=()=>document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()<\/script>`); win.document.close(); VS.out = win; toast('Double-click the program window for full screen. In OBS, add it as a Window Capture.', 6000);
+}
+
+/* ---------- pairing a camera phone ---------- */
+async function vsPhonePair() {
+  openModal(`<h2>📱 Add a camera phone</h2><p class="small">1. Connect both to the same Wi-Fi, router or phone hotspot (no internet is needed).<br>2. On the phone open the NAC Video Studio → 📱 Be a camera → Start, and scan this code.</p><div id="pp-qr" style="text-align:center"><p class="small muted">Preparing the code…</p></div>
+    <p class="small">3. Then scan the code the phone shows:</p><div id="pp-scan"></div><div class="btns" style="justify-content:flex-start"><button class="btn primary" id="pp-sc">📷 Scan the phone's code</button><button class="btn" id="pp-paste">Paste a code instead</button></div>
+    <div class="btns" style="margin-top:12px"><button class="btn" id="pp-copy">Copy this code (to send)</button><button class="btn" id="pp-x">Close</button></div>`);
+  let p, stop; const done = () => { if (stop) stop(); };
+  $('#pp-x').onclick = () => { done(); closeModal(); };
+  try { p = await vsHostOffer(); } catch (e) { $('#pp-qr').innerHTML = `<p class="small" style="color:#c62828">Could not prepare: ${esc(e.message)}</p>`; return; }
+  const box = $('#pp-qr'); if (!box) return; box.innerHTML = ''; try { box.appendChild(vsQR(p.code, 380)); } catch (e) { box.innerHTML = '<p class="small">The code is too long for a QR code here – use “Copy this code”.</p>'; }
+  const finish = async code => { done(); $('#pp-scan').innerHTML = '<p class="small">Connecting…</p>'; try { const s = await vsHostAnswer(code); closeModal(); toast(s.label + ' connected'); vsDrawSources(); vsDrawScenes(); vsDrawAudio(); } catch (e) { $('#pp-scan').innerHTML = `<p class="small" style="color:#c62828">${esc(e.message)}</p>`; } };
+  $('#pp-sc').onclick = async () => { try { stop = await vsScan($('#pp-scan'), finish, 'environment'); } catch (e) { toast('Could not open the camera to scan: ' + e.message, 5000); } };
+  $('#pp-paste').onclick = async () => { const c = await asInput('Paste the phone\'s code', 'Code', ''); if (c) { vsPhonePairResume(p); finish(c); } else vsPhonePairResume(p); };
+  $('#pp-copy').onclick = async () => { try { await navigator.clipboard.writeText(p.code); toast('Copied'); } catch (e) { toast('Could not copy'); } };
+}
+function vsPhonePairResume(p) { /* the pending connection stays ready while the paste box was open */ }
+
+/* ---------- this device as a camera ---------- */
+function vsDrawCam(body) {
+  VSC.name = VSC.name || S.settings.vsCamName || 'Phone camera';
+  body.innerHTML = `<div class="vs-card" style="max-width:720px"><h3>📱 Be a camera for the Video Studio</h3>
+    <div class="as-grid2"><label>Name of this camera<input id="vc-n" value="${esc(VSC.name)}"></label><label>Quality<select id="vc-q"><option value="1080" ${VSC.q === '1080' ? 'selected' : ''}>Full HD 1080p</option><option value="720" ${VSC.q === '720' ? 'selected' : ''}>HD 720p (for weaker Wi-Fi)</option></select></label></div>
+    <label class="small" style="display:block;margin:6px 0"><input type="checkbox" id="vc-m" ${VSC.mic ? 'checked' : ''}> Also send this phone's microphone</label>
+    <div class="btns" style="justify-content:flex-start"><button class="btn primary" id="vc-go">📷 Start – scan the host's code</button><button class="btn" id="vc-paste">Paste the host's code</button></div>
+    <div id="vc-step" style="margin-top:10px"></div>
+    <p class="small muted">Tips: put the phone on a tripod and plug it into a charger. Switch on flight mode, then switch Wi-Fi back on, so calls do not interrupt. Keep this screen open – the border turns red when this camera is on air.</p></div>`;
+  const sv = () => { VSC.name = $('#vc-n').value.trim() || 'Phone camera'; S.settings.vsCamName = VSC.name; VSC.q = $('#vc-q').value; VSC.mic = $('#vc-m').checked; save('settings'); };
+  const answer = async code => { const st = $('#vc-step'); st.innerHTML = '<p class="small">Opening the camera…</p>'; try { const a = await vsCamAnswer(code);
+      st.innerHTML = `<p class="small"><b>Now let the host scan this code:</b></p><div id="vc-qr" style="text-align:center"></div><div class="btns"><button class="btn" id="vc-cp">Copy the code instead</button></div><div id="vc-wrap" data-tally="off" style="margin-top:10px"><video id="vc-prev" muted playsinline autoplay></video><span id="vc-tally">Waiting for the host…</span></div><div class="btns"><button class="btn" id="vc-flip">🔄 Switch camera</button><button class="btn" id="vc-stop">⏹ Stop</button></div>`;
+      try { $('#vc-qr').appendChild(vsQR(a, 380)); } catch (e) { $('#vc-qr').innerHTML = '<p class="small">Use “Copy the code instead”.</p>'; }
+      $('#vc-prev').srcObject = VSC.stream; $('#vc-cp').onclick = async () => { try { await navigator.clipboard.writeText(a); toast('Copied'); } catch (e) { } };
+      $('#vc-flip').onclick = () => vsCamFlip(); $('#vc-stop').onclick = () => { vsCamLeave(); vsDrawCam(body); };
+      VSC.pc.addEventListener('connectionstatechange', () => { const s = VSC.pc && VSC.pc.connectionState; if (s === 'connected') { const q = $('#vc-qr'); if (q) q.parentElement.querySelectorAll('#vc-qr,#vc-cp,p').forEach(x => x.remove()); vsCamTally('off'); try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => VSC.lock = l).catch(() => { }); } catch (e) { } } if (s === 'failed' || s === 'disconnected') { const t = $('#vc-tally'); if (t) t.textContent = 'Disconnected – press Stop and pair again'; } });
+    } catch (e) { st.innerHTML = `<p class="small" style="color:#c62828">${esc(e.message)}</p>`; } };
+  $('#vc-go').onclick = async () => { sv(); try { VSC.stopScan = await vsScan($('#vc-step'), answer, 'environment'); } catch (e) { toast('Allow the camera for this app: ' + e.message, 5000); } };
+  $('#vc-paste').onclick = async () => { sv(); const c = await asInput('Paste the host\'s code', 'Code', ''); if (c) answer(c); };
+}
+function vsCamLeave() { if (VSC.stopScan) { try { VSC.stopScan(); } catch (e) { } VSC.stopScan = null; } if (VSC.pc) { try { VSC.pc.close(); } catch (e) { } VSC.pc = null; } if (VSC.stream) { VSC.stream.getTracks().forEach(t => t.stop()); VSC.stream = null; } if (VSC.lock) { try { VSC.lock.release(); } catch (e) { } VSC.lock = null; } }
+
+/* ---------- recordings ---------- */
+function vsDrawRecs(body) {
+  const l = vsRecList();
+  body.innerHTML = `<div class="vs-card"><h3>📼 Recordings on this device</h3>${l.length ? l.map(it => `<div class="vs-src" data-r="${it.id}"><span class="grow"><b>${esc(it.name)}</b><br><small class="muted">${new Date(it.started).toLocaleString()} · ${Math.floor((it.secs || 0) / 60)} min ${(it.secs || 0) % 60} s · ${((it.bytes || 0) / 1048576).toFixed(0)} MB · ${vsExt(it.mime).toUpperCase()}${it.open ? ' · ⚠ not finished (the app closed while recording – what was saved is kept)' : ''}</small></span><button class="btn small" data-a="play">▶</button><button class="btn small primary" data-a="save">⬇ Save</button><button class="btn small" data-a="share">💬</button><button class="btn small" data-a="edit">✂ Edit</button><button class="btn small" data-a="ren">✏</button><button class="btn small" data-a="del">🗑</button></div>`).join('') : '<p class="small muted">Recordings made on the Live desk appear here. They are saved every few seconds, so a power cut does not lose the whole service.</p>'}</div>`;
+  $$('[data-r]', body).forEach(r => { const it = l.find(x => x.id === r.dataset.r); $$('[data-a]', r).forEach(b => b.onclick = async () => { const a = b.dataset.a;
+    if (a === 'del') { if (!(await asAsk('Delete recording?', `“${esc(it.name)}” is removed from this device.`, 'Delete'))) return; await vsRecDelete(it); return vsDrawRecs(body); }
+    if (a === 'ren') { const n = await asInput('Rename', 'Name', it.name); if (n) { it.name = n; save('settings'); vsDrawRecs(body); } return; }
+    busy(true, 'Preparing…'); const blob = await vsRecBlob(it); busy(false); const file = asSafe(it.name) + '.' + vsExt(it.mime);
+    if (a === 'save') downloadBlob(blob, file);
+    if (a === 'share') { if (window.nacShareFile) return window.nacShareFile(blob, file); try { const f = new File([blob], file, { type: blob.type }); if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: it.name }); else downloadBlob(blob, file); } catch (e) { } }
+    if (a === 'play') { const u = URL.createObjectURL(blob); openModal(`<h2>${esc(it.name)}</h2><video src="${u}" controls autoplay playsinline style="width:100%;border-radius:10px;background:#000"></video><div class="btns"><button class="btn" id="rp-x">Close</button></div>`); $('#rp-x').onclick = () => { URL.revokeObjectURL(u); closeModal(); }; }
+    if (a === 'edit' && typeof veOpenWith === 'function') { VSV.tab = 'edit'; renderVStudio(); veOpenWith(new File([blob], file, { type: blob.type })); }
+  }); });
+}
+
+/* ---------- look, themes, countdown ---------- */
+function vsDrawLook(body) {
+  const c = vsCfg(); const th = vsTheme(); const cus = c.custom || { ...VS_THEMES.nac, name: 'My theme' };
+  body.innerHTML = `<div class="vs-card"><h3>🎨 Theme</h3><div class="vs-themes">${Object.entries(VS_THEMES).concat([['custom', { ...cus, name: (c.custom ? c.custom.name : 'My own theme') }]]).map(([k, t]) => `<button class="vs-th ${c.theme === k ? 'on' : ''}" data-th="${k}"><div style="background:linear-gradient(135deg,${t.bg1},${t.bg2});color:${t.text};font-family:${t.font}"><span style="border-left:4px solid ${t.accent};padding-left:6px">Abide with me</span></div><small>${esc(t.name)}</small></button>`).join('')}</div>
+    <details style="margin-top:10px" ${c.theme === 'custom' ? 'open' : ''}><summary class="small"><b>Make your own theme</b></summary><div class="as-grid2" style="margin-top:8px">
+      <label>Name<input id="lt-n" value="${esc(cus.name)}"></label><label>Lettering<select id="lt-f">${[['Georgia, serif', 'Classic (Georgia)'], ['system-ui, sans-serif', 'Modern'], ["'Cooper Black', Georgia, serif", 'Cooper Black'], ['Verdana, sans-serif', 'Clear (Verdana)'], ["'Times New Roman', serif", 'Times']].map(([v, n]) => `<option value="${esc(v)}" ${cus.font === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Background top<input type="color" id="lt-b1" value="${cus.bg1}"></label><label>Background bottom<input type="color" id="lt-b2" value="${cus.bg2}"></label><label>Text<input type="color" id="lt-t" value="${cus.text}"></label><label>Highlight<input type="color" id="lt-a" value="${cus.accent}"></label>
+      <label>Box behind words<input type="color" id="lt-x" value="${/^#/.test(cus.boxHex || '') ? cus.boxHex : '#081838'}"></label><label>Box see-through<input type="range" id="lt-o" min=".3" max="1" step=".05" value="${cus.boxA || .82}"></label></div>
+      <div class="vs-bar"><label class="btn small">Background picture…<input type="file" id="lt-img" accept="image/*" hidden></label>${cus.bgImg ? '<button class="btn small" id="lt-noimg">Remove picture</button>' : ''}<button class="btn small primary" id="lt-save">Use my theme</button></div></details></div>
+  <div class="vs-card"><h3>📺 Picture</h3><div class="as-grid2"><label>Size<select id="lk-r"><option value="1080" ${c.res === '1080' ? 'selected' : ''}>Full HD 1920×1080</option><option value="720" ${c.res === '720' ? 'selected' : ''}>HD 1280×720 (older computers and phones)</option></select></label><label>Fade between scenes<select id="lk-f">${[0, .3, .5, .8, 1.2, 2].map(v => `<option value="${v}" ${v == c.fade ? 'selected' : ''}>${v ? v + ' s' : 'Cut (no fade)'}</option>`).join('')}</select></label>
+    <label>Logo size<input type="range" id="lk-ls" min=".05" max=".2" step=".01" value="${c.logo.size}"></label><label>Name captions stay for<select id="lk-cs">${[4, 6, 8, 10, 15, 0].map(v => `<option value="${v}" ${v == c.capSecs ? 'selected' : ''}>${v ? v + ' seconds' : 'until hidden'}</option>`).join('')}</select></label></div>
+    <div class="vs-bar"><label class="btn small">Use another logo…<input type="file" id="lk-li" accept="image/*" hidden></label>${c.logo.img ? '<button class="btn small" id="lk-lx">Back to the church logo</button>' : ''}</div></div>
+  <div class="vs-card"><h3>⏱ Countdown screen</h3><div class="as-grid2"><label>Title (e.g. the service or concert)<input id="cd-t" value="${esc(c.cd.title)}"></label><label>Second line<input id="cd-s" value="${esc(c.cd.sub)}"></label><label>Minutes<input type="number" id="cd-m" min="1" max="120" value="${c.cd.mins}"></label><label>When it reaches zero, switch to<select id="cd-nx"><option value="">The first camera scene</option>${c.scenes.filter(s => s.layout !== 'countdown').map(s => `<option value="${s.id}" ${c.cdNext === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label></div>
+    <p class="small" style="margin:10px 0 4px"><b>Logos or pictures</b> (shown in a row at the top)</p><div class="vs-bar">${(c.cd.pics || []).map((p, i) => `<span style="position:relative"><img src="${p}" style="height:46px;border-radius:6px;background:#888"><button class="btn small" data-px="${i}" style="position:absolute;right:-6px;top:-6px;padding:0 5px">✕</button></span>`).join('')}<label class="btn small">＋ Add…<input type="file" id="cd-p" accept="image/*" multiple hidden></label><button class="btn small" id="cd-lg">＋ The church logo</button></div>
+    <div class="vs-bar"><label class="btn small">Background picture…<input type="file" id="cd-bg" accept="image/*" hidden></label>${c.cd.bg ? '<button class="btn small" id="cd-nbg">Use the theme instead</button>' : ''}</div>
+    <p class="small" style="margin:10px 0 4px"><b>Music</b> (optional – several songs play one after another)</p><div class="as-list">${(c.cd.music || []).map((m, i) => `<div class="row"><span class="grow">${i + 1}. ${esc(m.name)} <small class="muted">${m.dur ? Math.floor(m.dur / 60) + ':' + String(Math.round(m.dur % 60)).padStart(2, '0') : ''}</small></span><button class="btn small" data-mu="${i}">⬆</button><button class="btn small" data-mx="${i}">✕</button></div>`).join('') || '<div class="row muted">No music</div>'}</div>
+    <div class="vs-bar"><label class="btn small">＋ Add music…<input type="file" id="cd-mu" accept="audio/*" multiple hidden></label><label class="small"><input type="checkbox" id="cd-fit" ${c.cd.fitMusic ? 'checked' : ''}> Time the music to end exactly at zero</label><label class="small"><input type="checkbox" id="cd-h" ${c.cd.hear ? 'checked' : ''}> Also play it on this device</label></div>
+    <p class="small muted" id="cd-sum"></p></div>`;
+  $$('[data-th]', body).forEach(b => b.onclick = () => { if (b.dataset.th === 'custom' && !c.custom) c.custom = { ...cus }; c.theme = b.dataset.th; save('settings'); vsDrawLook(body); });
+  const hex2 = (h, a) => { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; };
+  $('#lt-save').onclick = () => { const t = { name: $('#lt-n').value.trim() || 'My theme', font: $('#lt-f').value, bg1: $('#lt-b1').value, bg2: $('#lt-b2').value, text: $('#lt-t').value, accent: $('#lt-a').value, boxHex: $('#lt-x').value, boxA: +$('#lt-o').value, bgImg: cus.bgImg || '' }; t.box = hex2(t.boxHex, t.boxA); c.custom = t; c.theme = 'custom'; save('settings'); toast('Theme saved'); vsDrawLook(body); };
+  $('#lt-img').onchange = async e => { cus.bgImg = await vsPicData(e.target.files[0], 1920); c.custom = { ...cus, box: cus.box || 'rgba(8,24,56,.82)' }; c.theme = 'custom'; save('settings'); vsDrawLook(body); };
+  const ni = $('#lt-noimg'); if (ni) ni.onclick = () => { delete c.custom.bgImg; save('settings'); vsDrawLook(body); };
+  $('#lk-r').onchange = e => { c.res = e.target.value; save('settings'); }; $('#lk-f').onchange = e => { c.fade = +e.target.value; save('settings'); }; $('#lk-ls').oninput = e => { c.logo.size = +e.target.value; save('settings'); }; $('#lk-cs').onchange = e => { c.capSecs = +e.target.value; save('settings'); };
+  $('#lk-li').onchange = async e => { c.logo.img = await vsPicData(e.target.files[0], 600); save('settings'); vsDrawLook(body); }; const lx = $('#lk-lx'); if (lx) lx.onclick = () => { c.logo.img = ''; save('settings'); vsDrawLook(body); };
+  $('#cd-t').oninput = e => { c.cd.title = e.target.value; save('settings'); }; $('#cd-s').oninput = e => { c.cd.sub = e.target.value; save('settings'); }; $('#cd-m').onchange = e => { c.cd.mins = Math.max(1, Math.min(120, +e.target.value || 10)); save('settings'); sum(); }; $('#cd-nx').onchange = e => { c.cdNext = e.target.value; save('settings'); };
+  $('#cd-p').onchange = async e => { for (const f of e.target.files) c.cd.pics.push(await vsPicData(f, 800)); save('settings'); vsDrawLook(body); }; $('#cd-lg').onclick = () => { c.cd.pics.push(S.settings.logo || DATA.emblem); save('settings'); vsDrawLook(body); };
+  $$('[data-px]', body).forEach(b => b.onclick = () => { c.cd.pics.splice(+b.dataset.px, 1); save('settings'); vsDrawLook(body); });
+  $('#cd-bg').onchange = async e => { c.cd.bg = await vsPicData(e.target.files[0], 1920); save('settings'); vsDrawLook(body); }; const nb = $('#cd-nbg'); if (nb) nb.onclick = () => { c.cd.bg = ''; save('settings'); vsDrawLook(body); };
+  $('#cd-mu').onchange = async e => { for (const f of e.target.files) { const key = vsUid(); await IDB.set('VSM-' + key, f, 'files'); let dur = 0; try { const a = new Audio(URL.createObjectURL(f)); await new Promise(r => { a.onloadedmetadata = r; a.onerror = r; }); dur = a.duration || 0; URL.revokeObjectURL(a.src); } catch (er) { } c.cd.music.push({ key, name: f.name.replace(/\.[^.]+$/, ''), dur }); } save('settings'); vsDrawLook(body); };
+  $$('[data-mu]', body).forEach(b => b.onclick = () => { const i = +b.dataset.mu; if (i > 0) { const m = c.cd.music.splice(i, 1)[0]; c.cd.music.splice(i - 1, 0, m); save('settings'); vsDrawLook(body); } });
+  $$('[data-mx]', body).forEach(b => b.onclick = async () => { const m = c.cd.music.splice(+b.dataset.mx, 1)[0]; try { await IDB.del('VSM-' + m.key, 'files'); } catch (e) { } save('settings'); vsDrawLook(body); });
+  $('#cd-fit').onchange = e => { c.cd.fitMusic = e.target.checked; save('settings'); sum(); }; $('#cd-h').onchange = e => { c.cd.hear = e.target.checked; save('settings'); };
+  const sum = () => { const tot = c.cd.music.reduce((a, m) => a + (m.dur || 0), 0); const need = c.cd.mins * 60; const el = $('#cd-sum'); if (!el || !c.cd.music.length) return; el.textContent = !c.cd.fitMusic ? `The music is ${Math.round(tot / 60)} min long and starts with the countdown.` : tot > need ? `The music is ${Math.round(tot / 60)} min – the first ${Math.round((tot - need) / 60 * 10) / 10} min are skipped so it ends at zero.` : `The music is ${Math.round(tot / 60 * 10) / 10} min – it starts ${Math.round((need - tot) / 60 * 10) / 10} min after the countdown begins, so it ends at zero.`; }; sum();
+}
+
+/* ---------- joining the app ---------- */
+VIEWS.vstudio = renderVStudio;
+if (typeof TILES !== 'undefined' && edHas('vstudio')) {
+  TILES.unshift(['🎬', 'Live desk', 'Cameras, scenes, hymn words, recording', () => { VSV.tab = 'desk'; showView('vstudio'); }],
+    ['📱', 'Be a camera', 'Use this phone as a camera for the desk', () => { VSV.tab = 'cam'; showView('vstudio'); }],
+    ['✂', 'Edit a video', 'Trim, join, titles, words, music', () => { VSV.tab = 'edit'; showView('vstudio'); }],
+    ['📼', 'Recordings', 'Play, save, share and edit', () => { VSV.tab = 'recs'; showView('vstudio'); }],
+    ['🎨', 'Look and countdown', 'Themes, logo, countdown title, pictures and music', () => { VSV.tab = 'look'; showView('vstudio'); }]);
+}
+/* ===================== 3.0.0 NAC Video Studio – video editor =====================
+   A project is a row of clips (videos, pictures, title cards, hymn words) with music underneath.
+   Trim, split, order, fades, captions, colour, sound levels; export plays the project once into a new file. */
+const VE = { proj: null, t: 0, playing: false, els: new Map(), sel: null, cv: null, raf: 0, bufs: new Map() };
+function veIndex() { const s = S.settings; s.veIndex = s.veIndex || []; return s.veIndex; }
+async function veSave() { const p = VE.proj; if (!p) return; p.updated = Date.now(); const ix = veIndex(); const e = ix.find(x => x.id === p.id); if (e) { e.name = p.name; e.updated = p.updated; } else ix.unshift({ id: p.id, name: p.name, updated: p.updated }); ix.sort((a, b) => b.updated - a.updated); save('settings'); await IDB.set('VEP-' + p.id, p); }
+function veNew(name) { return { id: vsUid(), name: name || 'Video ' + new Date().toLocaleDateString(), clips: [], music: [], musicVol: .7, origVol: 1, logo: false, words: 'lower', updated: Date.now() }; }
+const veLen = c => c.type === 'grid' ? c.dur || 5 : c.type === 'video' ? Math.max(.1, (c.out - c.in)) : c.type === 'words' ? (c.slides || []).length * (c.per || 6) : c.dur || 5;
+const veTotal = () => VE.proj ? VE.proj.clips.reduce((a, c) => a + veLen(c), 0) : 0;
+function veAt(t) { let s = 0; const cl = VE.proj.clips; for (let i = 0; i < cl.length; i++) { const d = veLen(cl[i]); if (t < s + d || i === cl.length - 1) return { c: cl[i], i, start: s, local: Math.max(0, Math.min(d, t - s)) }; s += d; } return null; }
+function veStartOf(c) { let s = 0; for (const x of VE.proj.clips) { if (x === c) return s; s += veLen(x); } return 0; }
+async function veEl(c) {
+  let e = VE.els.get(c.key); if (e) return e; const blob = await IDB.get('VEA-' + c.key, 'files'); if (!blob) return null; const url = URL.createObjectURL(blob);
+  if (c.type === 'image') { e = new Image(); e.src = url; await new Promise(r => { e.onload = r; e.onerror = r; }); }
+  else { e = document.createElement('video'); e.src = url; e.playsInline = true; e.preload = 'auto'; e.crossOrigin = 'anonymous'; await new Promise(r => { e.onloadeddata = r; e.onerror = r; setTimeout(r, 8000); }); }
+  VE.els.set(c.key, e); return e;
+}
+function veSeekEl(v, t) { return new Promise(r => { if (Math.abs(v.currentTime - t) < .03) return r(); const done = () => { v.removeEventListener('seeked', done); r(); }; v.addEventListener('seeked', done); v.currentTime = t; setTimeout(done, 1500); }); }
+
+/* ---------- drawing one frame ---------- */
+function veFade(c, local) { const d = veLen(c); let a = 1; if (c.fin && local < c.fin) a = local / c.fin; if (c.fout && local > d - c.fout) a = Math.min(a, (d - local) / c.fout); return Math.max(0, Math.min(1, a)); }
+function veDraw(g, W, H, hit) {
+  const th = vsTheme(); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); if (!hit) return; const { c, local } = hit; const a = veFade(c, local);
+  g.save(); g.globalAlpha = a;
+  if (c.type === 'video' || c.type === 'image') { const el = VE.els.get(c.key); if (el) { const col = c.color || {}; g.filter = `brightness(${col.b || 1}) contrast(${col.c || 1}) saturate(${col.s == null ? 1 : col.s})`;
+    if (c.type === 'image' && c.zoom) { const k = 1 + .12 * local / veLen(c); g.save(); g.translate(W / 2, H / 2); g.scale(k, k); g.translate(-W / 2, -H / 2); vsCover(g, el, 0, 0, W, H, c.fit); g.restore(); } else vsCover(g, el, 0, 0, W, H, c.fit); g.filter = 'none'; } }
+  else if (c.type === 'grid') { const n = c.items.length, cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols), gap = c.gap ? Math.round(W * .006) : 0; if (c.gap) vsBg(g, W, H, th); const cw = (W - gap * (cols + 1)) / cols, ch = (H - gap * (rows + 1)) / rows;
+    c.items.forEach((it, i) => { const el = VE.els.get(it.key); const r = Math.floor(i / cols), k = i % cols; const lastRow = r === rows - 1 ? n - r * cols : cols; const x0 = gap + (W - lastRow * cw - (lastRow + 1) * gap) / 2 * (r === rows - 1 ? 1 : 0); const x = x0 + k * (cw + gap) + (r === rows - 1 ? 0 : 0), y = gap + r * (ch + gap);
+      if (el) vsCover(g, el, x, y, cw, ch); if (c.names && it.name) { g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x, y + ch - ch * .14, cw, ch * .14); g.fillStyle = '#fff'; g.font = `600 ${Math.round(ch * .075)}px system-ui`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(it.name, x + 8, y + ch - ch * .07); } }); }
+  else if (c.type === 'title') { vsBg(g, W, H, th); g.fillStyle = th.text; vsTextBlock(g, [c.title || ''], W * .1, H * .3, W * .8, H * .3, Math.round(H * .1), th); if (c.sub) { g.fillStyle = th.accent; vsTextBlock(g, [c.sub], W * .1, H * .6, W * .8, H * .12, Math.round(H * .045), th); } }
+  else if (c.type === 'words') { vsBg(g, W, H, th); const s = (c.slides || [])[Math.min((c.slides || []).length - 1, Math.floor(local / (c.per || 6)))]; if (s) vsSlideText(g, s, W * .08, H * .08, W * .84, H * .84, Math.round(H * .085), th); }
+  if (c.text) { const m = W * .02, h = H * .13, y = c.textPos === 'top' ? m * 2 : c.textPos === 'center' ? (H - h) / 2 : H - h - m * 2; g.font = `700 ${Math.round(h * .42)}px ${th.font}`; const tw = Math.min(W - m * 4, g.measureText(c.text).width + m * 3); const x = c.textPos === 'center' ? (W - tw) / 2 : m * 2;
+    g.fillStyle = th.box; vsRR(g, x, y, tw, h, m * .5); g.fill(); g.fillStyle = th.accent; g.fillRect(x, y, m * .3, h); g.fillStyle = th.text; vsTextBlock(g, [c.text], x + m * .8, y, tw - m * 1.4, h, Math.round(h * .42), th, 'left', 14); }
+  g.restore();
+  if (VE.proj.logo) { const im = vsLogo(vsCfg().logo.img, (typeof th !== 'undefined' ? th : vsTheme()).text); if (im) { const h = H * .09, w = h * im.naturalWidth / im.naturalHeight, m = W * .02; g.save(); g.globalAlpha = .9; g.drawImage(im, W - w - m, m, w, h); g.restore(); } }
+}
+
+/* ---------- playing (also used for export) ---------- */
+const VEA = { ctx: null, dest: null, nodes: new Map(), music: [] };
+function veAudio() { if (!VEA.ctx) { VEA.ctx = new (window.AudioContext || window.webkitAudioContext)(); VEA.dest = VEA.ctx.createMediaStreamDestination(); VEA.spk = VEA.ctx.createGain(); VEA.spk.connect(VEA.ctx.destination); VEA.bus = VEA.ctx.createGain(); VEA.bus.connect(VEA.dest); VEA.bus.connect(VEA.spk); } if (VEA.ctx.state === 'suspended') VEA.ctx.resume(); return VEA.ctx; }
+function veNode(c, el) { let n = VEA.nodes.get(c.key); if (!n) { const ctx = veAudio(); const src = ctx.createMediaElementSource(el); const g = ctx.createGain(); src.connect(g).connect(VEA.bus); n = { src, g }; VEA.nodes.set(c.key, n); } return n; }
+async function veMusicBuf(m) { if (VE.bufs.has(m.key)) return VE.bufs.get(m.key); const b = await IDB.get('VEA-' + m.key, 'files'); if (!b) return null; const ab = await b.arrayBuffer(); const buf = await new Promise((r, j) => veAudio().decodeAudioData(ab, r, j)); VE.bufs.set(m.key, buf); return buf; }
+async function veMusicStart(from) {
+  veMusicStop(); const ctx = veAudio(); const total = veTotal(); let t = 0; const p = VE.proj; const g = ctx.createGain(); g.connect(VEA.bus); VEA.mg = g; const now = ctx.currentTime + .05;
+  g.gain.setValueAtTime(p.musicVol, now); const endIn = total - from; if (endIn > 2) { g.gain.setValueAtTime(p.musicVol, now + endIn - 2.5); g.gain.linearRampToValueAtTime(0, now + endIn); }
+  for (const m of p.music) { const b = await veMusicBuf(m); if (!b) continue; const st = (m.start || 0); const len = b.duration; t = st; if (from < st + len && st < total) { const off = Math.max(0, from - st); const s = ctx.createBufferSource(); s.buffer = b; const mg = ctx.createGain(); mg.gain.value = m.vol == null ? 1 : m.vol; s.connect(mg).connect(g); s.start(now + Math.max(0, st - from), off, Math.min(len - off, total - Math.max(from, st))); VEA.music.push(s); } }
+}
+function veMusicStop() { VEA.music.forEach(s => { try { s.stop(); } catch (e) { } }); VEA.music = []; if (VEA.mg) { try { VEA.mg.disconnect(); } catch (e) { } VEA.mg = null; } }
+async function vePlay(from, onFrame, onEnd) {
+  if (VE.playing) vePause(); const p = VE.proj; if (!p.clips.length) return; veAudio(); VE.playing = true; VE.t = from; let cur = null; const t0 = performance.now() - from * 1000; await veMusicStart(from);
+  const g = VE.cv.getContext('2d'); const W = VE.cv.width, H = VE.cv.height; const total = veTotal();
+  const step = async () => {
+    if (!VE.playing) return; const t = (performance.now() - t0) / 1000; VE.t = t; if (t >= total) { vePause(); VE.t = total; onEnd && onEnd(); return; }
+    const hit = veAt(t); if (hit && hit !== cur && (!cur || cur.c !== hit.c)) { if (cur && cur.c.type === 'grid') cur.c.items.forEach(it => { const e = VE.els.get(it.key); if (e) e.pause(); }); if (cur && cur.el && cur.c.type === 'video') cur.el.pause(); const el = hit.c.type === 'video' || hit.c.type === 'image' ? await veEl(hit.c) : null; cur = { ...hit, el };
+      if (hit.c.type === 'grid') { for (const it of hit.c.items) { const e = await veEl({ type: 'video', key: it.key }); if (!e) continue; const n = veNode({ key: it.key }, e); n.g.gain.value = (it.vol == null ? 1 : it.vol) * p.origVol; e.currentTime = (it.in || 0) + hit.local; e.play().catch(() => { }); } }
+      if (el && hit.c.type === 'video') { const n = veNode(hit.c, el); n.g.gain.value = (hit.c.vol == null ? 1 : hit.c.vol) * p.origVol; el.currentTime = hit.c.in + hit.local; el.play().catch(() => { }); }
+      // get the next video ready so the change is smooth
+      if (cur && cur.c.type !== 'grid') VE.els.forEach((e, k) => { if (e.pause && hit.c.type !== 'grid' && k !== hit.c.key) e.pause(); });
+      const nx = p.clips[hit.i + 1]; if (nx && nx.type === 'video') veEl(nx).then(e => { if (e && e.paused) e.currentTime = nx.in; }); }
+    if (cur && cur.c.type === 'grid') { const lc = t - veStartOf(cur.c); cur.c.items.forEach(it => { const e = VE.els.get(it.key), n = VEA.nodes.get(it.key); if (!e) return; if (n) n.g.gain.setTargetAtTime((it.vol == null ? 1 : it.vol) * p.origVol * veFade(cur.c, lc), VEA.ctx.currentTime, .02); const want = (it.in || 0) + lc; if (Math.abs(e.currentTime - want) > .3) e.currentTime = want; }); }
+    if (cur && cur.el && cur.c.type === 'video') { const n = VEA.nodes.get(cur.c.key); const lc = t - veStartOf(cur.c); if (n) n.g.gain.setTargetAtTime((cur.c.vol == null ? 1 : cur.c.vol) * p.origVol * veFade(cur.c, lc), VEA.ctx.currentTime, .02); const want = cur.c.in + lc; if (Math.abs(cur.el.currentTime - want) > .35) cur.el.currentTime = want; }
+    veDraw(g, W, H, veAt(t)); onFrame && onFrame(t); VE.raf = requestAnimationFrame(step);
+  };
+  VE.cur = () => cur; step();
+}
+function vePause() { VE.playing = false; cancelAnimationFrame(VE.raf); VE.els.forEach(e => { if (e.pause) e.pause(); }); veMusicStop(); }
+async function veShow(t) { if (!VE.cv || !VE.proj) return; VE.t = Math.max(0, Math.min(veTotal(), t)); const hit = veAt(VE.t); if (hit && hit.c.type === 'grid') for (const it of hit.c.items) { const e = await veEl({ type: 'video', key: it.key }); if (e) await veSeekEl(e, (it.in || 0) + hit.local); } if (hit && (hit.c.type === 'video' || hit.c.type === 'image')) { const el = await veEl(hit.c); if (el && hit.c.type === 'video') await veSeekEl(el, hit.c.in + hit.local); } veDraw(VE.cv.getContext('2d'), VE.cv.width, VE.cv.height, hit); }
+
+/* ---------- export: the project is played once into a recorder ---------- */
+async function veExport(o, prog) {
+  const p = VE.proj; const [W, H] = VS_RES[o.res] || VS_RES['1080']; VE.cv.width = W; VE.cv.height = H; veAudio(); VEA.spk.gain.value = o.listen ? 1 : 0;
+  const stream = new MediaStream([...VE.cv.captureStream(30).getVideoTracks(), ...VEA.dest.stream.getAudioTracks()]); const mime = vsMime(); const parts = [];
+  const mr = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: (o.res === '720' ? 5e6 : 8e6) * (o.q || 1), audioBitsPerSecond: 192000 }); mr.ondataavailable = e => e.data && e.data.size && parts.push(e.data);
+  for (const c of p.clips) { if (c.type === 'video' || c.type === 'image') await veEl(c); if (c.type === 'grid') for (const it of c.items) await veEl({ type: 'video', key: it.key }); }
+  await veShow(0); mr.start(1000); await new Promise(r => setTimeout(r, 150));
+  await new Promise(res => { VE.exportCancel = () => { vePause(); res(); }; vePlay(0, t => prog(t / veTotal()), res); });
+  await new Promise(r => setTimeout(r, 300)); await new Promise(r => { mr.onstop = r; mr.stop(); }); VEA.spk.gain.value = 1; VE.exportCancel = null;
+  return new Blob(parts, { type: mr.mimeType || mime || 'video/webm' });
+}
+
+/* ---------- screens ---------- */
+function vsDrawEditor(body) { if (VE.proj) veDrawDesk(body); else veDrawList(body); }
+function veDrawList(body) {
+  const ix = veIndex();
+  body.innerHTML = `<div class="as-big"><button id="ve-new"><span>🎞</span><b>New video project</b><small>Join videos and pictures, add titles, hymn words and music</small></button><button id="ve-open"><span>📂</span><b>Edit a video file</b><small>Trim, cut out parts, add captions, fix colour and sound</small></button></div>
+    <div class="vs-card" style="margin-top:10px"><h3>Your video projects</h3>${ix.length ? ix.map(p => `<div class="vs-src"><span class="grow"><b>${esc(p.name)}</b><br><small class="muted">${new Date(p.updated).toLocaleString()}</small></span><button class="btn small primary" data-o="${p.id}">Open</button><button class="btn small" data-d="${p.id}">Delete</button></div>`).join('') : '<p class="small muted" style="margin:0">No video projects yet.</p>'}</div>`;
+  $('#ve-new').onclick = async () => { VE.proj = veNew(); await veSave(); vsDrawEditor(body); };
+  $('#ve-open').onclick = () => vePick(async files => { VE.proj = veNew(files[0].name.replace(/\.[^.]+$/, '')); await veAddFiles(files); vsDrawEditor(body); });
+  $$('[data-o]', body).forEach(b => b.onclick = async () => { VE.proj = await IDB.get('VEP-' + b.dataset.o); if (!VE.proj) return toast('Not found'); VE.sel = null; VE.t = 0; vsDrawEditor(body); });
+  $$('[data-d]', body).forEach(b => b.onclick = async () => { if (!(await asAsk('Delete video project?', 'The project and its copied files are removed from this device. Your original files are not touched.', 'Delete'))) return; const p = await IDB.get('VEP-' + b.dataset.d); if (p) for (const c of p.clips.concat(p.music)) if (c.key) { try { await IDB.del('VEA-' + c.key, 'files'); } catch (e) { } } await IDB.del('VEP-' + b.dataset.d); ix.splice(ix.findIndex(x => x.id === b.dataset.d), 1); save('settings'); vsDrawEditor(body); });
+}
+async function veOpenWith(file) { VE.proj = veNew(file.name.replace(/\.[^.]+$/, '')); await veAddFiles([file]); renderVStudio(); }
+function vePick(cb, accept = 'video/*,image/*') { const i = document.createElement('input'); i.type = 'file'; i.multiple = true; i.accept = accept; i.onchange = () => i.files.length && cb([...i.files]); i.click(); }
+async function veAddFiles(files) {
+  const pg = asProgress('Adding', ''); let n = 0;
+  for (const f of files) { pg.set(n / files.length, f.name); const key = vsUid(); await IDB.set('VEA-' + key, f, 'files'); const img = /^image\//.test(f.type); const c = { id: vsUid(), type: img ? 'image' : 'video', key, name: f.name.replace(/\.[^.]+$/, ''), in: 0, out: 5, dur: 5, vol: 1, fin: 0, fout: 0, color: { b: 1, c: 1, s: 1 }, zoom: img };
+    const el = await veEl(c); if (!el) { toast(f.name + ': could not be read'); n++; continue; } if (!img) { c.srcDur = isFinite(el.duration) ? el.duration : 0; if (!c.srcDur) { el.currentTime = 1e7; await new Promise(r => { el.ondurationchange = r; setTimeout(r, 3000); }); c.srcDur = isFinite(el.duration) ? el.duration : 60; el.currentTime = 0; } c.out = c.srcDur; }
+    c.thumb = veThumb(el); VE.proj.clips.push(c); n++; }
+  pg.close(); await veSave();
+}
+function veThumb(el) { try { const cv = document.createElement('canvas'); cv.width = 160; cv.height = 90; vsCover(cv.getContext('2d'), el, 0, 0, 160, 90); return cv.toDataURL('image/jpeg', .6); } catch (e) { return ''; } }
+function veDrawDesk(body) {
+  const p = VE.proj;
+  body.innerHTML = `<div class="as-top" style="margin-bottom:8px"><button class="btn" id="ve-back">← Projects</button><input class="as-name" id="ve-n" value="${esc(p.name)}"><span style="flex:1"></span><button class="btn primary" id="ve-exp">⬇ Export video</button></div>
+    <div class="vs-desk"><div><div class="vs-prog"><canvas id="ve-cv" width="1280" height="720"></canvas></div>
+      <div class="vs-bar"><button class="btn" id="ve-play">▶</button><span class="as-time" id="ve-time" style="background:#111">0:00.0</span><input type="range" id="ve-pos" min="0" max="1000" value="0" style="flex:1"><span class="small muted" id="ve-tot"></span></div>
+      <div class="vs-bar"><button class="btn small" id="ve-av">＋ Video or picture</button><button class="btn small" id="ve-at">＋ Title card</button><button class="btn small" id="ve-aw">＋ Hymn words</button><button class="btn small" id="ve-ag" title="Several videos side by side – for a virtual choir">＋ Video grid</button><button class="btn small" id="ve-am">＋ Music</button><button class="btn small" id="ve-split" title="Cut the clip in two at the play line">✂ Split here</button></div>
+      <div id="ve-strip" style="display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px"></div></div>
+      <div class="vs-side"><div class="vs-card" id="ve-clip"></div>
+        <div class="vs-card"><h3>🎵 Music and sound</h3><div id="ve-mus"></div><label class="small" style="display:block">Music level <input type="range" id="ve-mv" min="0" max="1.5" step=".05" value="${p.musicVol}"></label><label class="small" style="display:block">Sound of the videos <input type="range" id="ve-ov" min="0" max="1.5" step=".05" value="${p.origVol}"></label><p class="small muted" style="margin:0">The music fades out at the end of the video.</p></div>
+        <div class="vs-card"><h3>🏛 Logo and look</h3><label class="small"><input type="checkbox" id="ve-lg" ${p.logo ? 'checked' : ''}> Show the logo</label><p class="small muted" style="margin:4px 0 0">Titles, words and captions use the theme chosen in 🎨 Look and countdown.</p></div></div></div>`;
+  VE.cv = $('#ve-cv');
+  $('#ve-back').onclick = async () => { vePause(); await veSave(); VE.proj = null; vsDrawEditor(body); };
+  $('#ve-n').onchange = e => { p.name = e.target.value.trim() || p.name; veSave(); };
+  $('#ve-play').onclick = () => { if (VE.playing) { vePause(); veUpd(); } else { if (VE.t >= veTotal() - .05) VE.t = 0; vePlay(VE.t, veUpd, veUpd); veUpd(); } };
+  $('#ve-pos').oninput = e => { vePause(); veShow(veTotal() * e.target.value / 1000).then(veUpd); };
+  $('#ve-av').onclick = () => vePick(async f => { await veAddFiles(f); veRefresh(); });
+  $('#ve-at').onclick = () => { p.clips.push({ id: vsUid(), type: 'title', title: p.name, sub: '', dur: 5, fin: .5, fout: .5 }); VE.sel = p.clips[p.clips.length - 1].id; veSave(); veRefresh(); };
+  $('#ve-aw').onclick = () => veWordsDialog();
+  $('#ve-ag').onclick = () => vePick(async files => { const pg = asProgress('Adding the videos', ''); const items = []; let dur = 0, n = 0; for (const f of files.slice(0, 25)) { pg.set(n++ / files.length, f.name); const key = vsUid(); await IDB.set('VEA-' + key, f, 'files'); const e = await veEl({ type: 'video', key }); if (!e) continue; const d = isFinite(e.duration) ? e.duration : 0; dur = Math.max(dur, d); items.push({ key, name: f.name.replace(/\.[^.]+$/, ''), in: 0, vol: 1 }); } pg.close(); if (!items.length) return; p.clips.push({ id: vsUid(), type: 'grid', name: 'Virtual choir (' + items.length + ')', items, dur: dur || 10, gap: true, names: false, fin: .5, fout: .5 }); VE.sel = p.clips[p.clips.length - 1].id; await veSave(); veRefresh(); }, 'video/*');
+  $('#ve-am').onclick = () => vePick(async files => { for (const f of files) { const key = vsUid(); await IDB.set('VEA-' + key, f, 'files'); let dur = 0; try { const a = new Audio(URL.createObjectURL(f)); await new Promise(r => { a.onloadedmetadata = r; a.onerror = r; }); dur = a.duration || 0; } catch (e) { } const last = p.music.reduce((a, m) => Math.max(a, (m.start || 0) + (m.dur || 0)), 0); p.music.push({ key, name: f.name.replace(/\.[^.]+$/, ''), start: last, dur, vol: 1 }); } await veSave(); veRefresh(); }, 'audio/*');
+  $('#ve-split').onclick = () => { const h = veAt(VE.t); if (!h || h.c.type !== 'video' || h.local < .1 || h.local > veLen(h.c) - .1) return toast('Move the play line inside a video clip first'); const a = h.c, b = { ...JSON.parse(JSON.stringify(a)), id: vsUid() }; const at = a.in + h.local; a.out = at; a.fout = 0; b.in = at; b.fin = 0; p.clips.splice(h.i + 1, 0, b); VE.sel = b.id; veSave(); veRefresh(); };
+  $('#ve-mv').oninput = e => { p.musicVol = +e.target.value; veSave(); }; $('#ve-ov').oninput = e => { p.origVol = +e.target.value; veSave(); }; $('#ve-lg').onchange = e => { p.logo = e.target.checked; veSave(); veShow(VE.t); };
+  $('#ve-exp').onclick = () => veExportDialog();
+  veRefresh();
+}
+function veUpd() { const t = $('#ve-time'); if (!t) return; t.textContent = asTime(VE.t); const tot = veTotal(); const r = $('#ve-pos'); if (r && document.activeElement !== r) r.value = tot ? Math.round(VE.t / tot * 1000) : 0; $('#ve-tot').textContent = asTime(tot); $('#ve-play').textContent = VE.playing ? '⏸' : '▶'; const h = VE.proj.clips.length && veAt(VE.t); $$('#ve-strip [data-c]').forEach(e => e.style.outline = h && e.dataset.c === h.c.id ? '3px solid #e53935' : ''); }
+function veRefresh() { veDrawStrip(); veDrawClip(); veDrawMusic(); veShow(VE.t).then(veUpd); }
+function veDrawStrip() {
+  const box = $('#ve-strip'); if (!box) return; const p = VE.proj; const icon = { title: '🔤', words: '📝', image: '🖼', video: '🎞', grid: '🔲' };
+  box.innerHTML = p.clips.length ? p.clips.map((c, i) => `<div data-c="${c.id}" style="flex:none;width:150px;border:2px solid ${VE.sel === c.id ? 'var(--nac)' : 'var(--line)'};border-radius:10px;overflow:hidden;background:var(--card);cursor:pointer">${c.thumb ? `<img src="${c.thumb}" style="width:100%;height:84px;object-fit:cover;display:block">` : `<div style="height:84px;display:flex;align-items:center;justify-content:center;font-size:30px;background:var(--bg)">${icon[c.type]}</div>`}<div style="padding:4px 6px;font-size:12px"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${icon[c.type]} ${esc(c.type === 'title' ? c.title || 'Title' : c.name || '')}</b><span class="muted">${asTime(veLen(c))}</span><span style="float:right"><button class="btn small" data-l="${i}" style="padding:0 5px">◀</button><button class="btn small" data-r="${i}" style="padding:0 5px">▶</button></span></div></div>`).join('') : '<p class="small muted">Add videos, pictures, a title card or hymn words.</p>';
+  $$('[data-c]', box).forEach(d => d.onclick = e => { if (e.target.dataset.l != null || e.target.dataset.r != null) return; VE.sel = d.dataset.c; const c = p.clips.find(x => x.id === VE.sel); vePause(); veShow(veStartOf(c) + .01).then(veUpd); veDrawStrip(); veDrawClip(); });
+  $$('[data-l]', box).forEach(b => b.onclick = () => { const i = +b.dataset.l; if (i > 0) { const c = p.clips.splice(i, 1)[0]; p.clips.splice(i - 1, 0, c); veSave(); veRefresh(); } });
+  $$('[data-r]', box).forEach(b => b.onclick = () => { const i = +b.dataset.r; if (i < p.clips.length - 1) { const c = p.clips.splice(i, 1)[0]; p.clips.splice(i + 1, 0, c); veSave(); veRefresh(); } });
+}
+function veDrawClip() {
+  const box = $('#ve-clip'); if (!box) return; const p = VE.proj; const c = p.clips.find(x => x.id === VE.sel);
+  if (!c) { box.innerHTML = '<h3>Clip</h3><p class="small muted" style="margin:0">Tap a clip below the picture to change it.</p>'; return; }
+  const num = (k, lab, step, min, max, val) => `<label>${lab}<input type="number" data-k="${k}" step="${step}" min="${min}" max="${max}" value="${val}"></label>`;
+  const col = c.color || { b: 1, c: 1, s: 1 };
+  box.innerHTML = `<h3>${{ title: '🔤 Title card', words: '📝 Hymn words', image: '🖼 Picture', video: '🎞 Video', grid: '🔲 Video grid' }[c.type]}<span class="sp"></span><button class="btn small" id="vc-dup">⧉</button><button class="btn small" id="vc-del" style="color:#c62828">🗑</button></h3>
+    ${c.type === 'video' ? `<div class="as-grid2">${num('in', 'Start at (s)', .1, 0, c.srcDur || 9999, (+c.in).toFixed(1))}${num('out', 'End at (s)', .1, 0, c.srcDur || 9999, (+c.out).toFixed(1))}</div><div class="vs-bar"><button class="btn small" id="vc-sin">Start here</button><button class="btn small" id="vc-sout">End here</button><small class="muted">of ${asTime(c.srcDur || 0)}</small></div><label class="small" style="display:block">Sound <input type="range" data-k="vol" min="0" max="2" step=".05" value="${c.vol == null ? 1 : c.vol}"></label>` : ''}
+    ${c.type === 'title' ? `<label class="small" style="display:block">Title<input data-k="title" value="${esc(c.title || '')}" style="width:100%"></label><label class="small" style="display:block">Second line<input data-k="sub" value="${esc(c.sub || '')}" style="width:100%"></label>` : ''}
+    ${c.type === 'grid' ? `<p class="small" style="margin:0 0 4px">Line up each singer: move a video earlier or later until they sing together.</p><div class="as-list" style="max-height:30vh">${c.items.map((it, i) => `<div class="row"><span class="grow">${esc(it.name)}</span><label class="small">start <input type="number" data-gi="${i}" step=".05" min="0" value="${(it.in || 0).toFixed(2)}" style="width:62px">s</label><input type="range" data-gv="${i}" min="0" max="2" step=".05" value="${it.vol == null ? 1 : it.vol}" style="width:60px" title="Level"><button class="btn small" data-gx="${i}">✕</button></div>`).join('')}</div><label class="small"><input type="checkbox" data-k="gap" ${c.gap ? 'checked' : ''}> Gaps on the theme</label> <label class="small"><input type="checkbox" data-k="names" ${c.names ? 'checked' : ''}> Names</label>` : ''}
+    ${c.type === 'words' ? `<p class="small" style="margin:0 0 6px">${esc(c.name)} · ${(c.slides || []).length} slides</p>` : ''}
+    <div class="as-grid2" style="margin-top:6px">${c.type === 'image' || c.type === 'title' || c.type === 'grid' ? num('dur', 'Length (s)', .5, 1, 600, c.dur) : ''}${c.type === 'words' ? num('per', 'Seconds per slide', .5, 2, 60, c.per || 6) : ''}${num('fin', 'Fade in (s)', .1, 0, 10, c.fin || 0)}${num('fout', 'Fade out (s)', .1, 0, 10, c.fout || 0)}</div>
+    ${c.type === 'image' ? `<label class="small"><input type="checkbox" data-k="zoom" ${c.zoom ? 'checked' : ''}> Slow zoom</label> ` : ''}${c.type === 'video' || c.type === 'image' ? `<label class="small"><input type="checkbox" data-k="fit" ${c.fit ? 'checked' : ''}> Show the whole picture</label>` : ''}
+    <label class="small" style="display:block;margin-top:6px">Caption on the picture<input data-k="text" value="${esc(c.text || '')}" placeholder="e.g. Choir – Abide with me" style="width:100%"></label>
+    <div class="vs-seg" style="margin-top:4px">${[['top', 'Top'], ['center', 'Middle'], ['bottom', 'Bottom']].map(([k, n]) => `<button data-tp="${k}" class="${(c.textPos || 'bottom') === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    ${c.type === 'video' || c.type === 'image' ? `<details style="margin-top:6px"><summary class="small"><b>Colour and light</b></summary><div class="as-fx" style="margin-top:6px"><span>Brightness</span><input type="range" data-col="b" min=".5" max="1.6" step=".02" value="${col.b}"><output>${col.b}</output><span>Contrast</span><input type="range" data-col="c" min=".5" max="1.6" step=".02" value="${col.c}"><output>${col.c}</output><span>Colour</span><input type="range" data-col="s" min="0" max="2" step=".05" value="${col.s}"><output>${col.s}</output></div><button class="btn small" id="vc-auto">Auto (a little brighter and richer)</button></details>` : ''}`;
+  const ch = () => { veSave(); veDrawStrip(); veShow(Math.min(VE.t, veTotal())).then(veUpd); };
+  $$('[data-k]', box).forEach(i => i.onchange = i.oninput = () => { const k = i.dataset.k; let v = i.type === 'checkbox' ? i.checked : i.type === 'number' || i.type === 'range' ? +i.value : i.value;
+    if (k === 'in') v = Math.max(0, Math.min(c.out - .1, v)); if (k === 'out') v = Math.max(c.in + .1, Math.min(c.srcDur || v, v)); c[k] = v; if (i.type !== 'text' || i.oninput) ch(); });
+  $$('[data-tp]', box).forEach(b => b.onclick = () => { c.textPos = b.dataset.tp; ch(); veDrawClip(); });
+  $$('[data-col]', box).forEach(i => i.oninput = () => { c.color = c.color || { b: 1, c: 1, s: 1 }; c.color[i.dataset.col] = +i.value; i.nextElementSibling.textContent = i.value; ch(); });
+  const au = $('#vc-auto'); if (au) au.onclick = () => { c.color = { b: 1.08, c: 1.08, s: 1.15 }; ch(); veDrawClip(); };
+  const si = $('#vc-sin'); if (si) { si.onclick = () => { const h = veAt(VE.t); if (h && h.c === c) { c.in = c.in + h.local; ch(); veDrawClip(); } else toast('Move the play line inside this clip'); }; $('#vc-sout').onclick = () => { const h = veAt(VE.t); if (h && h.c === c) { c.out = c.in + h.local; ch(); veDrawClip(); } else toast('Move the play line inside this clip'); }; }
+  $$('[data-gi]', box).forEach(i => i.onchange = () => { c.items[+i.dataset.gi].in = Math.max(0, +i.value || 0); ch(); });
+  $$('[data-gv]', box).forEach(i => i.oninput = () => { c.items[+i.dataset.gv].vol = +i.value; veSave(); });
+  $$('[data-gx]', box).forEach(b => b.onclick = () => { c.items.splice(+b.dataset.gx, 1); if (!c.items.length) p.clips.splice(p.clips.indexOf(c), 1); veSave(); veRefresh(); });
+  $('#vc-del').onclick = () => { p.clips.splice(p.clips.indexOf(c), 1); VE.sel = null; veSave(); veRefresh(); };
+  $('#vc-dup').onclick = () => { const d = { ...JSON.parse(JSON.stringify(c)), id: vsUid() }; p.clips.splice(p.clips.indexOf(c) + 1, 0, d); VE.sel = d.id; veSave(); veRefresh(); };
+}
+function veDrawMusic() {
+  const box = $('#ve-mus'); if (!box) return; const p = VE.proj;
+  box.innerHTML = p.music.length ? p.music.map((m, i) => `<div class="vs-src"><span class="grow">${esc(m.name)}<br><small class="muted">${asTime(m.dur || 0)}</small></span><label class="small">from <input type="number" data-ms="${i}" min="0" step=".5" value="${m.start || 0}" style="width:56px">s</label><input type="range" data-mv="${i}" min="0" max="1.5" step=".05" value="${m.vol == null ? 1 : m.vol}" style="width:60px"><button class="btn small" data-mx="${i}">✕</button></div>`).join('') : '<p class="small muted" style="margin:0 0 6px">No music.</p>';
+  $$('[data-ms]', box).forEach(i => i.onchange = () => { p.music[+i.dataset.ms].start = Math.max(0, +i.value || 0); veSave(); });
+  $$('[data-mv]', box).forEach(i => i.oninput = () => { p.music[+i.dataset.mv].vol = +i.value; veSave(); });
+  $$('[data-mx]', box).forEach(b => b.onclick = () => { p.music.splice(+b.dataset.mx, 1); veSave(); veDrawMusic(); });
+}
+function veWordsDialog() {
+  openModal(`<h2>📝 Hymn words</h2><input id="vw-q" style="width:100%" placeholder="Number or title" autocomplete="off"><div id="vw-r" class="as-list" style="max-height:40vh;margin-top:6px"></div><div class="btns" style="margin-top:10px"><button class="btn" onclick="closeModal()">Close</button></div>`);
+  const q = $('#vw-q'); q.focus(); q.oninput = () => { const l = q.value.trim() ? searchHymns(q.value, '', 30) : []; $('#vw-r').innerHTML = l.map(h => `<div class="row" data-h="${esc(h.id)}" style="cursor:pointer"><b>${esc(hymnRef(h))}</b><span class="grow">${esc(h.title)}</span></div>`).join('');
+    $$('[data-h]', $('#vw-r')).forEach(r => r.onclick = () => { const h = hymnById(r.dataset.h); const slides = vsWordsFromHymn(h); VE.proj.clips.push({ id: vsUid(), type: 'words', name: hymnRef(h) + ' ' + h.title, slides, per: 6, fin: .5, fout: .5 }); VE.sel = VE.proj.clips[VE.proj.clips.length - 1].id; closeModal(); veSave(); veRefresh(); }); };
+}
+function veExportDialog() {
+  const p = VE.proj; if (!p.clips.length) return toast('Add something to the project first'); const mime = vsMime();
+  openModal(`<h2>⬇ Export video</h2><div class="as-grid2"><label>File name<input id="vx-n" value="${esc(p.name)}"></label><label>Size<select id="vx-r"><option value="1080">Full HD 1080p</option><option value="720">HD 720p (smaller file, for WhatsApp)</option></select></label><label>Quality<select id="vx-q"><option value="1">Good</option><option value="1.6">Best (bigger file)</option><option value=".6">Small file</option></select></label></div>
+    <p class="small muted">The video is ${asTime(veTotal())} long and is made by playing it through once, so exporting takes about that long. The file will be ${/mp4/.test(mime) ? 'MP4' : 'WebM (plays in Chrome, VLC, YouTube and WhatsApp on Android)'}.</p><label class="small"><input type="checkbox" id="vx-l"> Listen while it exports</label>
+    <div class="btns" style="margin-top:12px"><button class="btn" onclick="closeModal()">Cancel</button><button class="btn primary" id="vx-ok">Export</button></div>`);
+  $('#vx-ok').onclick = async () => {
+    const o = { res: $('#vx-r').value, q: +$('#vx-q').value, listen: $('#vx-l').checked }; const name = asSafe($('#vx-n').value);
+    openModal(`<h2>Exporting…</h2><p class="small">Keep this screen open until it finishes.</p><div class="as-prog"><i id="vx-bar"></i></div><p class="small" id="vx-t"></p><div class="btns"><button class="btn" id="vx-c">Cancel</button></div>`);
+    let cancelled = false; $('#vx-c').onclick = () => { cancelled = true; VE.exportCancel && VE.exportCancel(); };
+    try { const blob = await veExport(o, k => { const b = $('#vx-bar'); if (b) b.style.width = Math.round(k * 100) + '%'; const t = $('#vx-t'); if (t) t.textContent = Math.round(k * 100) + '%'; }); closeModal(); VE.cv.width = 1280; VE.cv.height = 720; veShow(0);
+      if (cancelled) return toast('Export cancelled'); const file = name + '.' + vsExt(blob.type);
+      openModal(`<h2>✓ Video ready</h2><p class="small">${esc(file)} · ${(blob.size / 1048576).toFixed(1)} MB</p><div class="btns"><button class="btn primary" id="vr-s">⬇ Save</button><button class="btn" id="vr-sh">💬 Share</button><button class="btn" onclick="closeModal()">Close</button></div>`);
+      $('#vr-s').onclick = () => downloadBlob(blob, file); $('#vr-sh').onclick = async () => { if (window.nacShareFile) return window.nacShareFile(blob, file); try { const f = new File([blob], file, { type: blob.type }); if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: name }); else downloadBlob(blob, file); } catch (e) { } };
+    } catch (e) { closeModal(); toast('Export failed: ' + e.message, 6000); }
+  };
+}
+/* ===================== 3.1.0 NAC Video Studio – going live =====================
+   Streaming to YouTube, Facebook or any RTMP server goes through the NAC Studio Helper on the PC (FFmpeg).
+   A WHIP (WebRTC) server can be used straight from the browser. A safety delay holds the picture and sound
+   back for a few seconds: Cover, Mute and Skip act on what has not gone out yet. */
+const HELPER = { url: 'http://127.0.0.1:47800', ws: 'ws://127.0.0.1:47800', st: null, last: 0 };
+async function helperStatus(force) {
+  if (!force && HELPER.st && Date.now() - HELPER.last < 3000) return HELPER.st;
+  try { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 1500); const r = await fetch(HELPER.url + '/status', { signal: ctl.signal, cache: 'no-store' }); clearTimeout(t); HELPER.st = await r.json(); }
+  catch (e) { HELPER.st = null; } HELPER.last = Date.now(); return HELPER.st;
+}
+async function helperInstallFF() { try { const r = await fetch(HELPER.url + '/install-ffmpeg', { method: 'POST' }); HELPER.st = await r.json(); } catch (e) { } return HELPER.st; }
+const VS_DEST_KINDS = { youtube: { name: 'YouTube', url: 'rtmp://a.rtmp.youtube.com/live2' }, facebook: { name: 'Facebook', url: 'rtmps://live-api-s.facebook.com:443/rtmp/' }, custom: { name: 'Other RTMP server', url: 'rtmp://' }, whip: { name: 'WHIP (WebRTC) server – no helper needed', url: 'https://' } };
+const VS_QUAL = { '1080': ['Full HD 1080p (needs 8 Mbit/s upload)', 1920, 1080, 6000], '720': ['HD 720p (needs 5 Mbit/s upload)', 1280, 720, 3800], '480': ['480p (weak internet, 2.5 Mbit/s)', 854, 480, 1500] };
+function vsLiveCfg() { const c = vsCfg(); c.live = c.live || { dests: [], q: '720', delay: 10, cover: 'theme', coverText: 'We will be back in a moment', coverImg: '', recAir: false }; return c.live; }
+const VSL = { on: false, starting: false, t0: 0, ws: null, mrA: null, pcs: [], stats: null, covers: [], mutes: [], openCover: null, openMute: null, vid: null, air: null };
+
+/* ---------- the safety delay: the program is recorded, played back a few seconds later, and that is what is sent ---------- */
+function vsAirCover(g, W, H) { const L = vsLiveCfg(); const th = vsTheme(); const im = L.cover === 'picture' && L.coverImg && vsImg(L.coverImg); if (im) { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); vsCover(g, im, 0, 0, W, H, true); } else { vsBg(g, W, H, th); g.fillStyle = th.text; vsTextBlock(g, [L.coverText || ''], W * .1, H * .35, W * .8, H * .3, Math.round(H * .07), th); } const lg = vsLogo(vsCfg().logo.img, (typeof th !== 'undefined' ? th : vsTheme()).text); if (lg) { const h = H * .12, w = h * lg.naturalWidth / lg.naturalHeight; g.drawImage(lg, (W - w) / 2, H * .16, w, h); } }
+const vsIn = (list, open, t) => list.some(([a, b]) => t >= a && t <= b) || (open != null && t >= open);
+function vsAirCapT() { return VSL.delayOn && VSL.vid ? VSL.pT0 + VSL.vid.currentTime * 1000 : performance.now(); }
+async function vsDelayStart(delay) {
+  const fps = vsCfg().fps || 30; const mime = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp9,opus'].find(m => MediaRecorder.isTypeSupported(m) && window.MediaSource && MediaSource.isTypeSupported(m.replace(';codecs=', '; codecs="').replace(/$/, '"')));
+  if (!mime) throw new Error('this browser cannot hold the picture back – use Chrome or Edge, or set the delay to 0');
+  const ms = new MediaSource(); const vid = document.createElement('video'); vid.playsInline = true; vid.src = URL.createObjectURL(ms); VSL.vid = vid;
+  await new Promise(r => ms.addEventListener('sourceopen', r, { once: true }));
+  const sb = ms.addSourceBuffer(mime.replace(';codecs=', '; codecs="') + '"'); const q = [];
+  const pump = () => { if (sb.updating || !q.length || ms.readyState !== 'open') return; try { sb.appendBuffer(q.shift()); } catch (e) { console.warn('delay buffer', e.name, e.message); if (e.name === 'QuotaExceededError') { try { sb.remove(0, Math.max(0, vid.currentTime - 5)); } catch (er) { } } } };
+  sb.addEventListener('updateend', () => { pump(); if (vid.currentTime > 40 && !sb.updating && !VSL.trimT) { VSL.trimT = setTimeout(() => { VSL.trimT = 0; try { if (!sb.updating) sb.remove(0, vid.currentTime - 20); } catch (e) { } }, 1000); } });
+  const src = new MediaStream([...VS.cv.captureStream(fps).getVideoTracks(), ...VSA.dest.stream.getAudioTracks()]);
+  const mr = new MediaRecorder(src, { mimeType: mime, videoBitsPerSecond: 10e6, audioBitsPerSecond: 192000 }); VSL.mrP = mr;
+  mr.ondataavailable = async e => { if (e.data && e.data.size) { q.push(await e.data.arrayBuffer()); pump(); } };
+  VSL.pT0 = performance.now(); mr.start(200);
+  // the delayed sound: from the playback, through a gain that Mute and Cover close
+  const ctx = vsAudioCtx(); const node = ctx.createMediaElementSource(vid); const g = ctx.createGain(); const d = ctx.createMediaStreamDestination(); node.connect(g).connect(d); VSL.airGain = g; VSL.airAudio = d;
+  // start playing once enough is held back, then keep it at the chosen delay
+  const t0 = Date.now(); await new Promise((res, rej) => { const chk = () => { const b = vid.buffered; if (b.length && b.end(b.length - 1) >= delay) { vid.currentTime = Math.max(0, b.end(b.length - 1) - delay); vid.play().catch(() => { }); res(); } else if (Date.now() - t0 > (delay + 12) * 1000) rej(new Error('the picture could not be held back – try a delay of 0')); else setTimeout(chk, 100); }; chk(); });
+  VSL.rateT = setInterval(() => { const b = vid.buffered; if (!b.length) return; const lag = b.end(b.length - 1) - vid.currentTime; vid.playbackRate = lag > delay + .8 ? 1.04 : lag < delay - .8 ? .96 : 1; if (vid.paused && lag > .5) vid.play().catch(() => { }); }, 500);
+  VSL.delayOn = true;
+}
+function vsDelayStop() { clearInterval(VSL.rateT); try { VSL.mrP && VSL.mrP.state !== 'inactive' && VSL.mrP.stop(); } catch (e) { } if (VSL.vid) { try { VSL.vid.pause(); URL.revokeObjectURL(VSL.vid.src); } catch (e) { } } VSL.vid = null; VSL.delayOn = false; VSL.mrP = null; }
+// draws what goes on air (called every frame)
+function vsAirFrame() {
+  if (!VSL.air) return; const [W, H] = [VSL.air.width, VSL.air.height]; const g = VSL.air.getContext('2d'); const t = vsAirCapT();
+  const covered = vsIn(VSL.covers, VSL.openCover, t); const muted = covered || vsIn(VSL.mutes, VSL.openMute, t);
+  if (covered) vsAirCover(g, W, H); else if (VSL.delayOn) { if (VSL.vid.readyState >= 2) vsCover(g, VSL.vid, 0, 0, W, H, true); } else g.drawImage(VS.cv, 0, 0, W, H);
+  const gain = VSL.delayOn ? VSL.airGain : VSL.airGainLive; if (gain) gain.gain.setTargetAtTime(muted ? 0 : 1, gain.context.currentTime, .02);
+  const pv = $('#vl-air'); if (pv) pv.getContext('2d').drawImage(VSL.air, 0, 0, pv.width, pv.height);
+}
+
+/* ---------- start and stop ---------- */
+async function vsGoLive() {
+  const L = vsLiveCfg(); const dests = L.dests.filter(d => d.on && (d.kind === 'whip' ? d.url : d.key || d.kind === 'custom'));
+  if (!dests.length) return toast('Add a destination and its stream key first (⚙ Destinations)', 5000);
+  const rtmp = dests.filter(d => d.kind !== 'whip'), whip = dests.filter(d => d.kind === 'whip');
+  if (rtmp.length) { const st = await helperStatus(true); if (!st) return vsHelperMissing(); if (!st.ffmpeg) return vsHelperFF(); }
+  if (!VSA.ch.size && !(await asAsk('No sound added', 'Nothing is connected for sound, so viewers will hear nothing. Go live anyway?', 'Go live', 'Add sound first'))) return vsMicPick();
+  if (!(await asAsk('Go live?', `Streaming to ${dests.map(d => esc(d.name)).join(', ')} in ${esc(VS_QUAL[L.q][0].split(' (')[0])}${L.delay ? ` with a ${L.delay}-second safety delay` : ''}.`, '🔴 Go live'))) return;
+  VSL.starting = true; vsLiveDraw(); const [, W, H, kb] = VS_QUAL[L.q]; const fps = vsCfg().fps || 30;
+  try {
+    vsAudioCtx(); VSL.covers = []; VSL.mutes = []; VSL.openCover = null; VSL.openMute = null;
+    VSL.air = document.createElement('canvas'); VSL.air.width = W; VSL.air.height = H;
+    let audioTrack;
+    if (L.delay > 0) { toast(`Holding back ${L.delay} seconds…`, L.delay * 1000); await vsDelayStart(L.delay); audioTrack = VSL.airAudio.stream.getAudioTracks()[0]; }
+    else { const ctx = vsAudioCtx(); const g = ctx.createGain(); const d = ctx.createMediaStreamDestination(); const s = ctx.createMediaStreamSource(VSA.dest.stream); s.connect(g).connect(d); VSL.airGainLive = g; audioTrack = d.stream.getAudioTracks()[0]; }
+    const airStream = new MediaStream([...VSL.air.captureStream(fps).getVideoTracks(), audioTrack]); VSL.airStream = airStream;
+    if (rtmp.length) {
+      const ws = new WebSocket(HELPER.ws + '/stream'); ws.binaryType = 'arraybuffer'; VSL.ws = ws;
+      await new Promise((res, rej) => { ws.onopen = res; ws.onerror = () => rej(new Error('could not reach the NAC Studio Helper')); setTimeout(() => rej(new Error('the helper did not answer')), 5000); });
+      ws.send(JSON.stringify({ outputs: rtmp.map(d => (d.url.replace(/\/+$/, '') + '/' + (d.key || '')).replace(/\/$/, '')), vbit: kb, abit: 160, w: W, h: H, fps }));
+      ws.onmessage = e => { try { const m = JSON.parse(e.data); if (m.kbps) VSL.stats = m; if (m.error) { toast('Stream: ' + m.error, 8000); VSL.err = m.error; } if (m.log && /error|refused|denied|failed|Invalid/i.test(m.log)) VSL.err = m.log; vsLiveStats(); } catch (er) { } };
+      ws.onclose = () => { if (VSL.on) { toast('⚠ The connection to the helper closed – the stream stopped', 8000); vsEndLive(true); } };
+      const mime = ['video/webm;codecs=h264,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
+      const mr = new MediaRecorder(airStream, { mimeType: mime, videoBitsPerSecond: Math.max(kb * 1.6, 4000) * 1000, audioBitsPerSecond: 192000 }); VSL.mrA = mr;
+      mr.ondataavailable = async e => { if (e.data && e.data.size && ws.readyState === 1) { if (ws.bufferedAmount > 40e6) { VSL.err = 'The upload is too slow for this quality – choose a lower quality'; vsLiveStats(); return; } ws.send(await e.data.arrayBuffer()); } };
+      mr.start(500);
+    }
+    for (const d of whip) VSL.pcs.push(await vsWhip(d, airStream));
+    VSL.on = true; VSL.t0 = Date.now(); VSL.err = ''; toast('🔴 You are live');
+    if (L.recAir && !VS.rec) { /* the recording follows the program as usual */ }
+  } catch (e) { toast('Could not go live: ' + e.message, 8000); vsEndLive(true); }
+  VSL.starting = false; vsLiveDraw();
+}
+async function vsEndLive(silent) {
+  if (!silent && VSL.on && !(await asAsk('End the stream?', 'Viewers will see the stream end.', 'End stream'))) return;
+  try { VSL.mrA && VSL.mrA.state !== 'inactive' && VSL.mrA.stop(); } catch (e) { } VSL.mrA = null;
+  setTimeout(() => { try { VSL.ws && VSL.ws.readyState === 1 && VSL.ws.send('stop'); } catch (e) { } setTimeout(() => { try { VSL.ws && VSL.ws.close(); } catch (e) { } VSL.ws = null; }, 1500); }, 700);
+  VSL.pcs.forEach(p => { try { p.pc.close(); if (p.loc) fetch(p.loc, { method: 'DELETE', headers: p.auth }).catch(() => { }); } catch (e) { } }); VSL.pcs = [];
+  vsDelayStop(); VSL.on = false; VSL.air = null; VSL.stats = null; vsLiveDraw(); if (!silent) toast('Stream ended');
+}
+async function vsWhip(d, stream) {
+  const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }); stream.getTracks().forEach(t => pc.addTransceiver(t, { direction: 'sendonly' }));
+  await pc.setLocalDescription(await pc.createOffer()); await vsIceDone(pc, 2500); const auth = d.key ? { Authorization: 'Bearer ' + d.key } : {};
+  const r = await fetch(d.url, { method: 'POST', headers: { 'Content-Type': 'application/sdp', ...auth }, body: pc.localDescription.sdp }); if (!r.ok) throw new Error(d.name + ': ' + r.status + ' ' + r.statusText);
+  await pc.setRemoteDescription({ type: 'answer', sdp: await r.text() }); let loc = r.headers.get('Location'); if (loc) loc = new URL(loc, d.url).href; return { pc, loc, auth };
+}
+function vsLiveStats() { const el = $('#vl-st'); if (!el) return; const s = VSL.stats; const secs = VSL.on ? Math.round((Date.now() - VSL.t0) / 1000) : 0; const L = vsLiveCfg(); const want = VS_QUAL[L.q][3];
+  const health = !s ? '' : +s.speed >= .97 && +s.kbps > want * .6 ? '🟢 Good' : +s.speed >= .9 ? '🟡 Weak' : '🔴 Poor – lower the quality';
+  el.innerHTML = VSL.on ? `🔴 <b>LIVE</b> ${Math.floor(secs / 3600)}:${String(Math.floor(secs / 60) % 60).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}${s ? ` · ${Math.round(+s.kbps || 0)} kbit/s · ${health}` : ''}${VSL.err ? `<br><span style="color:#c62828">${esc(VSL.err)}</span>` : ''}` : VSL.starting ? 'Starting…' : ''; }
+function vsHelperMissing() {
+  openModal(`<h2>The NAC Studio Helper is needed</h2><p>Web browsers cannot send video to YouTube or Facebook themselves. The free <b>NAC Studio Helper</b> on this PC does it.</p>
+    <ol class="small"><li>If the Video Studio is installed on this PC: open the <b>Start menu → NAC Studio Helper</b>.</li><li>Otherwise download it from the NAC Music apps website (Windows PC → NAC Studio Helper), and open it. Windows may ask “Run anyway?” the first time.</li><li>Keep its window open while you stream, then try again.</li></ol>
+    <p class="small muted">On a phone, or without the helper: choose a WHIP destination, or show the 🖥 Program window in OBS Studio.</p><div class="btns"><button class="btn" onclick="closeModal()">Close</button><button class="btn primary" id="hm-try">Check again</button></div>`);
+  $('#hm-try').onclick = async () => { if (await helperStatus(true)) { closeModal(); toast('Helper found'); vsLiveDraw(); } else toast('Still not found – is its window open?'); };
+}
+function vsHelperFF() {
+  openModal(`<h2>Download FFmpeg once</h2><p>The helper uses FFmpeg (free, about 130 MB) to send the stream. It downloads it now and keeps it for next time.</p><div class="as-prog"><i id="ff-bar"></i></div><p class="small" id="ff-t"></p><div class="btns"><button class="btn" onclick="closeModal()">Close</button><button class="btn primary" id="ff-go">Download</button></div>`);
+  $('#ff-go').onclick = async () => { $('#ff-go').disabled = true; await helperInstallFF(); const tick = async () => { const st = await helperStatus(true); if (!st || !$('#ff-bar')) return; $('#ff-bar').style.width = Math.round((st.install.pct || 0) * 100) + '%'; $('#ff-t').textContent = st.ffmpeg ? '✓ Ready' : st.install.state === 'error' ? 'Failed: ' + st.install.err : 'Downloading…'; if (st.ffmpeg) { setTimeout(() => { closeModal(); vsLiveDraw(); }, 800); return; } if (st.install.state !== 'error') setTimeout(tick, 1000); }; tick(); };
+}
+
+/* ---------- Cover, Mute and Skip ---------- */
+function vsCoverToggle() { if (VSL.openCover != null) { VSL.covers.push([VSL.openCover, performance.now()]); VSL.openCover = null; } else VSL.openCover = vsAirCapT(); vsLiveDraw(); }
+function vsMuteToggle() { if (VSL.openMute != null) { VSL.mutes.push([VSL.openMute, performance.now()]); VSL.openMute = null; } else VSL.openMute = vsAirCapT(); vsLiveDraw(); }
+function vsSkip() { const L = vsLiveCfg(); VSL.covers.push([vsAirCapT(), performance.now()]); toast(L.delay ? `The last ${L.delay} seconds will not go out – the cover is shown instead` : 'Cover shown'); }
+
+/* ---------- the live card on the desk ---------- */
+function vsLiveDraw() {
+  const box = $('#vs-live'); if (!box) return; const L = vsLiveCfg(); const st = HELPER.st;
+  box.innerHTML = `<h3>📡 Live streaming<span class="sp"></span><button class="btn small" id="vl-set">⚙ Destinations</button></h3>
+    ${VSL.on || VSL.starting ? `<div class="vs-pv" style="margin-bottom:6px"><canvas id="vl-air" width="480" height="270"></canvas><span style="background:#d62f3a">ON AIR${L.delay ? ` · ${L.delay}s later` : ''}</span></div>
+      <div class="vs-bar" style="margin-top:0"><button class="btn small ${VSL.openCover != null ? 'primary' : ''}" id="vl-cov" title="C">🛡 ${VSL.openCover != null ? 'Uncover' : 'Cover'}</button><button class="btn small ${VSL.openMute != null ? 'primary' : ''}" id="vl-mut" title="M">🔇 ${VSL.openMute != null ? 'Unmute' : 'Mute'}</button>${L.delay ? `<button class="btn small" id="vl-skip" title="K">⏭ Skip last ${L.delay}s</button>` : ''}</div>
+      <div class="small" id="vl-st"></div><div class="btns"><button class="btn" id="vl-end" style="color:#c62828">⏹ End stream</button></div>`
+    : `<div class="small" style="margin-bottom:6px">${L.dests.filter(d => d.on).map(d => '✓ ' + esc(d.name)).join(' · ') || '<span class="muted">No destination yet</span>'}</div>
+      <div class="as-grid2"><label>Quality<select id="vl-q">${Object.entries(VS_QUAL).map(([k, q]) => `<option value="${k}" ${k === L.q ? 'selected' : ''}>${q[0]}</option>`).join('')}</select></label><label>Safety delay<select id="vl-d">${[0, 5, 10, 15, 20, 30].map(v => `<option value="${v}" ${v == L.delay ? 'selected' : ''}>${v ? v + ' seconds' : 'None (live)'}</option>`).join('')}</select></label></div>
+      <div class="btns" style="justify-content:flex-start"><button class="btn primary" id="vl-go">🔴 Go live</button></div>
+      <p class="small muted" style="margin:4px 0 0">${st ? `Helper ${esc(st.version)} found${st.ffmpeg ? '' : ' – FFmpeg not downloaded yet'}.` : 'YouTube, Facebook and RTMP need the NAC Studio Helper running on this PC.'}</p>`}`;
+  $('#vl-set').onclick = vsDestDialog;
+  const q = $('#vl-q'); if (q) { q.onchange = e => { L.q = e.target.value; save('settings'); }; $('#vl-d').onchange = e => { L.delay = +e.target.value; save('settings'); }; $('#vl-go').onclick = vsGoLive; }
+  const end = $('#vl-end'); if (end) { end.onclick = () => vsEndLive(); $('#vl-cov').onclick = vsCoverToggle; $('#vl-mut').onclick = vsMuteToggle; const sk = $('#vl-skip'); if (sk) sk.onclick = vsSkip; vsLiveStats(); }
+  if (!VSL.on && !st && !vsLiveDraw._p) { vsLiveDraw._p = true; helperStatus(true).then(s => { vsLiveDraw._p = false; if (s && $('#vs-live')) vsLiveDraw(); }); }
+}
+function vsDestDialog() {
+  const L = vsLiveCfg();
+  const draw = () => { openModal(`<h2>⚙ Stream destinations</h2><p class="small muted">Tick where to stream. Several can be on at once. Stream keys stay on this device.</p>
+    <div class="as-list">${L.dests.map((d, i) => `<div class="row" style="flex-wrap:wrap"><input type="checkbox" data-on="${i}" ${d.on ? 'checked' : ''}><span class="grow"><b>${esc(d.name)}</b><br><small class="muted">${esc(VS_DEST_KINDS[d.kind].name)} · ${esc(d.url)}${d.key ? ' · key ••••' + esc(d.key.slice(-4)) : ' · no key'}</small></span><button class="btn small" data-e="${i}">Edit</button><button class="btn small" data-x="${i}">✕</button></div>`).join('') || '<div class="row muted">None yet</div>'}</div>
+    <div class="btns" style="justify-content:flex-start;margin-top:8px">${Object.entries(VS_DEST_KINDS).map(([k, v]) => `<button class="btn small" data-add="${k}">＋ ${esc(v.name.split(' –')[0])}</button>`).join('')}</div>
+    <h3 style="margin:14px 0 6px">Cover screen</h3><div class="as-grid2"><label>Show<select id="dc-c"><option value="theme" ${L.cover === 'theme' ? 'selected' : ''}>The theme with a message</option><option value="picture" ${L.cover === 'picture' ? 'selected' : ''}>A picture</option></select></label><label>Message<input id="dc-t" value="${esc(L.coverText)}"></label></div>
+    <label class="btn small" style="margin-top:6px">Choose the picture…<input type="file" id="dc-i" accept="image/*" hidden></label>${L.coverImg ? ' <small class="muted">picture chosen</small>' : ''}
+    <div class="btns" style="margin-top:12px"><button class="btn primary" id="dc-ok">Done</button></div>`);
+    const m = $('#modal'); $$('[data-on]', m).forEach(c => c.onchange = () => { L.dests[+c.dataset.on].on = c.checked; save('settings'); });
+    $$('[data-x]', m).forEach(b => b.onclick = () => { L.dests.splice(+b.dataset.x, 1); save('settings'); draw(); });
+    $$('[data-e]', m).forEach(b => b.onclick = () => edit(L.dests[+b.dataset.e]));
+    $$('[data-add]', m).forEach(b => b.onclick = () => edit({ kind: b.dataset.add, name: VS_DEST_KINDS[b.dataset.add].name.split(' –')[0], url: VS_DEST_KINDS[b.dataset.add].url, key: '', on: true }, true));
+    $('#dc-c').onchange = e => { L.cover = e.target.value; save('settings'); }; $('#dc-t').oninput = e => { L.coverText = e.target.value; save('settings'); };
+    $('#dc-i').onchange = async e => { L.coverImg = await vsPicData(e.target.files[0], 1920); L.cover = 'picture'; save('settings'); draw(); };
+    $('#dc-ok').onclick = () => { closeModal(); vsLiveDraw(); };
+  };
+  const edit = (d, isNew) => {
+    const help = { youtube: 'YouTube Studio → Create → Go live → Stream: copy the “Stream key”.', facebook: 'Facebook → Live video → Streaming software: copy the “Stream key”. The server stays as filled in.', custom: 'Copy the server address and stream key from the service (e.g. Restream, Vimeo, your own server).', whip: 'The WHIP address (and token, if any) from the service, e.g. Cloudflare Stream or Twitch.' }[d.kind];
+    openModal(`<h2>${esc(VS_DEST_KINDS[d.kind].name)}</h2><p class="small">${help}</p><label class="small">Name<input id="de-n" value="${esc(d.name)}" style="width:100%"></label><label class="small">${d.kind === 'whip' ? 'WHIP address' : 'Server'}<input id="de-u" value="${esc(d.url)}" style="width:100%"></label><label class="small">${d.kind === 'whip' ? 'Token (optional)' : 'Stream key'}<input id="de-k" type="password" value="${esc(d.key)}" style="width:100%" autocomplete="off"></label><label class="small"><input type="checkbox" id="de-sh"> Show the key</label>
+      <div class="btns" style="margin-top:12px"><button class="btn" id="de-c">Cancel</button><button class="btn primary" id="de-ok">Save</button></div>`);
+    $('#de-sh').onchange = e => { $('#de-k').type = e.target.checked ? 'text' : 'password'; };
+    $('#de-c').onclick = draw; $('#de-ok').onclick = () => { const u = $('#de-u').value.trim(); if (d.kind === 'whip' ? !/^https?:\/\//.test(u) : !/^rtmps?:\/\//.test(u)) return toast(d.kind === 'whip' ? 'The address must start with https://' : 'The server must start with rtmp:// or rtmps://'); d.name = $('#de-n').value.trim() || d.name; d.url = u; d.key = $('#de-k').value.trim(); if (isNew) L.dests.push(d); save('settings'); draw(); };
+  };
+  draw();
+}
+
+/* ---------- OBS Studio (obs-websocket 5) ---------- */
+const OBS = { ws: null, ok: false, scenes: [], cur: '', streaming: false, recording: false, rid: 0, wait: new Map() };
+async function obsSha(s) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return btoa(String.fromCharCode(...new Uint8Array(h))); }
+function obsConnect() {
+  const c = vsCfg(); c.obs = c.obs || { url: 'ws://127.0.0.1:4455', pass: '', follow: false }; try { OBS.ws && OBS.ws.close(); } catch (e) { }
+  return new Promise((res, rej) => { const ws = new WebSocket(c.obs.url); OBS.ws = ws; const t = setTimeout(() => rej(new Error('OBS did not answer – is OBS open with the WebSocket server on (Tools → WebSocket Server Settings)?')), 4000);
+    ws.onerror = () => { clearTimeout(t); rej(new Error('could not reach OBS at ' + c.obs.url)); };
+    ws.onclose = () => { OBS.ok = false; vsObsDraw(); };
+    ws.onmessage = async e => { const m = JSON.parse(e.data);
+      if (m.op === 0) { const id = { op: 1, d: { rpcVersion: 1, eventSubscriptions: 4 | 64 } }; if (m.d.authentication) { const { salt, challenge } = m.d.authentication; id.d.authentication = await obsSha((await obsSha(c.obs.pass + salt)) + challenge); } ws.send(JSON.stringify(id)); }
+      else if (m.op === 2) { clearTimeout(t); OBS.ok = true; await obsRefresh(); res(); }
+      else if (m.op === 7) { const w = OBS.wait.get(m.d.requestId); if (w) { OBS.wait.delete(m.d.requestId); w(m.d); } }
+      else if (m.op === 5) { const ev = m.d.eventType; if (ev === 'CurrentProgramSceneChanged') OBS.cur = m.d.eventData.sceneName; if (ev === 'StreamStateChanged') OBS.streaming = m.d.eventData.outputActive; if (ev === 'RecordStateChanged') OBS.recording = m.d.eventData.outputActive; if (ev === 'SceneListChanged') obsRefresh(); vsObsDraw(); } };
+  });
+}
+function obsReq(type, data) { return new Promise(res => { const id = 'r' + (++OBS.rid); OBS.wait.set(id, res); OBS.ws.send(JSON.stringify({ op: 6, d: { requestType: type, requestId: id, requestData: data || {} } })); setTimeout(() => { if (OBS.wait.has(id)) { OBS.wait.delete(id); res({}); } }, 4000); }); }
+async function obsRefresh() { const l = await obsReq('GetSceneList'); OBS.scenes = ((l.responseData || {}).scenes || []).map(s => s.sceneName).reverse(); OBS.cur = (l.responseData || {}).currentProgramSceneName || ''; const st = await obsReq('GetStreamStatus'); OBS.streaming = !!(st.responseData || {}).outputActive; const rc = await obsReq('GetRecordStatus'); OBS.recording = !!(rc.responseData || {}).outputActive; vsObsDraw(); }
+function vsObsDraw() {
+  const box = $('#vs-obs'); if (!box) return; const c = vsCfg(); c.obs = c.obs || { url: 'ws://127.0.0.1:4455', pass: '', follow: false };
+  box.innerHTML = `<h3>🎛 OBS Studio<span class="sp"></span>${OBS.ok ? '<span class="small" style="color:#2e9d4f">● connected</span>' : ''}</h3>${OBS.ok ? `<div class="vs-bar" style="margin-top:0"><button class="btn small ${OBS.streaming ? 'primary' : ''}" id="ob-st">${OBS.streaming ? '⏹ Stop OBS stream' : '🔴 Start OBS stream'}</button><button class="btn small ${OBS.recording ? 'primary' : ''}" id="ob-rc">${OBS.recording ? '⏹ Stop OBS recording' : '⏺ OBS recording'}</button></div>
+    <div class="vs-bar">${OBS.scenes.map(s => `<button class="btn small ${s === OBS.cur ? 'primary' : ''}" data-os="${esc(s)}">${esc(s)}</button>`).join('')}</div><label class="small"><input type="checkbox" id="ob-f" ${c.obs.follow ? 'checked' : ''}> When I switch a scene here, switch OBS to the scene with the same name</label>`
+    : `<div class="as-grid2"><label>Address<input id="ob-u" value="${esc(c.obs.url)}"></label><label>Password<input id="ob-p" type="password" value="${esc(c.obs.pass)}"></label></div><div class="btns" style="justify-content:flex-start"><button class="btn small" id="ob-c">Connect to OBS</button></div><p class="small muted" style="margin:0">In OBS: Tools → WebSocket Server Settings → Enable. Add the 🖥 Program window to OBS as a Window Capture.</p>`}`;
+  if (OBS.ok) { $('#ob-st').onclick = () => obsReq(OBS.streaming ? 'StopStream' : 'StartStream'); $('#ob-rc').onclick = () => obsReq(OBS.recording ? 'StopRecord' : 'StartRecord'); $$('[data-os]', box).forEach(b => b.onclick = () => obsReq('SetCurrentProgramScene', { sceneName: b.dataset.os })); $('#ob-f').onchange = e => { c.obs.follow = e.target.checked; save('settings'); }; }
+  else $('#ob-c').onclick = async () => { c.obs.url = $('#ob-u').value.trim(); c.obs.pass = $('#ob-p').value; save('settings'); try { await obsConnect(); toast('Connected to OBS'); } catch (e) { toast(e.message, 6000); } };
+}
+
+/* ---------- a phone as a remote control ---------- */
+const VSRC = { list: [] };
+function vsRemoteState() { const c = vsCfg(); return { st: 1, scenes: c.scenes.map(s => ({ id: s.id, name: s.name })), live: VS.scene, next: VS.prev, studio: VS.studio, words: { on: VS.words.on, i: VS.words.idx, n: VS.words.slides.length, txt: (s => s ? (s.type === 'title' ? s.title : (s.lines || []).join(' / ')) : '')(vsCurSlide()) }, caps: c.captions.map(x => x.name), rec: !!VS.rec, live2: VSL.on, cover: VSL.openCover != null, mute: VSL.openMute != null, delay: vsLiveCfg().delay }; }
+function vsRemoteSync() { const s = JSON.stringify(vsRemoteState()); if (s === VSRC.lastS) return; VSRC.lastS = s; VSRC.list.forEach(r => { if (r.dc.readyState === 'open') try { r.dc.send(s); } catch (e) { } }); }
+async function vsRemotePair() {
+  const pc = new RTCPeerConnection(VS_ICE); const dc = pc.createDataChannel('rc'); const id = vsUid();
+  await pc.setLocalDescription(await pc.createOffer()); await vsIceDone(pc); const code = await vsPack({ t: 'o', r: 1, id, sdp: vsSlim(pc.localDescription.sdp) });
+  openModal(`<h2>🎮 Add a remote-control phone</h2><p class="small">On the phone: NAC Video Studio → 🎮 Be a remote → Start, and scan this code. Both must be on the same Wi-Fi or hotspot.</p><div id="rp-qr" style="text-align:center"></div><p class="small">Then scan the phone's code:</p><div id="rp-scan"></div><div class="btns"><button class="btn primary" id="rp-sc">📷 Scan</button><button class="btn" id="rp-pa">Paste a code</button><button class="btn" id="rp-x">Close</button></div>`);
+  $('#rp-qr').appendChild(vsQR(code, 360)); let stop; VSRC.pend = { code, fin: c => fin(c) };
+  const fin = async c => { if (stop) stop(); try { const a = await vsUnpack(c); if (a.t !== 'a' || a.id !== id) throw new Error('this is not the answer to this code'); await pc.setRemoteDescription({ type: 'answer', sdp: a.sdp });
+      dc.onopen = () => { VSRC.list.push({ pc, dc, name: a.name || 'Remote' }); VSRC.lastS = ''; vsRemoteSync(); toast((a.name || 'Remote') + ' connected'); }; dc.onmessage = e => vsRemoteCmd(JSON.parse(e.data)); closeModal(); } catch (e) { toast(e.message, 5000); } };
+  $('#rp-sc').onclick = async () => { stop = await vsScan($('#rp-scan'), fin); }; $('#rp-pa').onclick = async () => { const c = await asInput('Paste the phone\'s code', 'Code', ''); if (c) fin(c); }; $('#rp-x').onclick = () => { if (stop) stop(); closeModal(); };
+}
+function vsRemoteCmd(m) {
+  const a = m.cmd; if (a === 'scene') { VS.studio ? vsPreview(m.id) : vsGo(m.id); } else if (a in VS_ACTIONS) vsDo(a); else if (a === 'cap') { const c = vsCfg(); c.capOn = true; VS.cap = { on: true, i: m.i, until: performance.now() + c.capSecs * 1000 }; } else if (a === 'word') { VS.words.idx = Math.max(0, Math.min(VS.words.slides.length - 1, m.i)); vsDrawWordList(); }
+  vsDrawScenes(); vsRemoteSync();
+}
+// the phone side
+const VSRP = { pc: null, dc: null, st: null };
+function vsDrawRemote(body) {
+  body.innerHTML = `<div class="vs-card" style="max-width:640px"><h3>🎮 Be a remote control</h3><p class="small">Switch scenes, hymn words and captions from this phone while you move around the church.</p><div class="btns" style="justify-content:flex-start"><button class="btn primary" id="rr-go">📷 Start – scan the desk's code</button><button class="btn" id="rr-pa">Paste the desk's code</button></div><div id="rr-step"></div><div id="rr-ui"></div></div>`;
+  const ans = async code => { try { const a = await vsRemoteAnswer(code); $('#rr-step').innerHTML = '<p class="small"><b>Let the desk scan this code:</b></p><div id="rr-qr" style="text-align:center"></div>'; $('#rr-qr').appendChild(vsQR(a, 360)); } catch (e) { toast(e.message, 5000); } };
+  $('#rr-go').onclick = async () => { VSRP.stop = await vsScan($('#rr-step'), ans); }; $('#rr-pa').onclick = async () => { const c = await asInput('Paste the desk\'s code', 'Code', ''); if (c) ans(c); };
+  if (VSRP.st) vsRemoteUI();
+}
+async function vsRemoteAnswer(code) {
+  const o = await vsUnpack(code); if (o.t !== 'o' || !o.r) throw new Error('scan the code from Live desk → 🎮 Add a remote-control phone'); const pc = new RTCPeerConnection(VS_ICE); VSRP.pc = pc;
+  pc.ondatachannel = e => { VSRP.dc = e.channel; VSRP.dc.onmessage = ev => { VSRP.st = JSON.parse(ev.data); vsRemoteUI(); }; VSRP.dc.onopen = () => { const st = $('#rr-step'); if (st) st.innerHTML = ''; try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => { }); } catch (er) { } }; };
+  await pc.setRemoteDescription({ type: 'offer', sdp: o.sdp }); await pc.setLocalDescription(await pc.createAnswer()); await vsIceDone(pc);
+  return vsPack({ t: 'a', id: o.id, sdp: vsSlim(pc.localDescription.sdp), name: S.settings.vsCamName || 'Remote phone' });
+}
+function vsRemoteUI() {
+  const box = $('#rr-ui'); const s = VSRP.st; if (!box || !s) return; const send = o => VSRP.dc && VSRP.dc.readyState === 'open' && VSRP.dc.send(JSON.stringify(o));
+  box.innerHTML = `<div class="vs-scenes" style="margin-top:10px">${s.scenes.map(x => `<button class="vs-scene ${x.id === s.live ? 'live' : ''} ${x.id === s.next ? 'next' : ''}" data-sc="${x.id}" style="min-height:70px"><b>${esc(x.name)}</b></button>`).join('')}</div>
+    ${s.studio ? '<div class="btns"><button class="btn primary" data-c="take" style="flex:1;padding:14px">⇄ Take</button><button class="btn" data-c="cut" style="padding:14px">✂ Cut</button></div>' : ''}
+    <div class="vs-card" style="margin-top:10px"><h3>📝 Words ${s.words.n ? `${s.words.i + 1} / ${s.words.n}` : ''}<span class="sp"></span><button class="btn small ${s.words.on ? 'primary' : ''}" data-c="wtoggle">${s.words.on ? 'Shown' : 'Hidden'}</button></h3><p class="small" style="min-height:2.4em">${esc(s.words.txt || '')}</p><div class="btns"><button class="btn" data-c="wprev" style="flex:1;padding:16px">◀</button><button class="btn primary" data-c="wnext" style="flex:2;padding:16px">Next ▶</button></div></div>
+    <div class="vs-bar">${s.caps.map((n, i) => `<button class="btn small" data-cap="${i}">🏷 ${esc(n)}</button>`).join('')}</div>
+    <div class="vs-bar"><button class="btn ${s.rec ? 'primary' : ''}" data-c="rec">${s.rec ? '⏹ Stop recording' : '⏺ Record'}</button>${s.live2 ? `<button class="btn ${s.cover ? 'primary' : ''}" data-c="cover">🛡 ${s.cover ? 'Uncover' : 'Cover'}</button><button class="btn ${s.mute ? 'primary' : ''}" data-c="mute">🔇 ${s.mute ? 'Unmute' : 'Mute'}</button>${s.delay ? '<button class="btn" data-c="skip">⏭ Skip</button>' : ''}` : ''}</div>`;
+  $$('[data-sc]', box).forEach(b => b.onclick = () => send({ cmd: 'scene', id: b.dataset.sc })); $$('[data-c]', box).forEach(b => b.onclick = () => send({ cmd: b.dataset.c })); $$('[data-cap]', box).forEach(b => b.onclick = () => send({ cmd: 'cap', i: +b.dataset.cap }));
+}
+
+/* ---------- shortcuts: keys, keypads, foot pedals, clickers and MIDI controllers ---------- */
+const VS_ACTIONS = {
+  take: ['Take (with Preview first)', ' '], cut: ['Cut (with Preview first)', 'x'], wnext: ['Next hymn words', 'ArrowRight'], wprev: ['Previous hymn words', 'ArrowLeft'], wtoggle: ['Show / hide hymn words', 'w'],
+  capnext: ['Show the next name caption', 'n'], cover: ['Cover (while live)', 'c'], mute: ['Mute (while live)', 'm'], skip: ['Skip (while live)', 'k'], rec: ['Start / stop recording', 'r'], cd: ['Start the countdown', 't'], full: ['Full screen', 'f'],
+  s1: ['Scene 1', '1'], s2: ['Scene 2', '2'], s3: ['Scene 3', '3'], s4: ['Scene 4', '4'], s5: ['Scene 5', '5'], s6: ['Scene 6', '6'], s7: ['Scene 7', '7'], s8: ['Scene 8', '8'], s9: ['Scene 9', '9'],
+};
+function vsKeyMap() { const c = vsCfg(); c.keys = c.keys || {}; const m = {}; Object.entries(VS_ACTIONS).forEach(([a, v]) => m[a] = c.keys[a] != null ? c.keys[a] : v[1]); return m; }
+function vsDo(a) {
+  const c = vsCfg();
+  if (/^s\d$/.test(a)) { const sc = c.scenes[+a.slice(1) - 1]; if (sc) { VS.studio ? vsPreview(sc.id) : vsGo(sc.id); vsDrawScenes(); } }
+  else if (a === 'take') vsTake(false); else if (a === 'cut') vsTake(true); else if (a === 'wnext') vsWordStep(1); else if (a === 'wprev') vsWordStep(-1);
+  else if (a === 'wtoggle') { VS.words.on = !VS.words.on; const b = $('#vw-on'); if (b) b.checked = VS.words.on; }
+  else if (a === 'capnext') { if (!c.captions.length) return; const i = VS.cap.on ? (VS.cap.i + 1) % c.captions.length : VS.cap.i || 0; c.capOn = true; VS.cap = { on: true, i, until: c.capSecs ? performance.now() + c.capSecs * 1000 : 0 }; }
+  else if (a === 'cover') { if (VSL.on) vsCoverToggle(); } else if (a === 'mute') { if (VSL.on) vsMuteToggle(); } else if (a === 'skip') { if (VSL.on && vsLiveCfg().delay) vsSkip(); }
+  else if (a === 'rec') vsRecBtn(); else if (a === 'cd') { vsCdStop(); vsCdStart(); const cd = c.scenes.find(s => s.layout === 'countdown'); if (cd) vsGo(cd.id); vsDrawScenes(); } else if (a === 'full') { VS.fullClose ? VS.fullClose() : vsFullscreen(); }
+  vsRemoteSync();
+}
+function vsKeys(e) {
+  if (CUR_VIEW !== 'vstudio' || VSV.tab !== 'desk' || !$('#modal').classList.contains('hidden') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const m = vsKeyMap(); const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; const a = Object.keys(m).find(x => m[x] && (m[x] === k || m[x] === e.key)); if (a) { e.preventDefault(); vsDo(a); }
+  else if (e.key === 'PageDown') { e.preventDefault(); vsDo('wnext'); } else if (e.key === 'PageUp') { e.preventDefault(); vsDo('wprev'); }   // presentation clickers
+}
+const VSM = { acc: null, learn: null };
+async function vsMidiInit() {
+  if (VSM.acc || !navigator.requestMIDIAccess) return VSM.acc; try { VSM.acc = await navigator.requestMIDIAccess(); } catch (e) { return null; }
+  const hook = () => VSM.acc.inputs.forEach(i => { i.onmidimessage = vsMidiMsg; }); hook(); VSM.acc.onstatechange = hook; return VSM.acc;
+}
+function vsMidiMsg(e) {
+  const [st, d1, d2] = e.data; const type = st & 0xf0, ch = st & 15; let id = null;
+  if (type === 0x90 && d2 > 0) id = `n:${ch}:${d1}`; else if (type === 0xb0 && d2 > 63) id = `c:${ch}:${d1}`; else if (type === 0xc0) id = `p:${ch}:${d1}`; if (!id) return;
+  if (VSM.learn) { const c = vsCfg(); c.midi = c.midi || {}; Object.keys(c.midi).forEach(k => { if (c.midi[k] === id) delete c.midi[k]; }); c.midi[VSM.learn] = id; save('settings'); VSM.learn = null; toast('Learnt'); vsShortcuts(); return; }
+  const c = vsCfg(); const a = Object.keys(c.midi || {}).find(k => c.midi[k] === id); if (a && CUR_VIEW === 'vstudio') vsDo(a);
+}
+function vsShortcuts() {
+  const m = vsKeyMap(); const c = vsCfg(); c.midi = c.midi || {}; const show = k => k === ' ' ? 'Space' : k || '–';
+  openModal(`<h2>⌨ Shortcuts and controllers</h2><p class="small muted">Change any key. USB keypads, foot pedals and presentation clickers work through keys. For a MIDI controller (pads or a keyboard), press “Learn” and then the pad.</p>
+    <div class="as-list">${Object.entries(VS_ACTIONS).map(([a, v]) => `<div class="row"><span class="grow">${esc(v[0])}</span><button class="btn small" data-k="${a}" style="min-width:70px">${esc(show(m[a]))}</button><button class="btn small" data-m="${a}">${c.midi[a] ? '🎹 ' + esc(c.midi[a]) : '🎹 Learn'}</button></div>`).join('')}</div>
+    <div class="btns" style="margin-top:10px"><button class="btn" id="sk-r">Reset all</button><button class="btn primary" onclick="closeModal()">Done</button></div>`);
+  $$('[data-k]', $('#modal')).forEach(b => b.onclick = () => { b.textContent = 'Press a key…'; const h = e => { e.preventDefault(); e.stopPropagation(); window.removeEventListener('keydown', h, true); const k = e.key === 'Escape' ? '' : e.key.length === 1 ? e.key.toLowerCase() : e.key; c.keys = c.keys || {}; Object.keys(vsKeyMap()).forEach(x => { if (x !== b.dataset.k && vsKeyMap()[x] === k && k) c.keys[x] = ''; }); c.keys[b.dataset.k] = k; save('settings'); vsShortcuts(); }; window.addEventListener('keydown', h, true); });
+  $$('[data-m]', $('#modal')).forEach(b => b.onclick = async () => { if (c.midi[b.dataset.m]) { delete c.midi[b.dataset.m]; save('settings'); return vsShortcuts(); } if (!(await vsMidiInit())) return toast('MIDI is not available in this browser – use Chrome or Edge', 5000); if (!VSM.acc.inputs.size) return toast('No MIDI controller is connected'); VSM.learn = b.dataset.m; b.textContent = 'Press a pad…'; });
+  $('#sk-r').onclick = () => { c.keys = {}; c.midi = {}; save('settings'); vsShortcuts(); };
+}
+
+/* ---------- camera controls: zoom, torch, focus, exposure (this device's cameras and camera phones) ---------- */
+function vsCamSettings(s) {
+  const local = s.kind === 'cam'; const track = local && s.stream.getVideoTracks()[0]; const caps = local ? (track.getCapabilities ? track.getCapabilities() : {}) : (s.caps || {}); const set = local ? track.getSettings() : (s.camSet || {});
+  const rows = []; ['zoom', 'focusDistance', 'exposureCompensation'].forEach(k => { const c = caps[k]; if (c && c.max > c.min) rows.push(`<span>${{ zoom: 'Zoom', focusDistance: 'Focus distance', exposureCompensation: 'Brightness' }[k]}</span><input type="range" data-c="${k}" min="${c.min}" max="${c.max}" step="${c.step || (c.max - c.min) / 100}" value="${set[k] != null ? set[k] : c.min}"><output>${set[k] != null ? (+set[k]).toFixed(1) : ''}</output>`); });
+  const modes = k => (caps[k] || []).length > 1 ? `<label class="small">${{ focusMode: 'Focus', exposureMode: 'Exposure', whiteBalanceMode: 'White balance' }[k]} <select data-m="${k}">${caps[k].map(v => `<option ${v === set[k] ? 'selected' : ''}>${v}</option>`).join('')}</select></label> ` : '';
+  openModal(`<h2>⚙ ${esc(s.label)}</h2>${rows.length || caps.torch || (caps.focusMode || []).length > 1 ? `<div class="as-fx">${rows.join('')}</div><div class="vs-bar">${caps.torch ? `<label class="small"><input type="checkbox" id="cs-t" ${set.torch ? 'checked' : ''}> Light (torch)</label>` : ''}${modes('focusMode')}${modes('exposureMode')}${modes('whiteBalanceMode')}</div>` : '<p class="small muted">This camera does not offer zoom, focus or light controls to the browser.</p>'}
+    ${s.kind === 'remote' ? `<div class="vs-bar"><button class="btn small" id="cs-f">🔄 Switch front / back</button><button class="btn small" id="cs-q7">720p</button><button class="btn small" id="cs-q1">1080p</button></div>${s.bat != null ? `<p class="small">🔋 Battery ${s.bat}%${s.charging ? ' (charging)' : ''}</p>` : ''}` : ''}
+    <label class="small"><input type="checkbox" id="cs-mir" ${s.mirror ? 'checked' : ''}> Mirror the picture</label><div class="btns"><button class="btn primary" onclick="closeModal()">Done</button></div>`);
+  const apply = c => local ? track.applyConstraints({ advanced: [c] }).catch(() => { }) : vsCamCmd(s, { cmd: 'cons', c });
+  $$('[data-c]', $('#modal')).forEach(i => i.oninput = () => { i.nextElementSibling.textContent = (+i.value).toFixed(1); clearTimeout(i._t); i._t = setTimeout(() => apply({ [i.dataset.c]: +i.value }), 80); });
+  $$('[data-m]', $('#modal')).forEach(i => i.onchange = () => apply({ [i.dataset.m]: i.value }));
+  const t = $('#cs-t'); if (t) t.onchange = () => apply({ torch: t.checked });
+  const f = $('#cs-f'); if (f) { f.onclick = () => vsCamCmd(s, { cmd: 'flip' }); $('#cs-q7').onclick = () => vsCamCmd(s, { cmd: 'q', q: '720' }); $('#cs-q1').onclick = () => vsCamCmd(s, { cmd: 'q', q: '1080' }); }
+  $('#cs-mir').onchange = e => { s.mirror = e.target.checked; };
+}
+
+/* ---------- joining the desk ---------- */
+vsAfterFrame = (o => function (now) { o.apply(this, arguments); if (VSL.on || VSL.starting) vsAirFrame(); if (!vsAfterFrame.ls || now - vsAfterFrame.ls > 1000) { vsAfterFrame.ls = now; if (VSL.on) vsLiveStats(); vsRemoteSync(); } })(vsAfterFrame);
+vsDrawDesk = (o => function (body) {
+  o.apply(this, arguments); const side = $('.vs-side', body); if (!side) return;
+  const old = [...side.querySelectorAll('.vs-card')].find(cd => /Live streaming/.test(cd.textContent)); const live = document.createElement('div'); live.className = 'vs-card'; live.id = 'vs-live'; if (old) old.replaceWith(live); else side.prepend(live); side.prepend(live);
+  const obs = document.createElement('div'); obs.className = 'vs-card'; obs.id = 'vs-obs'; side.appendChild(obs);
+  const more = document.createElement('div'); more.className = 'vs-card'; more.innerHTML = `<h3>🧰 More</h3><div class="vs-bar" style="margin:0"><button class="btn small" id="vm-rc">🎮 Add a remote-control phone</button><button class="btn small" id="vm-sk">⌨ Shortcuts and controllers</button></div>${VSRC.list.length ? `<p class="small" style="margin:6px 0 0">Remotes: ${VSRC.list.map(r => esc(r.name)).join(', ')}</p>` : ''}`; side.appendChild(more);
+  $('#vm-rc').onclick = vsRemotePair; $('#vm-sk').onclick = vsShortcuts;
+  // sound delay to match the cameras
+  const aud = $('#vs-aud'); if (aud) { const c = vsCfg(); const d = document.createElement('label'); d.className = 'small'; d.style.display = 'block'; d.innerHTML = `Sound delay to match the cameras: <b id="vd-o">${c.audioDelay || 0} ms</b><input type="range" id="vd-r" min="0" max="1500" step="10" value="${c.audioDelay || 0}" style="width:100%">`; aud.parentElement.appendChild(d);
+    $('#vd-r').oninput = e => { c.audioDelay = +e.target.value; $('#vd-o').textContent = c.audioDelay + ' ms'; save('settings'); if (VSA.mixIn) VSA.mixIn.delayTime.setTargetAtTime(c.audioDelay / 1000, VSA.ctx.currentTime, .05); }; }
+  vsLiveDraw(); vsObsDraw(); if (vsCfg().midi && Object.keys(vsCfg().midi).length) vsMidiInit();
+})(vsDrawDesk);
+vsDrawSources = (o => function () { o.apply(this, arguments); $$('#vs-srcs .vs-src').forEach(r => { const s = VS.src.get(r.dataset.id); if (!s || (s.kind !== 'cam' && s.kind !== 'remote')) return; if ($('[data-a="cfg"]', r)) return; const b = document.createElement('button'); b.className = 'btn small'; b.dataset.a = 'cfg'; b.title = 'Zoom, light, focus'; b.textContent = '⚙'; b.onclick = () => vsCamSettings(s); r.insertBefore(b, $('[data-a="ren"]', r)); if (s.bat != null) { const sm = $('small', r); if (sm && !/🔋/.test(sm.textContent)) sm.textContent += ` · 🔋 ${s.bat}%`; } }); })(vsDrawSources);
+// mirrored cameras
+vsSlot = (o => function (g, sc, i, x, y, w, h, th, r) { const s = VS.src.get((sc.slots || [])[i]); if (s && s.mirror) { g.save(); g.translate(x * 2 + w, 0); g.scale(-1, 1); o.call(this, g, sc, i, x, y, w, h, th, r); g.restore(); } else o.apply(this, arguments); })(vsSlot);
+// follow OBS scenes
+vsGo = (o => function (id) { o.apply(this, arguments); const c = vsCfg(); if (OBS.ok && c.obs && c.obs.follow) { const sc = vsSceneById(id); if (sc && OBS.scenes.includes(sc.name)) obsReq('SetCurrentProgramScene', { sceneName: sc.name }); } })(vsGo);
+// the remote tab
+renderVStudio = (o => function () { o.apply(this, arguments); const tabs = $('#view-vstudio .vs-tabs'); if (tabs && !$('[data-t="rc"]', tabs)) { const b = document.createElement('button'); b.dataset.t = 'rc'; b.textContent = '🎮 Be a remote'; b.className = VSV.tab === 'rc' ? 'on' : ''; tabs.insertBefore(b, tabs.children[2]); b.onclick = () => { VSV.tab = 'rc'; renderVStudio(); }; } if (VSV.tab === 'rc') vsDrawRemote($('#vs-body')); })(renderVStudio);
+/* ===================== 3.1.0 My recordings: the Audio Studio's recordings in the Music Player =====================
+   The Audio Studio can put a finished recording straight into the Music Player of the NAC Music Hub and the
+   NAC Choir Rehearsal on the same device (same browser), or it can be shared as a file and added here. */
+const MYREC = { url: new Map() };
+async function myrecList() { return (await IDB.get('MYREC')) || []; }
+async function myrecAdd(blob, name, from) { const l = await myrecList(); const id = uid(); await IDB.set('MYREC-' + id, blob, 'files'); l.unshift({ id, name, from: from || '', date: Date.now(), size: blob.size, type: blob.type }); await IDB.set('MYREC', l); return id; }
+// write into another NAC app's storage on this device (works when both are opened from the same place)
+function myrecSendTo(db, blob, name, from) {
+  return new Promise((res, rej) => { const r = indexedDB.open(db, 1); r.onupgradeneeded = () => { const d = r.result; if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv'); if (!d.objectStoreNames.contains('files')) d.createObjectStore('files'); };
+    r.onerror = () => rej(r.error); r.onsuccess = () => { const d = r.result; const id = Math.random().toString(36).slice(2, 10); const tx = d.transaction(['kv', 'files'], 'readwrite'); const kv = tx.objectStore('kv'); tx.objectStore('files').put(blob, 'MYREC-' + id);
+      const g = kv.get('MYREC'); g.onsuccess = () => { const l = g.result || []; l.unshift({ id, name, from: from || '', date: Date.now(), size: blob.size, type: blob.type }); kv.put(l, 'MYREC'); }; tx.oncomplete = () => { d.close(); res(); }; tx.onerror = () => { d.close(); rej(tx.error); }; }; });
+}
+async function myrecDraw(box) {
+  const l = await myrecList();
+  box.innerHTML = `<div class="mlx-tools"><label class="mlx-bigbtn">＋<span>Add recordings</span><input type="file" id="mr-add" accept="audio/*,video/mp4" multiple hidden></label></div>
+    <p class="small" style="margin:6px 4px;opacity:.8">Recordings from the NAC Audio Studio (choir, solos, rehearsals) – or any music file.</p>
+    <div class="mlx-list">${l.length ? l.map(x => `<div class="mlx-row" data-r="${x.id}" style="display:block;padding:8px 6px"><div style="display:flex;align-items:center;gap:8px"><b style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🎙 ${esc(x.name)}</b><button type="button" class="btn small" data-a="sh">💬</button><button type="button" class="btn small" data-a="ren">✏</button><button type="button" class="btn small" data-a="del">✕</button></div><small style="opacity:.7">${new Date(x.date).toLocaleDateString()}${x.from ? ' · from ' + esc(x.from) : ''} · ${(x.size / 1048576).toFixed(1)} MB</small><audio controls preload="none" style="width:100%;margin-top:4px"></audio></div>`).join('') : '<p class="small" style="padding:10px;opacity:.75">No recordings yet. In the NAC Audio Studio, export with “Send to the Music Player” ticked.</p>'}</div>`;
+  $('#mr-add', box).onchange = async e => { for (const f of e.target.files) await myrecAdd(f, f.name.replace(/\.[^.]+$/, ''), 'a file'); myrecDraw(box); };
+  $$('[data-r]', box).forEach(row => { const x = l.find(y => y.id === row.dataset.r); const au = $('audio', row);
+    au.onplay = async () => { if (!au.src) { const b = await IDB.get('MYREC-' + x.id, 'files'); if (!b) return toast('This recording is missing'); const u = URL.createObjectURL(b); MYREC.url.set(x.id, u); au.src = u; au.play(); } try { if (typeof mlPlaying === 'function' && mlPlaying() && typeof mlStop === 'function') mlStop(); } catch (er) { } $$('audio', box).forEach(o => { if (o !== au) o.pause(); }); };
+    $$('[data-a]', row).forEach(b => b.onclick = async () => { const a = b.dataset.a;
+      if (a === 'del') { if (!(await asAsk('Delete recording?', `“${esc(x.name)}” is removed from this device.`, 'Delete'))) return; const ll = await myrecList(); ll.splice(ll.findIndex(y => y.id === x.id), 1); await IDB.set('MYREC', ll); await IDB.del('MYREC-' + x.id, 'files'); myrecDraw(box); }
+      if (a === 'ren') { const n = await asInput('Rename', 'Name', x.name); if (n && n.trim()) { const ll = await myrecList(); const y = ll.find(z => z.id === x.id); y.name = n.trim(); await IDB.set('MYREC', ll); myrecDraw(box); } }
+      if (a === 'sh') { const blob = await IDB.get('MYREC-' + x.id, 'files'); const ext = /mp4|m4a|aac/.test(x.type) ? 'm4a' : /mpeg|mp3/.test(x.type) ? 'mp3' : /ogg/.test(x.type) ? 'ogg' : /wav/.test(x.type) ? 'wav' : 'audio'; const file = x.name + '.' + ext;
+        if (window.nacShareFile) return window.nacShareFile(blob, file); try { const f = new File([blob], file, { type: blob.type }); if (navigator.canShare && navigator.canShare({ files: [f] })) return await navigator.share({ files: [f], title: x.name }); } catch (er) { if (er.name === 'AbortError') return; } downloadBlob(blob, file); }
+    }); });
+}
+if (typeof renderPlayer === 'function' && edHas('player')) renderPlayer = (o => function () {
+  o.apply(this, arguments); const v = $('#view-player'); const seg = v && $('.mlx-seg', v); if (!seg) return;
+  if (!$('[data-mltab="recs"]', seg)) { const b = document.createElement('button'); b.type = 'button'; b.dataset.mltab = 'recs'; b.textContent = 'Recordings'; b.className = ML.tab === 'recs' ? 'on' : ''; b.onclick = () => { ML.tab = 'recs'; ML.pl = null; renderPlayer(); }; seg.appendChild(b); }
+  if (ML.tab === 'recs') { const box = $('#ml-lib'); if (box) myrecDraw(box); }
+})(renderPlayer);
+/* ===================== 3.0.0 Studios: what the free trial's read-only mode stops ===================== */
+(function () {
+  if (typeof trialRO !== 'function') return;
+  const guard = (fn, what) => function () { if (trialRO()) { trialNag(what); return; } return fn.apply(this, arguments); };
+  asRecordStart = guard(asRecordStart, 'Recording'); asExportDialog = guard(asExportDialog, 'Exporting'); asImproveDialog = guard(asImproveDialog, 'Improving recordings');
+  asCleanDialog = guard(asCleanDialog, 'Cleaning up recordings'); asHymnDialog = guard(asHymnDialog, 'Hymn backing tracks');
+  vsRecBtn = guard(vsRecBtn, 'Recording'); veExportDialog = guard(veExportDialog, 'Exporting videos'); vsProgramWindow = guard(vsProgramWindow, 'The program window'); vsGoLive = guard(vsGoLive, 'Live streaming');
+  asMultiDialog = guard(asMultiDialog, 'Multitrack recording'); asVcDialog = guard(asVcDialog, 'Virtual choir');
+})();
+</script>
