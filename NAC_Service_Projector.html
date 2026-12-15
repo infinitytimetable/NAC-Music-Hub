@@ -7044,9 +7044,9 @@ function collectionDialog() {
       const pick = hs.filter(h => h.number >= from && h.number <= to && (!L || (h.lyrics[L] && (h.lyrics[L].verses || []).length)));
       if (!pick.length) return toast('No hymns in that range');
       const btn = $('#co-go'); btn.disabled = true; $('#co-st').textContent = `Working on ${pick.length} hymns… large books take a minute.`;
-      try { const r = await buildCollection({ cover: words(), onProgress: t => { $('#co-st').textContent = t; }, hymns: pick, title: $('#co-t').value || book, subtitle: L ? L + ' hymns' : (from > -1e9 && (from !== nums[0] || to !== nums[nums.length - 1]) ? `Hymns ${from}–${to}` : ''), size: $('#co-sz').value, idxNum: $('#co-num').checked, idxAZ: $('#co-az').checked, refs: $('#co-ref').checked, newPage: $('#co-np').checked, wordsOnly: $('#co-wo').checked, lang: L });
+      try { const r = await buildCollection({ cover: words(), onProgress: t => { const e = $('#co-st'); if (e) e.textContent = t; }, hymns: pick, title: $('#co-t').value || book, subtitle: L ? L + ' hymns' : (from > -1e9 && (from !== nums[0] || to !== nums[nums.length - 1]) ? `Hymns ${from}–${to}` : ''), size: $('#co-sz').value, idxNum: $('#co-num').checked, idxAZ: $('#co-az').checked, refs: $('#co-ref').checked, newPage: $('#co-np').checked, wordsOnly: $('#co-wo').checked, lang: L });
         downloadBlob(new Blob([r.bytes], { type: 'application/pdf' }), safeName(`${$('#co-t').value || book}${L ? ' - ' + L : ''}`) + '.pdf'); closeModal(); toast(`Collection ready – ${r.pages} pages`, 5000);
-      } catch (e) { console.error(e); toast('Could not make the collection: ' + e.message, 6000); btn.disabled = false; $('#co-st').textContent = ''; }
+      } catch (e) { console.error(e); toast('Could not make the collection: ' + e.message, 6000); btn.disabled = false; const st = $('#co-st'); if (st) st.textContent = ''; }
     };
   };
   draw();
@@ -7098,9 +7098,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.7.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎼', 'A Music theme and a new Home order in the Android app (2.7.0)', 'Settings → Android look now has nine themes to choose from: Soft 3D, 🎼 Music (whitish brown with music staves and notes), 📜 Hymnal, ✨ Midnight gold, 💎 Glass, ◻ Minimal, 🎹 Piano, 🌅 Sunrise and 🌿 Forest choir, plus a new Brown colour. Home in the Android app now shows Choir first, then Concerts & events, then Congregation (new tile), then Services and the rest. Fixes: buttons in windows (such as Hymn books → Close and Add book) now always respond to a tap; the phone Back button now closes full-screen slides, videos and Piano Tiles; “Open projector window” on a phone opens the slides full screen (use Smart View / screen mirroring or HDMI for the projector); closing Collection export while the PDF is being made no longer causes an error; Home tiles have better icons.'],
   ['🔄', 'Updates inside the Android app (2.6.0)', 'The NAC Music Hub Android app now updates itself: a new version downloads in the background – only the parts that changed – and when it is ready you press “Restart now”. Everything you saved stays. (Install this 2.6.0 app once from the website; after that, updates come inside the app.) Also fixed: in the Android app the Music Player buttons Up next, Sound and More opened behind the player.'],
   ['📱', 'A new soft 3D look in the Android app (2.5.0)', 'The NAC Music Hub Android app has a new look: soft raised buttons and cards that press in when tapped, a raised bottom bar with a big Music Player button in the middle, a ☰ menu with every section, new 3D icons, and a Home screen with a greeting, “Continue listening” and big tiles. Choose NAC blue, purple, green, maroon or gold in Settings → Android look; night mode has a matching dark 3D look; and “Classic look” switches back. The website, phone-browser and PC versions keep their look.'],
   ['🤖', 'NAC Music Hub for Android (2.4.0)', 'The Music Hub is now also an Android app (.apk) with everything inside – all hymn books, scores and sounds – so it works without internet from the first opening. Files you make are saved in Downloads/NAC Music Hub, the phone’s Back button closes windows, and links open WhatsApp directly. The web, phone-browser and PC versions carry on as before.'],
@@ -11139,6 +11140,9 @@ if (AND) {
   window.print = function () { try { AND.print(document.title || 'NAC Music Hub'); } catch (e) { } };
   // the phone's Back button: close a window, leave the full-screen player, or go back to Home
   window.nacBack = () => {
+    if (document.getElementById('pt-play') && typeof pntClose === 'function') { pntClose(); return true; }      // Piano Tiles game
+    if (document.getElementById('md-ov') && typeof mdStop === 'function') { mdStop(); return true; }           // a video or audio playing full screen
+    if (document.getElementById('present') && typeof pvClose === 'function') { pvClose(); return true; }       // slides full screen
     const m = document.getElementById('modal'); if (m && !m.classList.contains('hidden')) { closeModal(); return true; }
     if (typeof ML !== 'undefined' && ML.full && CUR_VIEW === 'player' && innerWidth <= 900) { ML.full = false; renderPlayer(); return true; }
     if (CUR_VIEW && CUR_VIEW !== 'home') { showView('home'); return true; }
@@ -11150,6 +11154,22 @@ if (AND) {
   document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href]'); if (!a) return; const h = a.getAttribute('href') || '';
     if (/^(https?:|mailto:|tel:|whatsapp:|intent:)/i.test(h) && !h.startsWith(location.origin)) { e.preventDefault(); AND.openUrl(a.href); } }, true);
   document.documentElement.classList.add('android-app');
+  // 2.7.0: a phone has one screen – slides open full screen here; Smart View / screen mirroring or an HDMI cable puts them on the projector
+  openProjectorWindow = async function () {
+    toast('The slides open full screen on this phone. To show them on a projector or TV, turn on Smart View / Screen mirroring, or connect an HDMI cable. Press Back to stop.', 8000);
+    presentHere();
+  };
+  // 2.7.0: a safety net for taps – if a finger tap on a button does not reach it (some phones), the button is pressed for you
+  (() => {
+    let t0 = null;
+    document.addEventListener('touchstart', e => { const b = e.target.closest && e.target.closest('button,label.btn,[role=button],a[href],.tile'); const p = e.touches[0]; t0 = b && e.touches.length === 1 ? { b, x: p.clientX, y: p.clientY, at: Date.now(), clicked: false } : null; }, { capture: true, passive: true });
+    document.addEventListener('touchmove', e => { if (!t0) return; const p = e.touches[0]; if (Math.abs(p.clientX - t0.x) > 12 || Math.abs(p.clientY - t0.y) > 12) t0 = null; }, { capture: true, passive: true });
+    document.addEventListener('click', e => { if (t0 && t0.b.contains(e.target)) t0.clicked = true; }, true);
+    document.addEventListener('touchend', () => {
+      const t = t0; if (!t || Date.now() - t.at > 700) return;
+      setTimeout(() => { if (!t.clicked && t0 === t && document.contains(t.b) && !t.b.disabled) { t0 = null; t.b.click(); } }, 550);
+    }, { capture: true, passive: true });
+  })();
 }
 
 /* ===================== 2.6.0 in-app updates in the Android app =====================
@@ -11314,8 +11334,16 @@ body.night #trial-bar{background:#16233a;border-color:#2b4370;color:#dbe7ff}body
    Settings → Android look is not "Classic look".  Raised soft surfaces that press in when tapped, a raised
    bottom bar with a big centre Music Player button, a ☰ side drawer with every section, new 3D icons,
    a greeting Home with big tiles, a choice of colours and gentle animations (no vibration). */
-const NB_ACCENTS = { blue: ['#1f4e9c', '#3d74d6', 'NAC blue'], purple: ['#5b3a8e', '#8a63c9', 'Purple'], green: ['#1e6b52', '#2f9a76', 'Green'], maroon: ['#7a1f3d', '#b03a5f', 'Maroon'], gold: ['#8a5a12', '#c48a2a', 'Gold'] };
-const nbSet = () => { const o = S.settings.look3d = S.settings.look3d || {}; if (!o.accent) o.accent = 'blue'; if (o.classic === undefined) o.classic = false; if (o.still === undefined) o.still = false; return o; };
+const NB_ACCENTS = { blue: ['#1f4e9c', '#3d74d6', 'NAC blue'], purple: ['#5b3a8e', '#8a63c9', 'Purple'], green: ['#1e6b52', '#2f9a76', 'Green'], maroon: ['#7a1f3d', '#b03a5f', 'Maroon'], gold: ['#8a5a12', '#c48a2a', 'Gold'], brown: ['#6b4423', '#9a6a3c', 'Brown'] };
+/* the looks to choose from (2.7.0 samples) – dark: keeps its own look in night mode */
+const NB_THEMES = {
+  soft: { name: 'Soft 3D', acc: null }, music: { name: '🎼 Music', acc: ['#6b4423', '#9a6a3c'], dark: true },
+  parchment: { name: '📜 Hymnal', acc: ['#7b2d26', '#a8453b'] }, midnight: { name: '✨ Midnight gold', acc: ['#a8791e', '#e3bd5f'], dark: true },
+  glass: { name: '💎 Glass', acc: ['#5a3fb0', '#8a6cf0'] }, minimal: { name: '◻ Minimal', acc: ['#111111', '#444444'] },
+  piano: { name: '🎹 Piano', acc: ['#111111', '#3d3d3d'] }, sunrise: { name: '🌅 Sunrise', acc: ['#d9531e', '#f59e42'] },
+  forest: { name: '🌿 Forest choir', acc: ['#2f5d3a', '#4f8a5b'] },
+};
+const nbSet = () => { const o = S.settings.look3d = S.settings.look3d || {}; if (!o.accent) o.accent = 'blue'; if (o.classic === undefined) o.classic = false; if (o.still === undefined) o.still = false; if (!o.theme || !NB_THEMES[o.theme]) { o.theme = 'soft'; if (o.accent === 'theme') o.accent = 'blue'; } return o; };
 const nbWanted = () => { try { return !!(window.NACAndroid || localStorage.getItem('nac-look3d') === '1'); } catch (e) { return !!window.NACAndroid; } };
 const nbOn = () => nbWanted() && !nbSet().classic;
 
@@ -11348,11 +11376,13 @@ const NB_GLYPH = {
   palette: 'M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3.5 3H16a2 2 0 0 0-1.5 3.3c.5.6.2 2.7-2.5 2.7z M7.5 12h.01 M9.5 8h.01 M14.5 8h.01',
   play: 'M8 5.5v13l10.5-6.5z',
   newsletter: 'M4 5h13v14H6a2 2 0 0 1-2-2z M17 9h3v8a2 2 0 0 1-2 2 M7.5 9h6 M7.5 12.5h6 M7.5 16h4',
+  check: 'M5 4h14v17H5z M8.5 12.5l2.5 2.5 5-5.5 M8.5 2.5v3 M15.5 2.5v3',
   roster: 'M5 4h14v17H5z M8.5 2.5v3 M15.5 2.5v3 M8.5 10h7 M8.5 14h7 M8.5 18h4',
 };
 const NB_VIEW_ICON = { home: 'home', programs: 'programs', library: 'library', present: 'present', picker: 'picker', concerts: 'concerts', cpresent: 'cpresent', workshops: 'workshops', tickets: 'tickets', flyers: 'flyers', apparel: 'apparel', lyricbooks: 'lyricbooks', choir: 'choir', player: 'player', practice: 'practice', tiles: 'tiles', cong: 'cong', settings: 'settings', help: 'help' };
-const NB_TILE_ICON = [[/music player/i, 'player'], [/piano tiles/i, 'tiles'], [/practi|voice part/i, 'practice'], [/find a hymn|hymn library/i, 'library'], [/slide picker/i, 'picker'], [/present|projection|project/i, 'present'], [/ready-made|programme|program/i, 'programs'],
-  [/concert/i, 'concerts'], [/workshop/i, 'workshops'], [/ticket/i, 'tickets'], [/flyer/i, 'flyers'], [/t-shirt|cap|apparel/i, 'apparel'], [/lyric/i, 'lyricbooks'], [/rehears|attendance|choir member|roster|duty/i, 'choir'], [/congregation|member/i, 'cong'],
+const NB_TILE_ICON = [[/plan a rehearsal/i, 'calendar'], [/attendance/i, 'check'], [/choir member/i, 'choir'], [/music player/i, 'player'], [/piano tiles/i, 'tiles'], [/practi|voice part/i, 'practice'],
+  [/find a hymn|hymn library/i, 'library'], [/slide picker/i, 'picker'], [/present|projection|project/i, 'present'], [/ready-made|programme|program/i, 'programs'],
+  [/concert/i, 'concerts'], [/workshop/i, 'workshops'], [/ticket/i, 'tickets'], [/flyer/i, 'flyers'], [/t-shirt|cap|apparel/i, 'apparel'], [/lyric/i, 'lyricbooks'], [/congregation|member/i, 'cong'], [/rehears|roster|duty/i, 'choir'],
   [/newsletter|report/i, 'newsletter'], [/back ?up/i, 'backup'], [/how to use|help|tour/i, 'help'], [/setting/i, 'settings'], [/calendar|coming/i, 'calendar']];
 function nbGlyph(name, cls) { return `<svg class="${cls || 'nb-g'}" viewBox="0 0 24 24" aria-hidden="true"><path d="${NB_GLYPH[name] || NB_GLYPH.player}"/></svg>`; }
 function nbIcon(name, size) {   // a shiny raised tile in the chosen colour with a white glyph
@@ -11364,9 +11394,11 @@ const nbTileIcon = t => { const s = (t[1] || '') + ' ' + (t[2] || ''); const m =
 /* ---------- turning it on ---------- */
 function nbApply() {
   const on = nbOn(); const R = document.documentElement;
-  R.classList.toggle('nb3d', on); R.classList.toggle('nb-still', on && nbSet().still);
-  if (!on) { ['nb-bar', 'nb-drawer', 'nb-menubtn'].forEach(id => { const e = document.getElementById(id); if (e) e.remove(); }); return; }
-  const a = NB_ACCENTS[nbSet().accent] || NB_ACCENTS.blue; R.style.setProperty('--acc', a[0]); R.style.setProperty('--acc2', a[1]); R.style.setProperty('--nac', a[0]); R.style.setProperty('--nac-dark', a[0]);
+  R.classList.toggle('nb3d', on); R.classList.toggle('nb-still', on && nbSet().still); const th = nbSet().theme; const night = document.body.classList.contains('night');
+  Object.keys(NB_THEMES).forEach(k => R.classList.toggle('nb-t-' + k, on && k === th && k !== 'soft' && (!night || NB_THEMES[k].dark)));
+  R.classList.toggle('nb-music', on && th === 'music');
+  if (!on) { R.classList.remove('nb-music'); ['nb-bar', 'nb-drawer', 'nb-menubtn'].forEach(id => { const e = document.getElementById(id); if (e) e.remove(); }); return; }
+  const a = nbSet().accent === 'theme' ? ((NB_THEMES[nbSet().theme] || {}).acc || NB_ACCENTS.blue) : (NB_ACCENTS[nbSet().accent] || NB_ACCENTS.blue); R.style.setProperty('--acc', a[0]); R.style.setProperty('--acc2', a[1]); R.style.setProperty('--nac', a[0]); R.style.setProperty('--nac-dark', a[0]);
   if (!document.getElementById('nb-defs')) document.body.insertAdjacentHTML('afterbegin', `<svg id="nb-defs" width="0" height="0" style="position:absolute"><defs><linearGradient id="nb-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:var(--acc2)"/><stop offset="1" style="stop-color:var(--acc)"/></linearGradient></defs></svg>`);
   nbBar(); nbMenuBtn();
 }
@@ -11423,7 +11455,22 @@ function nbHome() {
       ${last && edHas('player') ? `<button type="button" class="card nb-cont" id="nb-cont">${nbIcon('player', 44)}<span><small>Continue listening</small><b>${esc(last.title)}</b><em>${esc(hymnRef(last))}</em></span><i class="nb-play">${nbGlyph('play')}</i></button>` : ''}`;
     const c = $('#nb-cont', v); if (c) c.onclick = () => { showView('player'); setTimeout(() => { try { if (!ML.queue.length) mlStartQueue([last.id], 0, { label: 'Continue listening' }); else if (!mlPlaying()) mlToggle(); } catch (e) { } }, 50); };
   }
+  nbOrderHome(v);
   $$('.tile', v).forEach(b => { if (b.dataset.nb) return; b.dataset.nb = 1; const t = TILES[+b.dataset.tile]; const ti = $('.ti', b); if (t && ti) ti.outerHTML = `<span class="ti nb-ti">${nbIcon(nbTileIcon(t), 52)}</span>`; });
+}
+// Home in the Android app: Choir first, then Concerts & events, then Congregation, then everything else
+function nbOrderHome(v) {
+  const wrap = $('.tgroups', v); if (!wrap || wrap.dataset.nbo) return; wrap.dataset.nbo = 1;
+  const sec = name => $$('.tgroup', wrap).find(x => ($('.tg-h', x) || {}).textContent === name);
+  const choir = sec('Choir');
+  const cong = (choir ? $$('.tile', choir) : []).filter(b => /congregation/i.test(((TILES[+b.dataset.tile] || [])[1] || '')));
+  if ((!cong || !cong.length) && (typeof edHas !== 'function' || edHas('cong'))) {   // Home has no Congregation tile: add one in the app
+    const t = document.createElement('button'); t.type = 'button'; t.className = 'tile'; t.dataset.nb = 1;
+    t.innerHTML = `<span class="ti nb-ti">${nbIcon('cong', 52)}</span><b>Congregation</b><small>Members, sign-in, notices</small>`; t.onclick = () => showView('cong'); cong.push(t);
+  }
+  if (cong && cong.length) { const c = document.createElement('section'); c.className = 'tgroup'; c.innerHTML = '<h3 class="tg-h">Congregation</h3><div class="tiles"></div>'; cong.forEach(b => $('.tiles', c).appendChild(b)); wrap.appendChild(c); }
+  ['Choir', 'Concerts & events', 'Congregation', 'Services', 'More'].map(sec).filter(Boolean).forEach(x => wrap.appendChild(x));
+  $$('.tgroup', wrap).forEach(x => { if (!$('.tile', x)) x.remove(); });
 }
 // remember the last hymn played, for "Continue listening"
 mlGo = (o => async function (...a) { try { const it = ML.queue[ML.idx]; if (it) localStorage.setItem('nac-ml-last', it.id); } catch (e) { } return o.apply(this, a); })(mlGo);
@@ -11433,6 +11480,7 @@ function nbLookCard() {
   const o = nbSet();
   return `<div class="card" id="nb-lookcard"><h3>📱 Android look</h3>
     <label class="check"><input type="checkbox" id="nb-classic" ${o.classic ? 'checked' : ''}> Classic look (the same look as the website – handy on slow, old devices)</label>
+    <div class="nb-themes">${Object.entries(NB_THEMES).map(([k, t]) => `<button type="button" class="nb-th ${(o.theme || 'soft') === k ? 'on' : ''}" data-nbth="${k}"><i class="nb-sw-${k}"></i><span>${t.name}</span></button>`).join('')}</div>
     <div class="nb-acc">${Object.entries(NB_ACCENTS).map(([k, a]) => `<button type="button" class="nb-sw ${o.accent === k ? 'on' : ''}" data-nbacc="${k}" style="--c1:${a[1]};--c0:${a[0]}"><i></i><span>${a[2]}</span></button>`).join('')}</div>
     <label class="check"><input type="checkbox" id="nb-still" ${o.still ? 'checked' : ''}> Fewer animations</label></div>`;
 }
@@ -11440,6 +11488,8 @@ function nbBindLook(root, after) {
   const o = nbSet();
   $('#nb-classic', root).onchange = e => { o.classic = e.target.checked; save('settings'); nbApply(); after && after(); toast(o.classic ? 'Classic look' : 'Soft 3D look'); };
   $('#nb-still', root).onchange = e => { o.still = e.target.checked; save('settings'); nbApply(); };
+  $$('[data-nbth]', root).forEach(b => b.onclick = () => { o.theme = b.dataset.nbth; o.accent = NB_THEMES[o.theme].acc ? 'theme' : 'blue';
+    save('settings'); nbApply(); $$('[data-nbth]', root).forEach(x => x.classList.toggle('on', x === b)); $$('[data-nbacc]', root).forEach(x => x.classList.toggle('on', x.dataset.nbacc === o.accent)); toast(NB_THEMES[o.theme].name.replace(/^\S+ /, '') + ' look'); });
   $$('[data-nbacc]', root).forEach(b => b.onclick = () => { o.accent = b.dataset.nbacc; save('settings'); nbApply(); $$('[data-nbacc]', root).forEach(x => x.classList.toggle('on', x === b)); });
 }
 function nbLookSheet() { openModal(nbLookCard() + '<div class="btns" style="margin-top:12px"><button class="btn primary" onclick="closeModal()">Done</button></div>'); nbBindLook($('#modal'), () => closeModal()); }
@@ -11456,6 +11506,7 @@ showView = (o => function (name) {
   } catch (e) { console.warn(e); }
   return r;
 })(showView);
+new MutationObserver(() => { if (nbOn()) nbApply(); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 if (window.nacBack) nacBack = (o => function () { const d = document.getElementById('nb-drawer'); if (d && d.classList.contains('open')) { nbDrawerClose(); return true; } return o(); })(nacBack);
 
 (() => { const s = document.createElement('style'); s.textContent = `
@@ -11472,7 +11523,7 @@ html.nb3d .btn{background:var(--nb)!important;border:0!important;color:var(--acc
 body.night .btn{}html.nb3d body.night .btn{color:#a9c4ff!important}
 html.nb3d .btn.primary{background:linear-gradient(145deg,var(--acc2),var(--acc))!important;color:#fff!important}
 html.nb3d .btn.ghost{box-shadow:none!important;background:transparent!important}
-html.nb3d .btn:active,html.nb3d .tile:active,html.nb3d .nb-tab:active,html.nb3d .nb-di:active,html.nb3d .mlx-act:active,html.nb3d .pr2-ib2:active{box-shadow:var(--press)!important;transform:scale(.98)}
+html.nb3d .btn:active,html.nb3d .tile:active,html.nb3d .nb-tab:active,html.nb3d .nb-di:active,html.nb3d .mlx-act:active,html.nb3d .pr2-ib2:active{box-shadow:var(--press)!important}
 html.nb3d input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]),html.nb3d select,html.nb3d textarea{background:var(--nb)!important;border:0!important;box-shadow:var(--press)!important;border-radius:12px!important;color:var(--nbt)!important}
 html.nb3d .pr2-ib2,html.nb3d .mlx-act,html.nb3d .pr2-chip,html.nb3d .mlx-seg,html.nb3d .pr2-step,html.nb3d .mlx-search{background:var(--nb)!important;border:0!important;box-shadow:var(--raise-s)!important}
 html.nb3d .pr2-ib2.on,html.nb3d .mlx-act.on,html.nb3d .pr2-chip.on,html.nb3d .mlx-seg button.on{box-shadow:var(--press)!important;background:var(--nb)!important;color:var(--acc)!important}
@@ -11519,7 +11570,101 @@ html.nb3d .view.active{animation:nbIn .28s cubic-bezier(.2,.8,.2,1)}
 @keyframes nbIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 html.nb3d .btn,html.nb3d .tile,html.nb3d .card{transition:box-shadow .18s,transform .18s}
 html.nb-still *{animation:none!important;transition:none!important}
+html.nb3d.nb-music{--nb:#f3ebdf;--nbh:#fffaf2;--nbs:#d3c2aa;--nbt:#3a2a1b;--nbm:#7f6852}
+html.nb3d.nb-music body.night{--nb:#2a221b;--nbh:#382d24;--nbs:#17120d;--nbt:#f1e6d6;--nbm:#bba68c}
+html.nb3d.nb-music body{background-color:var(--nb)!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300' viewBox='0 0 420 300'%3E%3Cg fill='none' stroke='%238a6a48' stroke-opacity='.16' stroke-width='1.2'%3E%3Cpath d='M0 40h420M0 50h420M0 60h420M0 70h420M0 80h420M0 190h420M0 200h420M0 210h420M0 220h420M0 230h420'/%3E%3C/g%3E%3Cg fill='%238a6a48' fill-opacity='.2'%3E%3Cellipse cx='60' cy='75' rx='6.5' ry='4.6' transform='rotate(-20 60 75)'/%3E%3Cpath d='M66 74V38h1.6v36z'/%3E%3Cellipse cx='110' cy='60' rx='6.5' ry='4.6' transform='rotate(-20 110 60)'/%3E%3Cellipse cx='140' cy='50' rx='6.5' ry='4.6' transform='rotate(-20 140 50)'/%3E%3Cpath d='M116 59V24h1.6v35zM146 49V18h1.6v31zM116 24l31.6-6v5l-31.6 6z'/%3E%3Cellipse cx='250' cy='65' rx='6.5' ry='4.6' transform='rotate(-20 250 65)'/%3E%3Cpath d='M256 64V30h1.6v34zM257.6 30c6 4 12 8 8 18 2-8-3-11-8-13z'/%3E%3Cellipse cx='340' cy='45' rx='6.5' ry='4.6' transform='rotate(-20 340 45)'/%3E%3Cpath d='M346 44V12h1.6v32z'/%3E%3Cellipse cx='40' cy='225' rx='6.5' ry='4.6' transform='rotate(-20 40 225)'/%3E%3Cpath d='M46 224V190h1.6v34z'/%3E%3Cellipse cx='175' cy='205' rx='6.5' ry='4.6' transform='rotate(-20 175 205)'/%3E%3Cellipse cx='205' cy='215' rx='6.5' ry='4.6' transform='rotate(-20 205 215)'/%3E%3Cpath d='M181 204V170h1.6v34zM211 214V176h1.6v38zM181 170l31.6 6v5l-31.6-6z'/%3E%3Cellipse cx='310' cy='230' rx='6.5' ry='4.6' transform='rotate(-20 310 230)'/%3E%3Cpath d='M316 229V196h1.6v33zM317.6 196c6 4 12 8 8 18 2-8-3-11-8-13z'/%3E%3Cellipse cx='385' cy='200' rx='6.5' ry='4.6' transform='rotate(-20 385 200)'/%3E%3Cpath d='M391 199V166h1.6v33z'/%3E%3C/g%3E%3Cg fill='none' stroke='%238a6a48' stroke-opacity='.18' stroke-width='2'%3E%3Cpath d='M14 92c-4-18 8-30 8-46 0-10-8-10-8 0v56c0 6-8 6-6 0M12 66c-10 4-10 18 2 18 10 0 10-12 2-14' /%3E%3C/g%3E%3C/svg%3E")!important;background-size:420px 300px!important;background-attachment:fixed!important}
+html.nb3d.nb-music body.night{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300' viewBox='0 0 420 300'%3E%3Cg fill='none' stroke='%23c9a46e' stroke-opacity='.16' stroke-width='1.2'%3E%3Cpath d='M0 40h420M0 50h420M0 60h420M0 70h420M0 80h420M0 190h420M0 200h420M0 210h420M0 220h420M0 230h420'/%3E%3C/g%3E%3Cg fill='%23c9a46e' fill-opacity='.2'%3E%3Cellipse cx='60' cy='75' rx='6.5' ry='4.6' transform='rotate(-20 60 75)'/%3E%3Cpath d='M66 74V38h1.6v36z'/%3E%3Cellipse cx='110' cy='60' rx='6.5' ry='4.6' transform='rotate(-20 110 60)'/%3E%3Cellipse cx='140' cy='50' rx='6.5' ry='4.6' transform='rotate(-20 140 50)'/%3E%3Cpath d='M116 59V24h1.6v35zM146 49V18h1.6v31zM116 24l31.6-6v5l-31.6 6z'/%3E%3Cellipse cx='250' cy='65' rx='6.5' ry='4.6' transform='rotate(-20 250 65)'/%3E%3Cpath d='M256 64V30h1.6v34zM257.6 30c6 4 12 8 8 18 2-8-3-11-8-13z'/%3E%3Cellipse cx='340' cy='45' rx='6.5' ry='4.6' transform='rotate(-20 340 45)'/%3E%3Cpath d='M346 44V12h1.6v32z'/%3E%3Cellipse cx='40' cy='225' rx='6.5' ry='4.6' transform='rotate(-20 40 225)'/%3E%3Cpath d='M46 224V190h1.6v34z'/%3E%3Cellipse cx='175' cy='205' rx='6.5' ry='4.6' transform='rotate(-20 175 205)'/%3E%3Cellipse cx='205' cy='215' rx='6.5' ry='4.6' transform='rotate(-20 205 215)'/%3E%3Cpath d='M181 204V170h1.6v34zM211 214V176h1.6v38zM181 170l31.6 6v5l-31.6-6z'/%3E%3Cellipse cx='310' cy='230' rx='6.5' ry='4.6' transform='rotate(-20 310 230)'/%3E%3Cpath d='M316 229V196h1.6v33zM317.6 196c6 4 12 8 8 18 2-8-3-11-8-13z'/%3E%3Cellipse cx='385' cy='200' rx='6.5' ry='4.6' transform='rotate(-20 385 200)'/%3E%3Cpath d='M391 199V166h1.6v33z'/%3E%3C/g%3E%3Cg fill='none' stroke='%23c9a46e' stroke-opacity='.18' stroke-width='2'%3E%3Cpath d='M14 92c-4-18 8-30 8-46 0-10-8-10-8 0v56c0 6-8 6-6 0M12 66c-10 4-10 18 2 18 10 0 10-12 2-14' /%3E%3C/g%3E%3C/svg%3E")!important}
+html.nb3d.nb-music #topbar{background:color-mix(in srgb,var(--nb) 92%,transparent)!important}
+html.nb3d.nb-music .nb-hero{background:linear-gradient(145deg,var(--acc2),var(--acc))!important;position:relative;overflow:hidden}
+html.nb3d.nb-music .nb-hero::after{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300' viewBox='0 0 420 300'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.16' stroke-width='1.2'%3E%3Cpath d='M0 40h420M0 50h420M0 60h420M0 70h420M0 80h420M0 190h420M0 200h420M0 210h420M0 220h420M0 230h420'/%3E%3C/g%3E%3Cg fill='%23ffffff' fill-opacity='.2'%3E%3Cellipse cx='60' cy='75' rx='6.5' ry='4.6' transform='rotate(-20 60 75)'/%3E%3Cpath d='M66 74V38h1.6v36z'/%3E%3Cellipse cx='110' cy='60' rx='6.5' ry='4.6' transform='rotate(-20 110 60)'/%3E%3Cellipse cx='140' cy='50' rx='6.5' ry='4.6' transform='rotate(-20 140 50)'/%3E%3Cpath d='M116 59V24h1.6v35zM146 49V18h1.6v31zM116 24l31.6-6v5l-31.6 6z'/%3E%3Cellipse cx='250' cy='65' rx='6.5' ry='4.6' transform='rotate(-20 250 65)'/%3E%3Cpath d='M256 64V30h1.6v34zM257.6 30c6 4 12 8 8 18 2-8-3-11-8-13z'/%3E%3Cellipse cx='340' cy='45' rx='6.5' ry='4.6' transform='rotate(-20 340 45)'/%3E%3Cpath d='M346 44V12h1.6v32z'/%3E%3Cellipse cx='40' cy='225' rx='6.5' ry='4.6' transform='rotate(-20 40 225)'/%3E%3Cpath d='M46 224V190h1.6v34z'/%3E%3Cellipse cx='175' cy='205' rx='6.5' ry='4.6' transform='rotate(-20 175 205)'/%3E%3Cellipse cx='205' cy='215' rx='6.5' ry='4.6' transform='rotate(-20 205 215)'/%3E%3Cpath d='M181 204V170h1.6v34zM211 214V176h1.6v38zM181 170l31.6 6v5l-31.6-6z'/%3E%3Cellipse cx='310' cy='230' rx='6.5' ry='4.6' transform='rotate(-20 310 230)'/%3E%3Cpath d='M316 229V196h1.6v33zM317.6 196c6 4 12 8 8 18 2-8-3-11-8-13z'/%3E%3Cellipse cx='385' cy='200' rx='6.5' ry='4.6' transform='rotate(-20 385 200)'/%3E%3Cpath d='M391 199V166h1.6v33z'/%3E%3C/g%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.18' stroke-width='2'%3E%3Cpath d='M14 92c-4-18 8-30 8-46 0-10-8-10-8 0v56c0 6-8 6-6 0M12 66c-10 4-10 18 2 18 10 0 10-12 2-14' /%3E%3C/g%3E%3C/svg%3E") 0 -20px/420px 300px;pointer-events:none}
+html.nb3d.nb-music .tg-h{font-family:Georgia,'Times New Roman',serif;font-style:italic;text-transform:none!important;letter-spacing:0!important;font-size:17px!important;color:var(--acc)!important}
+html.nb3d.nb-music .tg-h::before{content:'♪ ';opacity:.7}
+html.nb3d.nb-music body.night .tg-h{color:#e0bf8f!important}
+.nb-themes{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:14px 10px;margin:12px 0 4px}.nb-th span{text-align:center;line-height:1.2}
+.nb-th{display:flex;flex-direction:column;align-items:center;gap:6px;border:0;background:transparent;font:inherit;font-size:12.5px;font-weight:600;color:var(--nbt)}
+.nb-th i{width:78px;height:54px;border-radius:14px;box-shadow:var(--raise-s)}
+.nb-th.on i{box-shadow:0 0 0 3px var(--nb),0 0 0 5px var(--acc)}
+.nb-sw-soft{background:linear-gradient(145deg,#f4f7fb,#dfe6f0)}
+.nb-sw-music{background:#f3ebdf url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300' viewBox='0 0 420 300'%3E%3Cg fill='none' stroke='%238a6a48' stroke-opacity='.16' stroke-width='1.2'%3E%3Cpath d='M0 40h420M0 50h420M0 60h420M0 70h420M0 80h420M0 190h420M0 200h420M0 210h420M0 220h420M0 230h420'/%3E%3C/g%3E%3Cg fill='%238a6a48' fill-opacity='.2'%3E%3Cellipse cx='60' cy='75' rx='6.5' ry='4.6' transform='rotate(-20 60 75)'/%3E%3Cpath d='M66 74V38h1.6v36z'/%3E%3Cellipse cx='110' cy='60' rx='6.5' ry='4.6' transform='rotate(-20 110 60)'/%3E%3Cellipse cx='140' cy='50' rx='6.5' ry='4.6' transform='rotate(-20 140 50)'/%3E%3Cpath d='M116 59V24h1.6v35zM146 49V18h1.6v31zM116 24l31.6-6v5l-31.6 6z'/%3E%3Cellipse cx='250' cy='65' rx='6.5' ry='4.6' transform='rotate(-20 250 65)'/%3E%3Cpath d='M256 64V30h1.6v34zM257.6 30c6 4 12 8 8 18 2-8-3-11-8-13z'/%3E%3Cellipse cx='340' cy='45' rx='6.5' ry='4.6' transform='rotate(-20 340 45)'/%3E%3Cpath d='M346 44V12h1.6v32z'/%3E%3Cellipse cx='40' cy='225' rx='6.5' ry='4.6' transform='rotate(-20 40 225)'/%3E%3Cpath d='M46 224V190h1.6v34z'/%3E%3Cellipse cx='175' cy='205' rx='6.5' ry='4.6' transform='rotate(-20 175 205)'/%3E%3Cellipse cx='205' cy='215' rx='6.5' ry='4.6' transform='rotate(-20 205 215)'/%3E%3Cpath d='M181 204V170h1.6v34zM211 214V176h1.6v38zM181 170l31.6 6v5l-31.6-6z'/%3E%3Cellipse cx='310' cy='230' rx='6.5' ry='4.6' transform='rotate(-20 310 230)'/%3E%3Cpath d='M316 229V196h1.6v33zM317.6 196c6 4 12 8 8 18 2-8-3-11-8-13z'/%3E%3Cellipse cx='385' cy='200' rx='6.5' ry='4.6' transform='rotate(-20 385 200)'/%3E%3Cpath d='M391 199V166h1.6v33z'/%3E%3C/g%3E%3Cg fill='none' stroke='%238a6a48' stroke-opacity='.18' stroke-width='2'%3E%3Cpath d='M14 92c-4-18 8-30 8-46 0-10-8-10-8 0v56c0 6-8 6-6 0M12 66c-10 4-10 18 2 18 10 0 10-12 2-14' /%3E%3C/g%3E%3C/svg%3E") -30px -28px/210px 150px}
+
 html.nb3d .mlx-now{bottom:calc(86px + env(safe-area-inset-bottom,0px))!important}html.nb3d #ml-mini{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important}`; document.head.appendChild(s); })();
+
+/* ---------- 2.7.0 theme samples ---------- */
+(() => { const s = document.createElement('style'); s.textContent = `
+/* swatches in Settings */
+.nb-sw-parchment{background:#f4ecd8;border:2px solid #cdb98f}.nb-sw-midnight{background:linear-gradient(160deg,#1c2740,#0d1322);border:1px solid #e3bd5f}
+.nb-sw-glass{background:linear-gradient(135deg,#4b6cb7,#7b4fc9 55%,#c9508a)}.nb-sw-minimal{background:#fff;border:1px solid #ddd}
+.nb-sw-piano{background:linear-gradient(#fbfaf6 0 55%,transparent 55%),repeating-linear-gradient(90deg,#fff 0 9px,#222 9px 10px)}
+.nb-sw-sunrise{background:linear-gradient(180deg,#ffd9b0,#ffc2cc)}.nb-sw-forest{background:linear-gradient(145deg,#f2f0e6 55%,#4f8a5b 55%)}
+
+/* 📜 Hymnal – an old hymn book: paper, serif type, printed rules, no 3D */
+html.nb3d.nb-t-parchment{--nb:#f6eedb;--nbh:#fffaf0;--nbs:#d9c9a3;--nbt:#33281a;--nbm:#7a6a4f;--raise:none;--raise-s:none;--press:inset 0 0 0 1px #cdb98f}
+html.nb3d.nb-t-parchment body{background:#efe4c8 radial-gradient(ellipse at 50% 0,#fbf5e6,transparent 70%) fixed!important;font-family:Georgia,'Times New Roman',serif}
+html.nb3d.nb-t-parchment .card,html.nb3d.nb-t-parchment .tile,html.nb3d.nb-t-parchment #modal .box{border:1px solid #c9b48a!important;box-shadow:inset 0 0 0 4px #f6eedb,inset 0 0 0 5px #dccaa2!important;border-radius:4px!important}
+html.nb3d.nb-t-parchment .btn{border:1px solid #b9a27a!important;border-radius:3px!important}
+html.nb3d.nb-t-parchment .tg-h{font-variant:small-caps;letter-spacing:.12em!important;color:var(--acc)!important;border-bottom:1px solid #c9b48a;padding-bottom:4px}
+html.nb3d.nb-t-parchment .nb-hero{border-radius:4px!important;box-shadow:inset 0 0 0 5px var(--acc),inset 0 0 0 6px #e8c98a!important}
+html.nb3d.nb-t-parchment #nb-bar{border-radius:6px;border:1px solid #c9b48a;box-shadow:0 4px 14px rgba(80,60,20,.18)}
+
+/* ✨ Midnight gold – dark navy, gold lines, elegant */
+html.nb3d.nb-t-midnight{--nb:#131b2d;--nbh:#1f2a44;--nbs:#060a12;--nbt:#f3ead2;--nbm:#aea58d}
+html.nb3d.nb-t-midnight body{background:#0c1220 radial-gradient(ellipse at 80% -10%,#24324f,transparent 60%) fixed!important}
+html.nb3d.nb-t-midnight .card,html.nb3d.nb-t-midnight .tile,html.nb3d.nb-t-midnight #modal .box{background:linear-gradient(160deg,#1b2641,#111a2c)!important;border:1px solid rgba(227,189,95,.35)!important;box-shadow:0 10px 24px rgba(0,0,0,.45)!important}
+html.nb3d.nb-t-midnight .tile b,html.nb3d.nb-t-midnight h1,html.nb3d.nb-t-midnight h2,html.nb3d.nb-t-midnight h3{color:#f3ead2!important}
+html.nb3d.nb-t-midnight .tg-h{color:#e3bd5f!important;font-family:Georgia,serif;letter-spacing:.2em!important}
+html.nb3d.nb-t-midnight .nb-hero{background:linear-gradient(145deg,#2a3a5e,#141d33)!important;border:1px solid #e3bd5f!important}
+html.nb3d.nb-t-midnight .nb-hero h1{color:#e3bd5f!important}
+html.nb3d.nb-t-midnight .btn{color:#e3bd5f!important}html.nb3d.nb-t-midnight .btn.primary{color:#1a1205!important}
+html.nb3d.nb-t-midnight #nb-bar{border:1px solid rgba(227,189,95,.3)}html.nb3d.nb-t-midnight .nb-tab.on{color:#e3bd5f}
+
+/* 💎 Glass – colourful background, frosted see-through cards */
+html.nb3d.nb-t-glass{--nb:rgba(255,255,255,.16);--nbh:rgba(255,255,255,.3);--nbs:rgba(30,10,60,.25);--nbt:#ffffff;--nbm:rgba(255,255,255,.82);--raise:0 8px 24px rgba(30,10,60,.22);--raise-s:0 4px 12px rgba(30,10,60,.18);--press:inset 0 0 0 2px rgba(255,255,255,.55)}
+html.nb3d.nb-t-glass body{background:linear-gradient(135deg,#3f5fb5,#7b4fc9 50%,#c9508a) fixed!important}
+html.nb3d.nb-t-glass .card,html.nb3d.nb-t-glass .tile,html.nb3d.nb-t-glass #nb-bar,html.nb3d.nb-t-glass #topbar,html.nb3d.nb-t-glass .nb-dpanel{background:rgba(255,255,255,.16)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.35)!important}
+html.nb3d.nb-t-glass #modal .box{background:rgba(70,45,140,.85)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.35)!important}
+html.nb3d.nb-t-glass .tile b,html.nb3d.nb-t-glass h1,html.nb3d.nb-t-glass h2,html.nb3d.nb-t-glass h3,html.nb3d.nb-t-glass .tg-h{color:#fff!important}
+html.nb3d.nb-t-glass .btn{color:#fff!important;background:rgba(255,255,255,.18)!important}html.nb3d.nb-t-glass .btn.primary{background:#fff!important;color:#5a3fb0!important}
+html.nb3d.nb-t-glass input:not([type=checkbox]):not([type=radio]):not([type=range]),html.nb3d.nb-t-glass select,html.nb3d.nb-t-glass textarea{background:rgba(255,255,255,.2)!important;color:#fff!important}
+html.nb3d.nb-t-glass .nb-hero{background:rgba(255,255,255,.22)!important;border:1px solid rgba(255,255,255,.5)!important}
+html.nb3d.nb-t-glass .nb-tab.on{color:#fff;background:rgba(255,255,255,.2)}html.nb3d.nb-t-glass .nb-fab{border-color:rgba(255,255,255,.4)}
+
+/* ◻ Minimal – white, thin lines, no shadows, black and white icons */
+html.nb3d.nb-t-minimal{--nb:#ffffff;--nbh:#fff;--nbs:#eee;--nbt:#111;--nbm:#6b6b6b;--raise:none;--raise-s:none;--press:inset 0 0 0 1.5px #111}
+html.nb3d.nb-t-minimal body{background:#fafafa!important}
+html.nb3d.nb-t-minimal .card,html.nb3d.nb-t-minimal .tile,html.nb3d.nb-t-minimal #modal .box{border:1px solid #e6e6e6!important;border-radius:12px!important}
+html.nb3d.nb-t-minimal .btn{border:1px solid #d0d0d0!important;color:#111!important;border-radius:10px!important}html.nb3d.nb-t-minimal .btn.primary{background:#111!important;color:#fff!important}
+html.nb3d.nb-t-minimal .tg-h{font-size:11px!important;letter-spacing:.18em!important;color:#999!important}
+html.nb3d.nb-t-minimal .nb-hero{background:#111!important;border-radius:12px!important}html.nb3d.nb-t-minimal .tile .nb-ti{filter:none}
+html.nb3d.nb-t-minimal #nb-bar{border:1px solid #e6e6e6;box-shadow:0 6px 20px rgba(0,0,0,.06)}html.nb3d.nb-t-minimal .nb-tab.on{color:#111;box-shadow:inset 0 -2px 0 #111;border-radius:0}
+
+/* 🎹 Piano – ivory and black, a keyboard along the top */
+html.nb3d.nb-t-piano{--nb:#fbfaf5;--nbh:#fff;--nbs:#d9d6cc;--nbt:#141414;--nbm:#666;--raise:0 3px 0 #d6d2c4,0 6px 14px rgba(0,0,0,.08);--raise-s:0 2px 0 #d6d2c4;--press:inset 0 3px 6px rgba(0,0,0,.15)}
+html.nb3d.nb-t-piano body{background:#efede6!important}
+html.nb3d.nb-t-piano #topbar{background:#141414!important;padding-bottom:26px!important}html.nb3d.nb-t-piano #topbar *{color:#fff}
+html.nb3d.nb-t-piano #topbar::after{content:'';position:absolute;left:0;right:0;bottom:0;height:18px;background:linear-gradient(#141414 0 0) 0 0/100% 0,linear-gradient(90deg,transparent 0 13px,#141414 13px 21px,transparent 21px 34px,#141414 34px 42px,transparent 42px 68px,#141414 68px 76px,transparent 76px 89px,#141414 89px 97px,transparent 97px 110px,#141414 110px 118px,transparent 118px 140px) 0 0/140px 11px repeat-x,repeating-linear-gradient(90deg,#fffef8 0 19px,#bbb 19px 20px)}
+html.nb3d.nb-t-piano #topbar input{color:#141414}html.nb3d.nb-t-piano #nb-menubtn{background:#2a2a2a;box-shadow:none}
+html.nb3d.nb-t-piano .card,html.nb3d.nb-t-piano .tile,html.nb3d.nb-t-piano #modal .box{border-radius:6px 6px 14px 14px!important;border-bottom:4px solid #141414!important}
+html.nb3d.nb-t-piano .nb-hero{background:#141414!important;border-bottom:10px solid #fffef8!important}html.nb3d.nb-t-piano .tg-h{color:#141414!important}
+html.nb3d.nb-t-piano #nb-bar{background:#141414;box-shadow:0 8px 20px rgba(0,0,0,.25)}html.nb3d.nb-t-piano .nb-tab{color:#aaa}html.nb3d.nb-t-piano .nb-tab.on{color:#fff;box-shadow:inset 0 -3px 0 #fff}
+html.nb3d.nb-t-piano .nb-fab{border-color:#141414;background:linear-gradient(#fffef8,#e8e5da);color:#141414}
+
+/* 🌅 Sunrise – warm and joyful, round pills */
+html.nb3d.nb-t-sunrise{--nb:#fffaf6;--nbh:#fff;--nbs:#f3c9b0;--nbt:#4a2a1c;--nbm:#9a6a55;--raise:0 10px 26px rgba(232,120,70,.18);--raise-s:0 4px 12px rgba(232,120,70,.16);--press:inset 0 0 0 2px #f59e42}
+html.nb3d.nb-t-sunrise body{background:linear-gradient(180deg,#ffe0bf,#ffd0d6 55%,#f6e6ff) fixed!important}
+html.nb3d.nb-t-sunrise .card,html.nb3d.nb-t-sunrise .tile{background:rgba(255,255,255,.82)!important;border-radius:28px!important}
+html.nb3d.nb-t-sunrise .btn{border-radius:999px!important}html.nb3d.nb-t-sunrise .nb-hero{border-radius:32px!important;background:linear-gradient(120deg,#f59e42,#e0622b 60%,#c2185b)!important}
+html.nb3d.nb-t-sunrise .tg-h{color:#c2410c!important}html.nb3d.nb-t-sunrise #nb-bar{border-radius:999px;background:rgba(255,255,255,.9)}
+html.nb3d.nb-t-sunrise .nb-ico rect{rx:24}
+
+/* 🌿 Forest choir – deep green and cream */
+html.nb3d.nb-t-forest{--nb:#f6f4ea;--nbh:#fff;--nbs:#d5d2bf;--nbt:#1f3324;--nbm:#5f6f60;--raise:0 6px 16px rgba(31,51,36,.12);--raise-s:0 3px 8px rgba(31,51,36,.1);--press:inset 0 0 0 2px #4f8a5b}
+html.nb3d.nb-t-forest body{background:#e9eadb radial-gradient(circle at 0 0,#cfe0c6,transparent 45%) fixed!important}
+html.nb3d.nb-t-forest .tile{border-left:6px solid var(--acc2)!important;border-radius:16px!important}html.nb3d.nb-t-forest .card{border-radius:16px!important}
+html.nb3d.nb-t-forest .tg-h{color:#2f5d3a!important;font-family:Georgia,serif;font-style:italic;text-transform:none!important;letter-spacing:0!important;font-size:17px!important}
+html.nb3d.nb-t-forest .nb-hero{background:linear-gradient(145deg,#2f5d3a,#1d3b25)!important}html.nb3d.nb-t-forest #nb-bar{background:#1f3324}
+html.nb3d.nb-t-forest .nb-tab{color:#b9c9b5}html.nb3d.nb-t-forest .nb-tab.on{color:#fff;box-shadow:none;background:rgba(255,255,255,.12)}html.nb3d.nb-t-forest .nb-fab{border-color:#1f3324}
+
+`; document.head.appendChild(s); })();
 </script>
 <script>/*!
 

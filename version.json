@@ -1,8 +1,8 @@
 {
- "version": "2.6.0",
+ "version": "2.7.0",
  "date": "2026-12-15",
  "notes": [
-  "Updates inside the Android app \u2013 The NAC Music Hub Android app now updates itself: a new version downloads in the background \u2013 only the parts that changed \u2013 and when it is ready you press \u201cRestart now\u201d. Everything you saved stays. (Install this 2.6.0 app once from the website; after that, updates come inside the app.) Also fixed: in the Android app the Music Player buttons Up next, Sound and More opened behind the player."
+  "A Music theme and a new Home order in the Android app \u2013 Settings \u2192 Android look now has nine themes to choose from: Soft 3D, \ud83c\udfbc Music (whitish brown with music staves and notes), \ud83d\udcdc Hymnal, \u2728 Midnight gold, \ud83d\udc8e Glass, \u25fb Minimal, \ud83c\udfb9 Piano, \ud83c\udf05 Sunrise and \ud83c\udf3f Forest choir, plus a new Brown colour. Home in the Android app now shows Choir first, then Concerts & events, then Congregation (new tile), then Services and the rest. Fixes: buttons in windows (such as Hymn books \u2192 Close and Add book) now always respond to a tap; the phone Back button now closes full-screen slides, videos and Piano Tiles; \u201cOpen projector window\u201d on a phone opens the slides full screen (use Smart View / screen mirroring or HDMI for the projector); closing Collection export while the PDF is being made no longer causes an error; Home tiles have better icons."
  ],
  "trial": {
   "days": 30,
