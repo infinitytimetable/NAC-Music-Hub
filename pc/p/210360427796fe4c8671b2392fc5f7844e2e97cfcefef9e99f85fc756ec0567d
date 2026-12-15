@@ -83,7 +83,7 @@ function vsDrawLook(body) {
   $('#cd-p').onchange = async e => { for (const f of e.target.files) c.cd.pics.push(await vsPicData(f, 800)); save('settings'); vsDrawLook(body); }; $('#cd-lg').onclick = () => { c.cd.pics.push(S.settings.logo || DATA.emblem); save('settings'); vsDrawLook(body); };
   $$('[data-px]', body).forEach(b => b.onclick = () => { c.cd.pics.splice(+b.dataset.px, 1); save('settings'); vsDrawLook(body); });
   $('#cd-bg').onchange = async e => { c.cd.bg = await vsPicData(e.target.files[0], 1920); save('settings'); vsDrawLook(body); }; const nb = $('#cd-nbg'); if (nb) nb.onclick = () => { c.cd.bg = ''; save('settings'); vsDrawLook(body); };
-  $('#cd-mu').onchange = async e => { for (const f of e.target.files) { const key = vsUid(); await IDB.set('VSM-' + key, f, 'files'); let dur = 0; try { const a = new Audio(URL.createObjectURL(f)); await new Promise(r => { a.onloadedmetadata = r; a.onerror = r; }); dur = a.duration || 0; URL.revokeObjectURL(a.src); } catch (er) { } c.cd.music.push({ key, name: f.name.replace(/\.[^.]+$/, ''), dur }); } save('settings'); vsDrawLook(body); };
+  $('#cd-mu').onchange = async e => { await vsCdAddMusic(e.target.files); vsDrawLook(body); };
   $$('[data-mu]', body).forEach(b => b.onclick = () => { const i = +b.dataset.mu; if (i > 0) { const m = c.cd.music.splice(i, 1)[0]; c.cd.music.splice(i - 1, 0, m); save('settings'); vsDrawLook(body); } });
   $$('[data-mx]', body).forEach(b => b.onclick = async () => { const m = c.cd.music.splice(+b.dataset.mx, 1)[0]; try { await IDB.del('VSM-' + m.key, 'files'); } catch (e) { } save('settings'); vsDrawLook(body); });
   $('#cd-fit').onchange = e => { c.cd.fitMusic = e.target.checked; save('settings'); sum(); }; $('#cd-h').onchange = e => { c.cd.hear = e.target.checked; save('settings'); };
@@ -98,6 +98,46 @@ if (typeof TILES !== 'undefined' && edHas('vstudio')) {
     ['✂', 'Edit a video', 'Trim, join, titles, words, music', () => { VSV.tab = 'edit'; showView('vstudio'); }],
     ['📼', 'Recordings', 'Play, save, share and edit', () => { VSV.tab = 'recs'; showView('vstudio'); }],
     ['🎨', 'Look and countdown', 'Themes, logo, countdown title, pictures and music', () => { VSV.tab = 'look'; showView('vstudio'); }]);
+}
+
+/* ---------- countdown music: adding songs (Live desk and Look tab) ---------- */
+async function vsCdAddMusic(files) {
+  const c = vsCfg(); c.cd.music = c.cd.music || [];
+  for (const f of files || []) { const key = vsUid(); await IDB.set('VSM-' + key, f, 'files'); let dur = 0; try { const a = new Audio(URL.createObjectURL(f)); await new Promise(r => { a.onloadedmetadata = r; a.onerror = r; }); dur = a.duration || 0; URL.revokeObjectURL(a.src); } catch (er) { } c.cd.music.push({ key, name: f.name.replace(/\.[^.]+$/, ''), dur }); }
+  save('settings');
+}
+
+/* ---------- monitor headphones: what the operator hears, on the output they choose ---------- */
+function vsMonCfg(c) { c = c || vsCfg(); c.mon = c.mon || { dev: '', all: false, vol: 1 }; return c.mon; }
+function vsMonHtml(c) {
+  const m = vsMonCfg(c); const can = !!(window.AudioContext && AudioContext.prototype.setSinkId);
+  return `<div class="vs-bar" style="margin:0;flex-wrap:wrap"><label class="small">Play the sound on <select id="vm-dev" style="max-width:230px"><option value="">The computer's normal speakers / headphones</option></select></label><button class="btn small" id="vm-ref" title="Find headphones and USB headsets">🔄</button></div>
+    <div class="vs-bar" style="margin:6px 0 0;flex-wrap:wrap"><label class="small"><input type="radio" name="vm-w" value="all" ${m.all ? 'checked' : ''}> Everything that goes out (microphones, mixer, videos, countdown music)</label><label class="small"><input type="radio" name="vm-w" value="files" ${m.all ? '' : 'checked'}> Only videos and music (no microphones)</label></div>
+    <div class="vs-bar" style="margin:6px 0 0"><label class="small">Volume <input type="range" id="vm-vol" min="0" max="100" value="${Math.round(m.vol * 100)}"></label><button class="btn small" id="vm-t">🔊 Test tone</button></div>
+    <p class="small muted" style="margin:6px 0 0">${can ? '' : 'This browser cannot choose the output – set the headphones as the Windows sound output instead. '}Use <b>headphones</b> when microphones are heard here, or the speakers will feed back. What you hear is live; the stream itself is not changed by this.</p>`;
+}
+async function vsMonDevices(sel) {
+  let list = []; try { list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications'); } catch (e) { }
+  if (list.length && !list.some(d => d.label)) { try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); s.getTracks().forEach(t => t.stop()); list = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications'); } catch (e) { } }
+  const m = vsMonCfg(); sel.innerHTML = '<option value="">The computer\'s normal speakers / headphones</option>' + list.map((d, i) => `<option value="${esc(d.deviceId)}" ${d.deviceId === m.dev ? 'selected' : ''}>${esc(d.label || 'Output ' + (i + 1))}</option>`).join('');
+}
+async function vsMonApply() {
+  const m = vsMonCfg(); if (!VSA.ctx) return; const ctx = VSA.ctx;
+  if (!VSA.monAll) { VSA.monAll = ctx.createGain(); VSA.monAll.connect(VSA.mon); try { VSA.ctx.createMediaStreamSource(VSA.dest.stream).connect(VSA.monAll); } catch (e) { } VSA.monFiles = ctx.createGain(); }
+  // "everything": hear the finished mix (what is sent); "files only": the old behaviour (videos and music, no microphones)
+  VSA.monAll.gain.value = m.all ? 1 : 0; VSA.mon.gain.value = m.vol;
+  VSA.monFilesMute = m.all; vsMonFilesGate();
+  if (ctx.setSinkId) { try { await ctx.setSinkId(m.dev || ''); } catch (e) { m.dev = ''; save('settings'); toast('That output could not be used – the normal speakers are used.', 5000); } }
+}
+// when the whole mix is heard, the direct video/music feeds to the monitor are silenced so nothing is heard twice
+function vsMonFilesGate() { const off = !!VSA.monFilesMute; VSA.ch.forEach(ch => { if (ch.hear) ch.hear.gain.value = off ? 0 : (ch.hearOn ?? 1); }); if (VS.cd && VS.cd.hearG) VS.cd.hearG.gain.value = off ? 0 : (vsCfg().cd.hear ? 1 : 0); }
+function vsMonBind(c) {
+  const m = vsMonCfg(c); const sel = $('#vm-dev'); if (!sel) return; vsMonDevices(sel);
+  sel.onchange = () => { m.dev = sel.value; save('settings'); vsAudioCtx(); vsMonApply(); };
+  $('#vm-ref').onclick = () => vsMonDevices(sel);
+  $$('[name=vm-w]').forEach(r => r.onchange = () => { m.all = r.value === 'all'; save('settings'); vsAudioCtx(); vsMonApply(); });
+  $('#vm-vol').oninput = e => { m.vol = +e.target.value / 100; save('settings'); if (VSA.mon) VSA.mon.gain.value = m.vol; };
+  $('#vm-t').onclick = () => { const ctx = vsAudioCtx(); vsMonApply(); const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 660; g.gain.setValueAtTime(.25, ctx.currentTime); g.gain.linearRampToValueAtTime(0, ctx.currentTime + .8); o.connect(g).connect(VSA.mon); o.start(); o.stop(ctx.currentTime + .85); };
 }
 /* ===================== 3.0.0 NAC Video Studio – video editor =====================
    A project is a row of clips (videos, pictures, title cards, hymn words) with music underneath.

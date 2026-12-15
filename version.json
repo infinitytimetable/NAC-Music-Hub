@@ -1,8 +1,8 @@
 {
- "version": "3.2.1",
+ "version": "3.2.2",
  "date": "2026-12-15",
  "notes": [
-  "Live streaming fixed with the newest FFmpeg \u2013 Going live from the NAC Video Studio stopped straight away with an error about options for pipe:0 when the NAC Studio Helper had downloaded the newest FFmpeg. The NAC Studio Helper 1.0.1 fixes this and is installed with this update."
+  "Countdown music and monitor headphones on the Live desk \u2013 NAC Video Studio: the Countdown card on the Live desk now has Add countdown music, End exactly at zero and Hear it here. A new Monitor headphones card chooses where you hear the sound (for example a USB headset), whether you hear everything that goes out or only videos and music, the volume and a test tone."
  ],
  "trial": {
   "days": 30,
