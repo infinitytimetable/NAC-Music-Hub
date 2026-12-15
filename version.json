@@ -1,8 +1,8 @@
 {
- "version": "3.2.0",
+ "version": "3.2.1",
  "date": "2026-12-15",
  "notes": [
-  "Music School: Solfege, Violin, Cello, Flute, Trumpet, Trombone and Piano/Organ courses \u2013 Workshops \u2192 Music School now has a Solfege and sight-singing course (movable do and fixed do, with many sight-reading drills) and beginner to intermediate courses for violin, cello, flute, trumpet, trombone and piano/organ (manuals and pedals). Every exercise shows the notes with fingerings, valves, slide positions, sol-fa or the keys to press, plays along, and checks you with the microphone or a MIDI keyboard. There is a tuner, hymn practice on any part for each instrument, printable practice books, and more exercises and pieces for the descant and treble recorders."
+  "Live streaming fixed with the newest FFmpeg \u2013 Going live from the NAC Video Studio stopped straight away with an error about options for pipe:0 when the NAC Studio Helper had downloaded the newest FFmpeg. The NAC Studio Helper 1.0.1 fixes this and is installed with this update."
  ],
  "trial": {
   "days": 30,
