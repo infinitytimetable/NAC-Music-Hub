@@ -1,8 +1,8 @@
 {
- "version": "3.1.1",
+ "version": "3.2.0",
  "date": "2026-12-15",
  "notes": [
-  "Much smaller PC updates \u2013 Update NAC apps now downloads only the parts of an app that changed \u2013 usually a few MB instead of the whole app \u2013 and checks the result before installing it. It also offers NAC apps that are not on this PC yet, such as the Audio Studio and Video Studio. Your data, backups and settings work as before."
+  "Music School: Solfege, Violin, Cello, Flute, Trumpet, Trombone and Piano/Organ courses \u2013 Workshops \u2192 Music School now has a Solfege and sight-singing course (movable do and fixed do, with many sight-reading drills) and beginner to intermediate courses for violin, cello, flute, trumpet, trombone and piano/organ (manuals and pedals). Every exercise shows the notes with fingerings, valves, slide positions, sol-fa or the keys to press, plays along, and checks you with the microphone or a MIDI keyboard. There is a tuner, hymn practice on any part for each instrument, printable practice books, and more exercises and pieces for the descant and treble recorders."
  ],
  "trial": {
   "days": 30,

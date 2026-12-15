@@ -7105,9 +7105,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.1.1';
+const APP_VERSION = '3.2.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎻', 'Music School: Solfege, Violin, Cello, Flute, Trumpet, Trombone and Piano/Organ courses (3.2.0)', 'Workshops → Music School now has a Solfege and sight-singing course (movable do and fixed do, with many sight-reading drills) and beginner to intermediate courses for violin, cello, flute, trumpet, trombone and piano/organ (manuals and pedals). Every exercise shows the notes with fingerings, valves, slide positions, sol-fa or the keys to press, plays along, and checks you with the microphone or a MIDI keyboard. There is a tuner, hymn practice on any part for each instrument, printable practice books, and more exercises and pieces for the descant and treble recorders.'],
   ['⚡', 'Much smaller PC updates (3.1.1)', 'Update NAC apps now downloads only the parts of an app that changed – usually a few MB instead of the whole app – and checks the result before installing it. It also offers NAC apps that are not on this PC yet, such as the Audio Studio and Video Studio. Your data, backups and settings work as before.'],
   ['📡', 'Live streaming, multitrack and more in the studios (3.1.0)', 'Video Studio: stream to YouTube, Facebook or any RTMP/WHIP server with a safety delay (Cover, Mute, Skip, On-air preview), OBS control, a phone as a remote control, your own shortcuts and MIDI pads, camera zoom/light/focus, a sound delay to match the cameras, and a video grid for virtual choirs. Audio Studio: record every mixer channel on its own track, phones as Wi-Fi microphones, MIDI keyboards with the built-in instrument sounds, virtual choir packs, and sending recordings to the Music Player. The free NAC Studio Helper for Windows does the streaming and mixer channels.'],
   ['🎙', 'Recordings in the Music Player (3.1.0)', 'Music Player → Recordings plays your own recordings, for example from the NAC Audio Studio.'],
@@ -11733,6 +11734,11 @@ async function schRender(src, opt = {}) {
       const ids2 = ids.length ? ids : [...svg.matchAll(/<g[^>]*\bclass="note\b[^>]*\bid="([^"]+)"/g)].map(m => m[1]);
       out.notes = ids2.map(id => { try { const v = tk.getMIDIValuesForElement(id); return { id, t: v.time / 1000, d: v.duration / 1000, p: v.pitch }; } catch (e) { return null; } }).filter(n => n && n.d > 0 && n.p > 0).sort((a, b) => a.t - b.t);
       const q = /^Q:\s*(?:1\/4=)?(\d+)/m.exec(src); out.qbpm = q ? +q[1] : 120;
+      // the score engine can carry a key signature over from the previous example into the sounding pitches:
+      // work the pitches out again from the written notes and this example's own key signature
+      if (!mei) { try { const doc = new DOMParser().parseFromString(tk.getMEI(), 'text/xml'); const km = /^K:\s*([A-G][#b]?m?)/m.exec(src); const ka = typeof keyAcc === 'function' && km ? keyAcc(km[1]) : {}; const pmap = {}; const AL = { s: 1, f: -1, n: 0, ss: 2, x: 2, ff: -2 };
+        doc.querySelectorAll('measure').forEach(m => { const bar = {}; m.querySelectorAll('note').forEach(nt => { const pn = nt.getAttribute('pname'), oct = +nt.getAttribute('oct'); if (!pn) return; const ac = nt.getAttribute('accid') || (nt.querySelector('accid') && nt.querySelector('accid').getAttribute('accid')); const kk = pn + oct; let alt; if (ac && AL[ac] != null) { alt = AL[ac]; bar[kk] = alt; } else alt = bar[kk] != null ? bar[kk] : (ka[pn.toUpperCase()] || 0); pmap[nt.getAttribute('xml:id')] = (oct + 1) * 12 + NOTE_LETTERS[pn] + alt; }); });
+        out.notes.forEach(n => { if (pmap[n.id] != null) n.p = pmap[n.id]; }); } catch (e) { } }
     }
     if (!opt.data) SCH_SVG.set(key, out);
     return out;
@@ -11768,6 +11774,7 @@ function recLabel(n, flat) { const s = flat ? ['C', 'D♭', 'D', 'E♭', 'E', 'F
 function recFingFor(inst, n) { const r = n - REC_INST[inst].low; return r >= 0 && r < REC_FING.length ? REC_FING[r] : null; }
 // a drawn fingering chart: thumb on the left, holes 1–7 from the top, double holes 6 and 7
 function fingSVG(inst, n, opt = {}) {
+  if (REC_INST[inst] && REC_INST[inst].fing) return REC_INST[inst].fing(n, opt);
   const f = recFingFor(inst, n); const w = opt.w || 46, h = w * 3.1; const c = opt.c || 'var(--fg-ink,#16243d)';
   if (!f) return `<svg class="fsv" width="${w}" height="${h}" viewBox="0 0 46 142"><text x="23" y="70" text-anchor="middle" font-size="11" fill="#b3261e">out of range</text></svg>`;
   const hole = (x, y, r, st) => st === 1 ? `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
@@ -11785,7 +11792,7 @@ function schMountFing(root) {
   $$('.sch-fing', root).forEach(el => {
     if (el.dataset.done) return; el.dataset.done = 1; const inst = el.dataset.inst;
     el.innerHTML = el.dataset.notes.split(/\s+/).filter(Boolean).map(x => { const n = recMidi(inst, x); if (n == null) return ''; const nm = recLabel(n, /b$|♭/.test(x)).replace(/\d+$/, '');
-      return `<figure>${fingSVG(inst, n, { w: el.closest('.slide') ? 95 : 50 })}<figcaption>${nm}${n >= REC_INST[inst].low + 12 ? ' <small>high</small>' : ''}</figcaption></figure>`; }).join('');
+      return `<figure>${fingSVG(inst, n, { w: el.closest('.slide') ? 95 : 50 })}<figcaption>${nm}${/^r[dt]$/.test(inst) && n >= REC_INST[inst].low + 12 ? ' <small>high</small>' : ''}</figcaption></figure>`; }).join('');
   });
 }
 
@@ -11801,8 +11808,8 @@ async function schMic() {
   const buf = new Float32Array(an.fftSize); const sr = ctx.sampleRate;
   const pitch = () => {
     an.getFloatTimeDomainData(buf); let rms = 0; for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i]; rms = Math.sqrt(rms / buf.length); if (rms < .012) return null;
-    // autocorrelation between 250 Hz and 2600 Hz (the recorder family's range here)
-    const minLag = Math.floor(sr / 2600), maxLag = Math.ceil(sr / 250); const N = buf.length - maxLag; const cor = new Float32Array(maxLag + 2);
+    // autocorrelation within the instrument's range (SCH.range, in Hz)
+    const R = SCH.range || [250, 2600]; const minLag = Math.floor(sr / R[1]), maxLag = Math.ceil(sr / R[0]); const N = buf.length - maxLag; const cor = new Float32Array(maxLag + 2);
     let e0 = 0; for (let i = 0; i < N; i++) e0 += buf[i] * buf[i]; if (!e0) return null;
     let best = -1; for (let lag = minLag - 1; lag <= maxLag + 1; lag++) { let s = 0; for (let i = 0; i < N; i++) s += buf[i] * buf[i + lag]; cor[lag] = s / e0; if (lag >= minLag && lag <= maxLag && cor[lag] > best) best = cor[lag]; }
     if (best < .55) return null;
@@ -11824,19 +11831,24 @@ const schSame = (heard, want) => { if (heard == null) return false; const d = ((
 async function schMountRex(root) {
   for (const el of $$('.sch-rex', root)) {
     if (el.dataset.done) continue; el.dataset.done = 1;
-    const inst = el.dataset.inst, id = el.dataset.id; let bpm = +el.dataset.bpm || 80; const best = schProg().ex[id];
+    const inst = el.dataset.inst, id = el.dataset.id; let bpm = +el.dataset.bpm || 80; const best = schProg().ex[id]; const I = REC_INST[inst] || REC_INST.rd; const key = schKey(el.dataset.abc);
     el.innerHTML = `<div class="rex-head"><b>${esc(el.dataset.title || 'Exercise')}</b>${best != null ? `<span class="rex-best">Best ${best}%</span>` : ''}</div><div class="rex-score"><span class="muted small">Drawing the music…</span></div>
       <div class="rex-bar"><button type="button" class="btn small primary" data-rx="play">▶ Play</button><button type="button" class="btn small" data-rx="mic">🎤 Check me</button>
-      <label class="rex-tempo">Tempo <input type="range" min="40" max="160" value="${bpm}" data-rx="bpm"> <b>${bpm}</b></label><label class="check small"><input type="checkbox" data-rx="guide" checked> Sound while I play</label></div><div class="rex-res small"></div>`;
+      <label class="rex-tempo">Tempo <input type="range" min="40" max="160" value="${bpm}" data-rx="bpm"> <b>${bpm}</b></label><label class="check small"><input type="checkbox" data-rx="guide" checked> ${I.voice ? 'Piano while I sing' : 'Sound while I play'}</label></div>${I.keys ? '<div class="rex-keys"></div>' : ''}<div class="rex-res small"></div>`;
     let data;
     const big = !!el.closest('.slide'); try { data = await schRender(el.dataset.abc, { data: true, scale: big ? 72 : 42 }); } catch (e) { $('.rex-score', el).innerHTML = `<span class="muted small">This exercise cannot be drawn on this device.</span>`; continue; }
     const box = $('.rex-score', el); box.innerHTML = `<div class="rex-svg">${data.svg}</div><div class="rex-fings"></div>`;
     const svg = $('svg', box);
+    const ps = data.notes.map(n => n.p).sort((a, b) => a - b); const med = ps[Math.floor(ps.length / 2)] || 60; const doPc = key.minor ? (key.pc + 3) % 12 : key.pc; let refDo = med - (((med - doPc) % 12) + 12) % 12; if (ps[0] < refDo - 5) refDo -= 12;
+    const kb = $('.rex-keys', el); const lowK = ps[0] || 60, hiK = ps[ps.length - 1] || 72; let litKey = null; if (I.keys) { const fl0 = $('.rex-fings', box); if (fl0) fl0.style.display = 'none'; } const drawKeys = on => { if (!kb) return; const k = on.join(','); if (k === litKey) return; litKey = k; kb.innerHTML = pnKeysLit(lowK, hiK, on, big); }; drawKeys([]);
     // fingering under each note, lined up with the note heads
     const place = () => {
-      const fl = $('.rex-fings', box); if (!svg || !fl) return; const r0 = $('.rex-svg', box).getBoundingClientRect(); let html = ''; let last = null;
+      const fl = $('.rex-fings', box); if (!svg || !fl) return; const r0 = $('.rex-svg', box).getBoundingClientRect(); let html = ''; let last = null; const pos = [];
       data.notes.forEach(nt => { const g = svg.querySelector(`[data-id="${CSS.escape(nt.id)}"],[id="${CSS.escape(nt.id)}"]`); if (!g) return; const r = g.getBoundingClientRect(); const x = r.left - r0.left + $('.rex-svg', box).scrollLeft + r.width / 2;
-        if (last === nt.p) { html += `<span class="rex-f same" style="left:${x}px">·</span>`; return; } last = nt.p; html += `<span class="rex-f" style="left:${x}px">${fingSVG(inst, nt.p, { w: big ? 34 : 22 })}</span>`; });
+        if (I.keys) return; if (last === nt.p) { html += `<span class="rex-f same" style="left:${x}px">·</span>`; return; } last = nt.p; pos.push([x, nt.p]); });
+      // as big as the space between notes allows (narrow phone screens get smaller hints so they never overlap)
+      const want = I.voice ? (big ? 46 : 30) : /^(vn|vc|tp|tb)$/.test(inst) ? (big ? 44 : 30) : (big ? 34 : 22); let gap = 1e9; pos.forEach((q, i) => { if (i) gap = Math.min(gap, q[0] - pos[i - 1][0]); });
+      const w = Math.max(14, Math.min(want, gap - 2)); pos.forEach(([x, p]) => { html += `<span class="rex-f" style="left:${x}px">${fingSVG(inst, p, { w, key, ref: refDo })}</span>`; });
       fl.style.width = $('.rex-svg', box).scrollWidth + 'px'; fl.innerHTML = html;
     };
     requestAnimationFrame(place); setTimeout(place, 400);
@@ -11847,9 +11859,11 @@ async function schMountRex(root) {
     const go = async listen => {
       if (st.ctx) { const was = st.mode; stop(); if (was === (listen ? 'mic' : 'play')) return; }
       const run = ++st.run; st.mode = listen ? 'mic' : 'play'; let mic = null;
-      if (listen) { try { mic = await schMic(); } catch (e) { toast('The microphone could not be used: ' + (e.message || e.name || ''), 6000); return; } }
+      SCH.range = I.hz || [250, 2600]; if (I.keys) await schMidi(); const useMidi = I.keys && SCHMIDI.on;
+      if (listen && !useMidi) { try { mic = await schMic(); } catch (e) { toast('The microphone could not be used: ' + (e.message || e.name || ''), 6000); return; } }
+      if (listen && useMidi) toast('Checking with your MIDI keyboard – every note and chord counts', 3500);
       const guide = !listen || $('[data-rx=guide]', el).checked;
-      const sound = 'i:recorder'; if (guide) await sndPrepare([sound]); if (run !== st.run) return;
+      const sound = I.snd || 'i:recorder'; if (guide) await sndPrepare([sound]); if (run !== st.run) return; SCH.range = I.hz || [250, 2600]; if (I.keys) await schMidi();
       const ctx = new (window.AudioContext || window.webkitAudioContext)(); st.ctx = ctx; const out = ctx.createGain(); out.gain.value = listen ? .55 : 1; out.connect(ctx.destination);
       const k = data.qbpm / bpm; const beat = 60 / bpm; const t0 = ctx.currentTime + .15 + 4 * beat;
       for (let i = 0; i < 4; i++) prClick(ctx, out, ctx.currentTime + .15 + i * beat, i === 0);
@@ -11860,11 +11874,12 @@ async function schMountRex(root) {
       const end = Math.max(...data.notes.map(n => (n.t + n.d) * k)) + .3;
       const tick = () => {
         if (run !== st.run || !st.ctx) return; const t = ctx.currentTime - t0;
+        if (kb) drawKeys(data.notes.filter(n => t >= n.t * k && t < (n.t + n.d) * k).map(n => n.p));
         data.notes.forEach((n, i) => { const a = n.t * k, b = (n.t + n.d) * k; if (t >= a && t < b) mark(n, 'rx-now'); else if (t >= b && listen) mark(n, hits[i][0] / Math.max(1, hits[i][1]) >= .4 ? 'rx-ok' : 'rx-bad'); else if (!listen) mark(n, null);
-          if (listen && t >= a + (b - a) * .2 && t < a + (b - a) * .85) { hits[i][1]++; const hp = mic.pitch(); if (schSame(hp, n.p + REC_INST[inst].sound)) hits[i][0]++; if (hp != null && i === data.notes.findIndex(x => t >= x.t * k && t < (x.t + x.d) * k)) res.textContent = `I hear ${recLabel(Math.round(hp - REC_INST[inst].sound))} – the note is ${recLabel(n.p)}`; } });
+          if (listen && t >= a + (b - a) * .2 && t < a + (b - a) * .85) { hits[i][1]++; const hp = mic ? mic.pitch() : null; if (useMidi ? SCHMIDI.held.has(n.p) : schSame(hp, n.p + REC_INST[inst].sound)) hits[i][0]++; if (hp != null && i === data.notes.findIndex(x => t >= x.t * k && t < (x.t + x.d) * k)) res.textContent = `I hear ${recLabel(Math.round(hp - REC_INST[inst].sound))} – the note is ${recLabel(n.p)}`; } });
         if (t > end) {
           if (listen) { const ok = hits.filter(h => h[0] / Math.max(1, h[1]) >= .4).length; const pct = Math.round(ok / hits.length * 100); const p = schProg(); if (p.ex[id] == null || pct > p.ex[id]) { p.ex[id] = pct; save('settings'); }
-            res.innerHTML = `<b>${pct}%</b> – ${ok} of ${hits.length} notes right. ${pct >= 90 ? '🎉 Excellent!' : pct >= 70 ? '👍 Good – try again for 90%.' : 'Keep practising slowly, then speed up.'} <span class="muted">(Red notes were not heard clearly. Play in a quiet room.)</span>`;
+            res.innerHTML = `<b>${pct}%</b> – ${ok} of ${hits.length} notes right. ${pct >= 90 ? '🎉 Excellent!' : pct >= 70 ? '👍 Good – try again for 90%.' : 'Keep practising slowly, then speed up.'}${pct < 100 ? (useMidi ? ' <span class="muted">(Red notes were not pressed at the right time.)</span>' : ' <span class="muted">(Red notes were not heard clearly. Play in a quiet room.)</span>') : ''}`;
             const hd = $('.rex-best', el); if (hd) hd.textContent = 'Best ' + p.ex[id] + '%'; else $('.rex-head', el).insertAdjacentHTML('beforeend', `<span class="rex-best">Best ${p.ex[id]}%</span>`);
             st.run++; cancelAnimationFrame(st.raf); try { ctx.close(); } catch (e) { } st.ctx = null; schMicStop(); $('[data-rx=mic]', el).textContent = '🎤 Check me'; return; }
           stop(); return;
@@ -11881,17 +11896,27 @@ async function schMountRex(root) {
 
 /* ---------- hymn practice on the recorder: Soprano or Alto line of an NEH or CHC hymn, piano or organ behind you ---------- */
 const RHY = { src: 'NEH', num: '', part: 'S', acc: 'piano', guide: .5, speed: 1, inst: 'rd' };
+// the key of a hymn line, guessed from its notes (for sol-fa names)
+function schGuessKey(notes) {
+  const maj = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88], mnr = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]; const h = new Array(12).fill(0);
+  notes.forEach(n => h[n.n % 12] += (n.e - n.s)); let best = { r: -9, pc: 0, minor: false };
+  for (let pc = 0; pc < 12; pc++) [[maj, false], [mnr, true]].forEach(([pr, minor]) => { let sx = 0, sy = 0, sxy = 0, sxx = 0, syy = 0; for (let i = 0; i < 12; i++) { const x = h[(pc + i) % 12], y = pr[i]; sx += x; sy += y; sxy += x * y; sxx += x * x; syy += y * y; } const r = (12 * sxy - sx * sy) / Math.sqrt((12 * sxx - sx * sx) * (12 * syy - sy * sy) || 1); if (r > best.r) best = { r, pc, minor }; });
+  return best;
+}
 function schMountRhy(root) {
   $$('.sch-rhy', root).forEach(el => {
-    if (el.dataset.done) return; el.dataset.done = 1; RHY.inst = el.dataset.inst || RHY.inst;
+    if (el.dataset.done) return; el.dataset.done = 1; const insts = (el.dataset.insts || el.dataset.inst || 'rd').split(/[ ,]+/).filter(x => REC_INST[x]);
+    if (!insts.includes(RHY.inst)) RHY.inst = insts[0];
+    const I = () => REC_INST[RHY.inst]; const fixParts = () => { const ps = I().parts || ['S', 'A']; if (!ps.includes(RHY.part)) RHY.part = ps[0]; };
     const draw = () => {
+      fixParts(); const ps = I().parts || ['S', 'A'];
       el.innerHTML = `<div class="rhy-form"><label>Book <select data-h="src"><option ${RHY.src === 'NEH' ? 'selected' : ''} value="NEH">NEH – New Apostolic Church Hymnal</option><option ${RHY.src === 'CHC' ? 'selected' : ''} value="CHC">CHC – Choir Hymn Collection</option></select></label>
         <label>Hymn <input type="search" data-h="q" placeholder="Number or title" value="${esc(RHY.q || '')}"></label><div class="rhy-list" data-h="list"></div>
-        <div class="rhy-row"><label>Line <select data-h="part"><option value="S" ${RHY.part === 'S' ? 'selected' : ''}>Soprano</option><option value="A" ${RHY.part === 'A' ? 'selected' : ''}>Alto</option></select></label>
+        <div class="rhy-row"><label>${I().voice ? 'Voice part' : I().keys ? 'Play' : 'Line'} <select data-h="part">${ps.map(x => `<option value="${x}" ${RHY.part === x ? 'selected' : ''}>${SCH_PART_NAME[x]}</option>`).join('')}</select></label>
         <label>Behind you <select data-h="acc"><option value="piano" ${RHY.acc === 'piano' ? 'selected' : ''}>Piano</option><option value="organ" ${RHY.acc === 'organ' ? 'selected' : ''}>Organ</option><option value="none" ${RHY.acc === 'none' ? 'selected' : ''}>Nothing</option></select></label>
-        <label>Recorder <select data-h="inst"><option value="rd" ${RHY.inst === 'rd' ? 'selected' : ''}>Descant</option><option value="rt" ${RHY.inst === 'rt' ? 'selected' : ''}>Treble</option></select></label></div>
+        ${insts.length > 1 ? `<label>Instrument <select data-h="inst">${insts.map(x => `<option value="${x}" ${RHY.inst === x ? 'selected' : ''}>${esc(REC_INST[x].name)}</option>`).join('')}</select></label>` : ''}</div>
         <div class="rhy-row"><label>Speed <input type="range" min="40" max="130" value="${Math.round(RHY.speed * 100)}" data-h="speed"> <b>${Math.round(RHY.speed * 100)}%</b></label>
-        <label>Your line played softly <input type="range" min="0" max="100" value="${Math.round(RHY.guide * 100)}" data-h="guide"> <b>${Math.round(RHY.guide * 100)}%</b></label></div></div>
+        <label>Your ${I().voice ? 'part' : 'line'} played softly <input type="range" min="0" max="100" value="${Math.round(RHY.guide * 100)}" data-h="guide"> <b>${Math.round(RHY.guide * 100)}%</b></label></div></div>
         <div class="rhy-stage" data-h="stage"><p class="muted">Choose a hymn above.</p></div>`;
       const list = () => {
         const q = (RHY.q || '').trim(); const box = $('[data-h=list]', el);
@@ -11904,58 +11929,67 @@ function schMountRhy(root) {
       $('[data-h=q]', el).oninput = e => { RHY.q = e.target.value; list(); };
       $('[data-h=part]', el).onchange = e => { RHY.part = e.target.value; load(); };
       $('[data-h=acc]', el).onchange = e => { RHY.acc = e.target.value; };
-      $('[data-h=inst]', el).onchange = e => { RHY.inst = e.target.value; load(); };
+      const ins = $('[data-h=inst]', el); if (ins) ins.onchange = e => { RHY.inst = e.target.value; draw(); };
       $('[data-h=speed]', el).oninput = e => { RHY.speed = +e.target.value / 100; e.target.nextElementSibling.textContent = e.target.value + '%'; };
       $('[data-h=guide]', el).oninput = e => { RHY.guide = +e.target.value / 100; e.target.nextElementSibling.textContent = e.target.value + '%'; };
       list(); if (RHY.hid) load();
     };
     const st = { run: 0 };
-    const stop = () => { st.run++; cancelAnimationFrame(st.raf); clearInterval(st.pump); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } schMicStop(); const p = $('[data-h=play]', el); if (p) p.textContent = '▶ Play'; const m = $('[data-h=mic]', el); if (m) m.textContent = '🎤 Play and check me'; };
+    const stop = () => { st.run++; cancelAnimationFrame(st.raf); clearInterval(st.pump); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } schMicStop(); const p = $('[data-h=play]', el); if (p) p.textContent = '▶ Play'; const m = $('[data-h=mic]', el); if (m) m.textContent = I().voice ? '🎤 Sing and check me' : '🎤 Play and check me'; };
     el._stop = stop;
+    const PARTS = { S: ['S'], A: ['A'], T: ['T'], B: ['B'], RH: ['S', 'A'], LH: ['T', 'B'], all: ['S', 'A', 'T', 'B'], PED: ['B'] };
     const load = async () => {
       stop(); const stg = $('[data-h=stage]', el); const h = hymnById(RHY.hid); if (!h) return; stg.innerHTML = '<p class="muted">Loading the music…</p>';
       const buf = await prBuffer(h); if (!buf) { stg.innerHTML = '<p class="muted">This hymn has no music file.</p>'; return; }
-      const song = parseMidi(buf); prParts(song, h); const mine = song.tracks.filter(t => t.part === RHY.part);
-      if (!mine.length) { stg.innerHTML = `<p class="muted">This hymn has no separate ${RHY.part === 'S' ? 'Soprano' : 'Alto'} line.</p>`; return; }
-      let notes = mine.flatMap(t => t.notes).sort((a, b) => a.s - b.s).filter((n, i, a) => !i || n.s - a[i - 1].s > .02);
-      // fit the line into the recorder's range (move by octaves if needed)
-      const lo = REC_INST[RHY.inst].low, hi = lo + REC_FING.length - 1; const sh = [0, 12, -12, 24].map(s => [s, notes.filter(n => n.n + s >= lo && n.n + s <= hi).length]).sort((a, b) => b[1] - a[1])[0][0];
-      const tgt = notes.map(n => ({ s: n.s, e: n.e, n: n.n + sh })); const out = tgt.filter(n => n.n < lo || n.n > hi).length;
-      RHY.song = song; RHY.tgt = tgt;
-      stg.innerHTML = `<div class="rhy-title"><b>${esc(hymnRef(h))} ${esc(h.title)}</b> · ${RHY.part === 'S' ? 'Soprano' : 'Alto'} line on the ${REC_INST[RHY.inst].name.toLowerCase()}${sh ? ` (moved ${sh > 0 ? 'up' : 'down'} ${Math.abs(sh / 12)} octave${Math.abs(sh) > 12 ? 's' : ''} to fit)` : ''}${out ? ` · <span style="color:#b3261e">${out} notes are outside the recorder's range</span>` : ''}</div>
+      const song = parseMidi(buf); prParts(song, h); const want = PARTS[RHY.part] || [RHY.part]; const mine = song.tracks.filter(t => want.includes(t.part));
+      if (!mine.length) { stg.innerHTML = `<p class="muted">This hymn has no separate ${esc(SCH_PART_NAME[RHY.part])} line.</p>`; return; }
+      const Ii = I(); const poly = want.length > 1;
+      let notes = mine.flatMap(t => t.notes.map(n => ({ ...n, top: t.part === want[0] }))).sort((a, b) => a.s - b.s || b.n - a.n); if (!poly) notes = notes.filter((n, i, a) => !i || n.s - a[i - 1].s > .02);
+      // fit a single line into the instrument's written range (whole octaves)
+      let sh = 0; if (!Ii.keys && !Ii.voice) { const lo = Ii.low, hi = Ii.hi; sh = [0, 12, -12, 24, -24].map(s => [s, notes.filter(n => n.n - Ii.sound + s >= lo && n.n - Ii.sound + s <= hi).length]).sort((a, b) => b[1] - a[1])[0][0] - Ii.sound; }
+      const tgt = notes.map(n => ({ s: n.s, e: n.e, n: n.n + sh, top: n.top })); const out = Ii.keys || Ii.voice ? 0 : tgt.filter(n => n.n < Ii.low || n.n > Ii.hi).length;
+      RHY.song = song; RHY.tgt = tgt; RHY.key = schGuessKey(notes); RHY.want = want; RHY.ref = null;
+      if (Ii.voice) { const ps = tgt.map(n => n.n).sort((a, b) => a - b); const med = ps[Math.floor(ps.length / 2)]; const dp = RHY.key.minor ? (RHY.key.pc + 3) % 12 : RHY.key.pc; RHY.ref = med - (((med - dp) % 12) + 12) % 12; }
+      const shTxt = sh + Ii.sound ? ` (moved ${sh + Ii.sound > 0 ? 'up' : 'down'} ${Math.abs((sh + Ii.sound) / 12)} octave${Math.abs(sh + Ii.sound) > 12 ? 's' : ''} to fit)` : '';
+      stg.innerHTML = `<div class="rhy-title"><b>${esc(hymnRef(h))} ${esc(h.title)}</b> · ${esc(SCH_PART_NAME[RHY.part])} ${Ii.voice ? 'in sol-fa' : 'on the ' + Ii.name.toLowerCase()}${shTxt}${out ? ` · ${out} notes are outside the range` : ''}${Ii.voice ? ` · key: ${SCH_SHARP[RHY.key.pc]} ${RHY.key.minor ? 'minor' : 'major'}${Ii.fixed ? '' : ` (do = ${SCH_SHARP[RHY.key.minor ? (RHY.key.pc + 3) % 12 : RHY.key.pc]})`}` : ''}</div>
         <div class="rhy-now"><div class="rhy-big"><small>Now</small><b data-h="nn">–</b><span data-h="nf"></span></div><div class="rhy-next" data-h="next"></div></div>
         <div class="rhy-prog"><i data-h="bar"></i></div>
-        <div class="rex-bar"><button type="button" class="btn primary" data-h="play">▶ Play</button><button type="button" class="btn" data-h="mic">🎤 Play and check me</button><span class="small muted" data-h="res"></span></div>`;
+        <div class="rex-bar"><button type="button" class="btn primary" data-h="play">▶ Play</button><button type="button" class="btn" data-h="mic">${Ii.voice ? '🎤 Sing and check me' : '🎤 Play and check me'}</button><span class="small muted" data-h="res"></span></div>`;
       $('[data-h=play]', el).onclick = () => go(false); $('[data-h=mic]', el).onclick = () => go(true);
       show(-1);
     };
+    const label = n => { const Ii = I(); return Ii.voice ? `${solfa(n, RHY.key, Ii.fixed, RHY.ref)} <small>${recLabel(n)}</small>` : recLabel(n); };
+    const pic = (n, w) => fingSVG(RHY.inst, n, { w, key: RHY.key, ref: RHY.ref });
     const show = i => {
-      const t = RHY.tgt; if (!t) return; const cur = t[Math.max(0, i)];
-      $('[data-h=nn]', el).textContent = i < 0 ? 'Ready' : recLabel(cur.n); $('[data-h=nf]', el).innerHTML = fingSVG(RHY.inst, i < 0 ? t[0].n : cur.n, { w: 54 });
-      $('[data-h=next]', el).innerHTML = t.slice(i + 1, i + 7).map(n => `<span><small>${recLabel(n.n)}</small>${fingSVG(RHY.inst, n.n, { w: 26 })}</span>`).join('');
+      const t = RHY.tgt; if (!t) return; const Ii = I();
+      if (Ii.keys) { const at = i < 0 ? t[0].s : t[i].s; const ch = t.filter(n => n.s <= at + .01 && n.e > at + .01).map(n => n.n); $('[data-h=nn]', el).textContent = i < 0 ? 'Ready' : ch.map(n => SCH_SHARP[n % 12]).join(' '); $('[data-h=nf]', el).innerHTML = pnSVG(ch.length ? ch : [t[0].n], { w: 70, label: false });
+        const nxt = []; let last = at; for (const n of t) { if (n.s > last + .01 && nxt.length < 5) { last = n.s; nxt.push(t.filter(x => Math.abs(x.s - n.s) < .01).map(x => SCH_SHARP[x.n % 12]).join(' ')); } } $('[data-h=next]', el).innerHTML = nxt.map(x => `<span><small>${x}</small></span>`).join(''); return; }
+      const cur = t[Math.max(0, i)];
+      $('[data-h=nn]', el).innerHTML = i < 0 ? 'Ready' : label(cur.n); $('[data-h=nf]', el).innerHTML = pic(i < 0 ? t[0].n : cur.n, 54);
+      $('[data-h=next]', el).innerHTML = t.slice(i + 1, i + 7).map(n => `<span><small>${Ii.voice ? solfa(n.n, RHY.key, Ii.fixed, RHY.ref) : recLabel(n.n)}</small>${pic(n.n, 26)}</span>`).join('');
     };
     const go = async listen => {
       if (st.ctx) { const was = st.mode; stop(); if (was === (listen ? 'mic' : 'play')) return; }
-      const run = ++st.run; st.mode = listen ? 'mic' : 'play'; let mic = null;
-      if (listen) { try { mic = await schMic(); } catch (e) { toast('The microphone could not be used: ' + (e.message || e.name || ''), 6000); return; } }
-      const accSound = RHY.acc === 'organ' ? 'p:hymn' : 'i:piano'; const ids = ['i:recorder']; if (RHY.acc !== 'none') ids.push(accSound); await sndPrepare(ids); if (run !== st.run) return;
+      const run = ++st.run; st.mode = listen ? 'mic' : 'play'; let mic = null; const Ii = I(); SCH.range = Ii.hz || [250, 2600]; if (Ii.keys) await schMidi(); const useMidi = Ii.keys && SCHMIDI.on;
+      if (listen && !useMidi) { try { mic = await schMic(); } catch (e) { toast('The microphone could not be used: ' + (e.message || e.name || ''), 6000); return; } }
+      const accSound = RHY.acc === 'organ' ? 'p:hymn' : 'i:piano'; const mySound = Ii.snd || 'i:recorder'; const ids = [mySound]; if (RHY.acc !== 'none') ids.push(accSound); await sndPrepare(ids); if (run !== st.run) return;
       const ctx = new (window.AudioContext || window.webkitAudioContext)(); st.ctx = ctx; const out = ctx.createGain(); out.gain.value = listen ? .6 : 1; out.connect(ctx.destination);
       const sp = RHY.speed; const beats = RHY.song.beats || []; const bl = beats.length > 1 ? (beats[1].s - beats[0].s) / sp : .6; const nb = beats[0] ? beats[0].num : 4;
       const t0 = ctx.currentTime + .15 + nb * bl; for (let i = 0; i < nb; i++) prClick(ctx, out, ctx.currentTime + .15 + i * bl, i === 0);
-      const acc = { tracks: RHY.song.tracks.filter(t => t.part !== RHY.part && t.part !== 'I').map(t => ({ ...t, vol: .8, solo: false, mute: false })) };
-      const guide = { tracks: [{ part: 'S', vol: RHY.guide * (listen ? .6 : 1), notes: RHY.tgt.map(n => ({ s: n.s, e: n.e, n: n.n + REC_INST[RHY.inst].sound, v: .8 })) }] };
+      const acc = { tracks: RHY.song.tracks.filter(t => !RHY.want.includes(t.part) && t.part !== 'I').map(t => ({ ...t, vol: .8, solo: false, mute: false })) };
+      const guide = { tracks: [{ part: 'S', vol: RHY.guide * (listen ? .6 : 1), notes: RHY.tgt.map(n => ({ s: n.s, e: n.e, n: n.n + Ii.sound, v: .8 })) }] };
       const dur = Math.max(...RHY.tgt.map(n => n.e)); let done = 0; const AHEAD = 3;
       const pump = () => { if (run !== st.run) return; const now = Math.max(0, ctx.currentTime - t0) * sp; const upTo = Math.min(dur + 1, now + AHEAD * sp); if (upTo <= done) return;
-        if (RHY.acc !== 'none') sndSchedule(ctx, out, { song: acc, at: t0, sound: accSound, noVoices: true, noRhythm: true, speed: sp, w0: done || -1e9, w1: upTo }, prSynthNote);
-        if (RHY.guide > 0) sndSchedule(ctx, out, { song: guide, at: t0, sound: 'i:recorder', noVoices: true, noRhythm: true, speed: sp, w0: done || -1e9, w1: upTo }, prSynthNote); done = upTo; };
+        if (RHY.acc !== 'none' && acc.tracks.length) sndSchedule(ctx, out, { song: acc, at: t0, sound: accSound, noVoices: true, noRhythm: true, speed: sp, w0: done || -1e9, w1: upTo }, prSynthNote);
+        if (RHY.guide > 0) sndSchedule(ctx, out, { song: guide, at: t0, sound: mySound, noVoices: true, noRhythm: true, speed: sp, w0: done || -1e9, w1: upTo }, prSynthNote); done = upTo; };
       pump(); st.pump = setInterval(pump, 500);
       $(`[data-h=${listen ? 'mic' : 'play'}]`, el).textContent = '■ Stop';
-      const hits = RHY.tgt.map(() => [0, 0]); let shown = -2; const res = $('[data-h=res]', el); res.textContent = listen ? 'Listen to the count-in, then play.' : '';
+      const hits = RHY.tgt.map(() => [0, 0]); let shown = -2; const res = $('[data-h=res]', el); res.textContent = listen ? (useMidi ? 'Listen to the count-in, then play – your MIDI keyboard is checked.' : 'Listen to the count-in, then begin.') : '';
       const tick = () => {
-        if (run !== st.run || !st.ctx) return; const t = (ctx.currentTime - t0) * sp; const i = RHY.tgt.findIndex(n => t >= n.s && t < n.e);
+        if (run !== st.run || !st.ctx) return; const t = (ctx.currentTime - t0) * sp; let i = -1; for (let k = 0; k < RHY.tgt.length; k++) { const n = RHY.tgt[k]; if (t >= n.s && t < n.e) { i = k; break; } }
         const bar = $('[data-h=bar]', el); if (bar) bar.style.width = Math.max(0, Math.min(100, t / dur * 100)) + '%';
         if (i !== shown && i >= 0) { shown = i; show(i); }
-        if (listen && i >= 0) { const n = RHY.tgt[i]; if (t > n.s + (n.e - n.s) * .2 && t < n.s + (n.e - n.s) * .85) { hits[i][1]++; if (schSame(mic.pitch(), n.n + REC_INST[RHY.inst].sound)) hits[i][0]++; } }
+        if (listen) { const hp = mic ? mic.pitch() : null; RHY.tgt.forEach((n, k) => { if (t > n.s + (n.e - n.s) * .2 && t < n.s + (n.e - n.s) * .85) { if (!useMidi && Ii.keys && !n.top) return; hits[k][1]++; if (useMidi ? SCHMIDI.held.has(n.n) : schSame(hp, n.n + Ii.sound)) hits[k][0]++; } }); }
         if (t > dur + .4) {
           if (listen) { const counted = hits.filter(h => h[1]); const ok = counted.filter(h => h[0] / h[1] >= .4).length; const pct = Math.round(ok / Math.max(1, counted.length) * 100);
             res.innerHTML = `<b>${pct}%</b> of the notes were right. ${pct >= 90 ? '🎉 Excellent!' : pct >= 70 ? '👍 Good.' : 'Try it slower first.'}`; const p = schProg(); const k = 'hymn-' + RHY.hid + '-' + RHY.part + '-' + RHY.inst; if (p.ex[k] == null || pct > p.ex[k]) { p.ex[k] = pct; save('settings'); } }
@@ -11977,12 +12011,12 @@ function schMountTuner(root) {
     const stop = () => { st.on = false; cancelAnimationFrame(st.raf); schMicStop(); $('[data-t=go]', el).textContent = '🎤 Start the tuner'; };
     el._stop = stop;
     $('[data-t=go]', el).onclick = async () => {
-      if (st.on) return stop(); let mic; try { mic = await schMic(); } catch (e) { toast('The microphone could not be used: ' + (e.message || e.name || ''), 6000); return; }
+      SCH.range = (REC_INST[inst] && REC_INST[inst].hz) || [250, 2600]; if (st.on) return stop(); let mic; try { mic = await schMic(); } catch (e) { toast('The microphone could not be used: ' + (e.message || e.name || ''), 6000); return; }
       st.on = true; $('[data-t=go]', el).textContent = '■ Stop'; let sm = null;
       const tick = () => { if (!st.on) return; const p = mic.pitch();
         if (p != null) { sm = sm == null ? p : sm * .7 + p * .3; const n = Math.round(sm), c = Math.round((sm - n) * 100); const w = n - REC_INST[inst].sound;
           $('.tun-n', el).textContent = recLabel(w); $('.tun-m i', el).style.left = (50 + c) + '%'; $('.tun-m i', el).style.background = Math.abs(c) <= 10 ? '#1d7a46' : Math.abs(c) <= 25 ? '#d68a00' : '#c0392b';
-          $('.tun-c', el).textContent = Math.abs(c) <= 10 ? 'In tune' : c > 0 ? `${c} cents sharp – a little less air or shade` : `${-c} cents flat – a little more air`; }
+          const vo = REC_INST[inst] && (REC_INST[inst].voice || /^(vn|vc)$/.test(inst)); $('.tun-c', el).textContent = Math.abs(c) <= 10 ? 'In tune' : c > 0 ? (vo ? `${c} cents sharp – a little lower` : `${c} cents sharp – a little less air, or relax`) : (vo ? `${-c} cents flat – a little higher` : `${-c} cents flat – a little more air or support`); }
         st.raf = requestAnimationFrame(tick); };
       tick();
     };
@@ -12001,15 +12035,15 @@ function renderSchool() {
   if (l) return schDrawLesson(v, l);
   if (c) return schDrawCourse(v, c);
   const p = schProg();
-  v.innerHTML = `<div class="card sch-hero"><h2>🎼 Music School</h2><p>Music theory from Grade 1 to Grade 5 (the ABRSM grades) and a recorder course for descant and treble recorder – from your very first note to advanced playing. Your progress is kept on this device.</p></div>
-    <div class="sch-courses">${SCH_COURSES.map(c => { const n = c.lessons.length, d = c.lessons.filter(x => p.done[x.id]).length;
-      return `<button type="button" class="card sch-course" data-c="${c.id}"><span class="sch-ci">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.blurb)}</small><span class="sch-pb"><i style="width:${n ? d / n * 100 : 0}%"></i></span><em>${d} of ${n} lessons done</em></button>`; }).join('')}</div>`;
+  v.innerHTML = `<div class="card sch-hero"><h2>🎼 Music School</h2><p>Music theory Grades 1–5 (ABRSM), sol-fa and sight singing, and courses for recorder, violin, cello, flute, trumpet, trombone, piano and organ – with exercises you can play along to and check with the microphone. Your progress is kept on this device.</p></div>
+    ${[['theory', '📘 Theory'], ['voice', '🎵 Singing'], ['inst', '🎻 Instruments']].map(([k, nm]) => { const cs = SCH_COURSES.filter(c => (c.kind === 'theory' ? 'theory' : c.inst && REC_INST[c.inst] && REC_INST[c.inst].voice ? 'voice' : 'inst') === k); return cs.length ? `<h3 class="sch-grp">${nm}</h3><div class="sch-courses">${cs.map(c => { const n = c.lessons.length, d = c.lessons.filter(x => p.done[x.id]).length;
+      return `<button type="button" class="card sch-course" data-c="${c.id}"><span class="sch-ci">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.blurb)}</small><span class="sch-pb"><i style="width:${n ? d / n * 100 : 0}%"></i></span><em>${d} of ${n} lessons done</em></button>`; }).join('')}</div>` : ''; }).join('')}`;
   $$('[data-c]', v).forEach(b => b.onclick = () => { SCH.course = b.dataset.c; SCH.lesson = ''; renderSchool(); window.scrollTo(0, 0); });
 }
 function schDrawCourse(v, c) {
   const p = schProg();
   v.innerHTML = `<div class="card"><div class="row" style="align-items:center"><button type="button" class="btn small shrink" id="sch-back">← Music School</button><h2 style="margin:0">${c.icon} ${esc(c.name)}</h2></div><p class="muted">${esc(c.blurb)}</p>
-    ${c.kind === 'recorder' ? `<div class="btns"><button type="button" class="btn small" id="sch-chart">🖐 Full fingering chart</button><button type="button" class="btn small" id="sch-print">⬇ Printable exercise book (PDF)</button></div>` : `<div class="btns"><button type="button" class="btn small" id="sch-terms">📖 Words and signs for this grade</button></div>`}</div>
+    ${c.kind !== 'theory' ? `<div class="btns">${c.inst && !REC_INST[c.inst].voice ? `<button type="button" class="btn small" id="sch-chart">🖐 ${REC_INST[c.inst].keys ? 'The keyboard' : /vn|vc/.test(c.inst) ? 'Strings and fingers chart' : 'Full fingering chart'}</button>` : ''}<button type="button" class="btn small" id="sch-print">⬇ Printable exercise book (PDF)</button></div>` : `<div class="btns"><button type="button" class="btn small" id="sch-terms">📖 Words and signs for this grade</button></div>`}</div>
     <div class="sch-lessons">${c.lessons.map((l, i) => `<button type="button" class="sch-li ${p.done[l.id] ? 'done' : ''}" data-l="${l.id}"><span class="sch-n">${p.done[l.id] ? '✓' : i + 1}</span><span><b>${esc(l.title)}</b><small>${l.slides.length} pages${l.quiz.length ? ` · quiz ${p.quiz[l.id] != null ? `${p.quiz[l.id]}/${l.quiz.length}` : l.quiz.length + ' questions'}` : ''}</small></span></button>`).join('')}</div>`;
   $('#sch-back').onclick = () => { SCH.course = ''; renderSchool(); };
   $$('[data-l]', v).forEach(b => b.onclick = () => { SCH.lesson = b.dataset.l; renderSchool(); window.scrollTo(0, 0); });
@@ -12054,11 +12088,19 @@ function schQuiz(l) {
 }
 // the whole fingering chart of an instrument
 function schChart(inst) {
-  const I = REC_INST[inst]; const cells = REC_FING.map((_, r) => { const n = I.low + r; const flat = [1, 3, 6, 8, 10].includes(n % 12); return `<figure>${fingSVG(inst, n, { w: 40 })}<figcaption>${recLabel(n)}${flat ? `<br><small>${recLabel(n, true)}</small>` : ''}</figcaption></figure>`; }).join('');
+  const I = REC_INST[inst]; if (I.fing) return schChart2(inst); const cells = REC_FING.map((_, r) => { const n = I.low + r; const flat = [1, 3, 6, 8, 10].includes(n % 12); return `<figure>${fingSVG(inst, n, { w: 40 })}<figcaption>${recLabel(n)}${flat ? `<br><small>${recLabel(n, true)}</small>` : ''}</figcaption></figure>`; }).join('');
   openModal(`<div class="row" style="align-items:center"><h2 style="margin:0">🖐 ${esc(I.name)} – Baroque fingering</h2><button class="btn shrink" onclick="closeModal()">Close</button></div>
     <p class="small muted">Filled = covered · empty = open · half-filled = half-covered (one of the two small holes) · thumb with a gap at the top = "pinched" (a small opening).${inst === 'rd' ? ' Descant music is written an octave lower than it sounds.' : ' Treble music is written at the pitch it sounds.'}</p>
     <div class="sch-fing big">${cells}</div><div class="btns"><button class="btn" id="sch-chpdf">⬇ Print this chart (PDF)</button></div>`);
   $('#sch-chpdf').onclick = () => pagesToPDF(a4Flow([{ html: `<div style="font:800 16pt sans-serif;color:#163a75;text-align:center;margin-bottom:4mm">${esc(I.name)} – Baroque fingering chart</div><div class="sch-fing big print">${cells}</div><p style="font-size:9pt">Filled = covered, empty = open, half-filled = half-covered, thumb with a gap = pinched.</p>` }]), I.name + ' fingering chart');
+}
+function schChart2(inst) {
+  const I = REC_INST[inst]; let cells = '';
+  if (I.keys) cells = `<div style="overflow:auto">${pnKeysLit(48, 83, [60], true)}</div><p class="small">Middle C (C4) is lit. Each group of two black keys has a C just to its left; the white keys are C D E F G A B.</p><p class="small"><b>Finger numbers:</b> thumb = 1, index = 2, middle = 3, ring = 4, little finger = 5 – the same for both hands.</p>`;
+  else for (let n = I.low; n <= I.hi; n++) { const flat = [1, 3, 6, 8, 10].includes(n % 12); cells += `<figure>${fingSVG(inst, n, { w: 46 })}<figcaption>${recLabel(n)}${flat ? `<br><small>${recLabel(n, true)}</small>` : ''}</figcaption></figure>`; }
+  const note = { vn: 'The big number is the finger (O = open string); the line below shows the string. "low" and "high" tell you where to place the finger. Notes above B5 are in 3rd position.', vc: 'The big number is the finger (O = open string). "back" = back extension, "ext" = forward extension. Notes above D4 are in 4th position.', tp: 'Filled valves are pressed. Trumpet music is written a tone higher than it sounds.', tb: 'The slide position is shown large; 1 is closest to you, 7 is the slide fully out.', fl: 'Filled = pressed. Top: thumb key and left-hand keys, then the G♯ key; below: right-hand keys and the E♭ key. 2nd/3rd = upper octaves (more focused air).' }[inst] || '';
+  openModal(`<div class="row" style="align-items:center"><h2 style="margin:0">🖐 ${esc(I.name)}</h2><button class="btn shrink" onclick="closeModal()">Close</button></div><p class="small muted">${note}</p><div class="sch-fing big">${cells}</div><div class="btns"><button class="btn" id="sch-chpdf">⬇ Print this chart (PDF)</button></div>`);
+  $('#sch-chpdf').onclick = () => pagesToPDF(a4Flow([{ html: `<div style="font:800 16pt sans-serif;color:#163a75;text-align:center;margin-bottom:4mm">${esc(I.name)} chart</div><p style="font-size:9pt">${note}</p><div class="sch-fing big print">${cells}</div>` }]), I.name + ' chart');
 }
 // handouts: the music examples are drawn into the PDF
 async function schStatic(html) {
@@ -12108,11 +12150,11 @@ lessonSlides = (o => function (lesson, withQuiz) {
 handoutPDF = (o => function (L) { if (L && L.course) return schHandout(L); return o.apply(this, arguments); })(handoutPDF);
 renderWorkshops = (o => function () { const r = o.apply(this, arguments); const v = $('#view-workshops'); if (v && !$('#ws-school', v)) { v.insertAdjacentHTML('afterbegin', `<div class="card" id="ws-school" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="font-size:30px">🎼</span><div style="flex:1;min-width:200px"><b>Music School</b><div class="small muted">Theory Grades 1–5 and the Recorder Course (descant and treble) – also listed below under the topic menu.</div></div><button class="btn primary" id="ws-school-go">Open the Music School</button></div>`); $('#ws-school-go').onclick = () => showView('school'); } return r; })(renderWorkshops);
 VIEWS.school = renderSchool;
-if (typeof TILES !== 'undefined' && edHas('school') && !TILES.some(t => /Music School/.test(t[1]))) { TILES.push(['🎼', 'Music School', 'Theory Grades 1–5 and the recorder course', () => showView('school')]); if (CUR_VIEW === 'home') try { renderHome(); } catch (e) { } }
+if (typeof TILES !== 'undefined' && edHas('school') && !TILES.some(t => /Music School/.test(t[1]))) { TILES.push(['🎼', 'Music School', 'Theory, sol-fa, and recorder, violin, cello, flute, trumpet, trombone, piano and organ courses', () => showView('school')]); if (CUR_VIEW === 'home') try { renderHome(); } catch (e) { } }
 if (typeof NB_VIEW_ICON !== 'undefined') { NB_VIEW_ICON.school = 'workshops'; NB_TILE_ICON.unshift([/music school/i, 'workshops']); }
 if (typeof TILE_GROUPS !== 'undefined') { const g = TILE_GROUPS.find(x => x[0] === 'Choir'); if (g) g[1] = new RegExp(g[1].source + '|Music School', 'i'); }
 (() => { const s = document.createElement('style'); s.textContent = `
-.sch-hero h2{margin:0 0 4px}.sch-courses{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.sch-hero h2{margin:0 0 4px}.sch-grp{margin:16px 4px 8px;font-size:16px}.rex-keys{overflow-x:auto;margin:6px 0}.rex-keys svg{display:block}.sch-courses{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
 .sch-course{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;font:inherit;cursor:pointer;border:1px solid var(--line,#dde3ee)}
 .sch-course .sch-ci{font-size:30px}.sch-course b{font-size:17px}.sch-course small{color:var(--muted,#667)}.sch-course em{font-style:normal;font-size:12px;color:var(--muted,#667)}
 .sch-pb{display:block;width:100%;height:7px;border-radius:9px;background:rgba(127,140,160,.2);overflow:hidden;margin-top:6px}.sch-pb i{display:block;height:100%;background:var(--acc,var(--nac,#1f4e9c))}
@@ -13078,7 +13120,7 @@ L('rt-10', 'Articulation and fast playing', [
 ]),
 L('rt-11', 'Baroque sonata style', [
   ['Style and ornaments', '<ul><li><b>Cadential trills</b> start on the upper note, often with a slight lean (appoggiatura) before the shake.</li><li>Add <b>mordents</b> and small <b>appoggiaturas</b> in repeats – Baroque performers decorated freely.</li><li>Slow movements may be ornamented with runs and passing notes; fast movements need clear, light articulation.</li><li>Shape phrases with <b>messa di voce</b>: a long note that swells and fades (use shading to keep the pitch steady).</li></ul>'],
-  ['Pieces', rex('rt-11a', 'rt', 'M:3/4\nL:1/8\nK:G\nd2 GABc|d2 G2 G2|e2 cdef|g2 G2 G2|c2 dcBA|B2 cBAG|F2 GABG|A6|]', 'Minuet in G (Notebook for Anna Magdalena Bach, about 1725)', 104) + rex('rt-11b', 'rt', 'M:6/8\nL:1/8\nK:Am\nA|c2 d e>fe|d2 B G>AB|c2 A A>^GA|B2 ^G E2 A|c2 d e>fe|d2 B G>AB|c>BA ^G>^FG|A3 A2|]', 'Greensleeves (English traditional)', 72)],
+  ['Pieces', rex('rt-11a', 'rt', 'M:3/4\nL:1/8\nK:G\nd2 GABc|d2 G2 G2|e2 cdef|g2 G2 G2|c2 dcBA|B2 cBAG|F2 GABG|A6|]', 'Minuet in G (Notebook for Anna Magdalena Bach, about 1725)', 104) + rex('rt-11b', 'rt', 'M:6/8\nL:1/8\nK:Dm\nd|f2 g a>ba|g2 e c>de|f2 d d>^cd|e2 ^c A2 d|f2 g a>ba|g2 e c>de|f>ed ^c>=B^c|d3 d2|]', 'Greensleeves (English traditional), in D minor to fit the treble recorder', 72)],
 ], [
   ['A Baroque cadential trill begins on…', ['the main note', 'the upper note', 'the lower note', 'a rest'], 1, 'The upper note.'],
   ['Messa di voce is…', ['a fast run', 'a long note that swells and fades', 'a trill', 'a breath mark'], 1, 'Swell and fade.'],
@@ -13108,6 +13150,1107 @@ L('rt-15', 'Hymn practice on the treble recorder', [
   ['Play along with the hymn', '<p>Choose an <b>NEH</b> or <b>CHC</b> hymn, the <b>Alto</b> or <b>Soprano</b> line, <b>piano</b> or <b>organ</b> behind you, and your speed. Lines that go below the treble’s low F are moved up an octave automatically.</p>' + rhymn('rt') + tip('Use earphones for the microphone check so it hears only your recorder.')],
 ], []),
 ] });
+/* ===================== 3.2.0 Music School – more courses: Solfège & sight singing, Violin, Cello, Flute, Trumpet,
+   Trombone and Piano/Organ =====================
+   The exercise engine of the Recorder Course works for every instrument: each one has its range, its written-to-sounding
+   step, its real recorded sound, the pitch range the microphone listens for, and a picture of how to play each note
+   (string and finger, valves, slide position, flute keys, piano keys or the sol-fa syllable).
+   Many exercises are made by a melody writer that follows simple rules (mostly steps, a few leaps, ending on the home
+   note), so every lesson has plenty of fresh sight-reading. */
+
+/* ---------- pictures of how to play a note ---------- */
+const SCH_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'];
+function schSvgBox(w, h, body, label) { return `<svg class="fsv" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label || '')}">${body}</svg>`; }
+// violin and cello: which string, which finger (and position when higher than first position)
+const STR_INST = {
+  vn: { strings: [['G', 55], ['D', 62], ['A', 69], ['E', 76]], fing: [['0', ''], ['1', 'low'], ['1', ''], ['2', 'low'], ['2', 'high'], ['3', ''], ['3', 'high'], ['4', '']] },
+  vc: { strings: [['C', 36], ['G', 43], ['D', 50], ['A', 57]], fing: [['0', ''], ['1', 'back'], ['1', ''], ['2', ''], ['3', ''], ['4', ''], ['4', 'ext']] },
+};
+function strFinger(inst, n) {
+  const I = STR_INST[inst]; const S = I.strings; const reach = inst === 'vn' ? 7 : 6;
+  for (let k = S.length - 1; k >= 0; k--) { const d = n - S[k][1]; if (d >= 0 && d <= reach && !(d === 7 && k < S.length - 1)) return { s: S[k][0], f: I.fing[d][0], m: I.fing[d][1], pos: 1 }; }
+  const top = S[S.length - 1]; const d = n - top[1]; if (d < 0) return null;
+  // higher on the top string: 3rd position (violin) or 4th position (cello)
+  const map = inst === 'vn' ? { 8: '3', 9: '3', 10: '4', 11: '4', 12: '4' } : { 7: '1', 8: '2', 9: '3', 10: '4', 11: '4', 12: '4' };
+  return map[d] ? { s: top[0], f: map[d], m: '', pos: inst === 'vn' ? 3 : 4 } : null;
+}
+function strSVG(inst, n, opt = {}) {
+  const r = strFinger(inst, n); const w = opt.w || 46; const h = Math.round(w * 1.15); if (!r) return schSvgBox(w, h, `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="9" fill="#b3261e">out of range</text>`);
+  const c = opt.c || 'var(--fg-ink,#16243d)'; const cols = { G: '#2f6f3e', D: '#1f4e9c', A: '#a15c00', E: '#8e2a6b', C: '#5a3d8a' }; const col = cols[r.s] || c;
+  const fs = w * .42; const body = `<rect x="2" y="2" width="${w - 4}" height="${h - 4}" rx="${w * .18}" fill="${col}" fill-opacity=".12" stroke="${col}" stroke-width="1.5"/>
+    <text x="${w / 2}" y="${h * .42}" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${col}">${r.f === '0' ? 'O' : r.f}</text>
+    <text x="${w / 2}" y="${h * .66}" text-anchor="middle" font-size="${w * .2}" font-weight="700" fill="${c}">${r.s} str.</text>
+    <text x="${w / 2}" y="${h * .88}" text-anchor="middle" font-size="${w * .17}" fill="${c}">${r.pos > 1 ? r.pos + (r.pos === 3 ? 'rd' : 'th') + ' pos.' : r.m || (r.f === '0' ? 'open' : '')}</text>`;
+  return schSvgBox(w, h, body, `${r.s} string, ${r.f === '0' ? 'open' : 'finger ' + r.f}`);
+}
+// trumpet in B♭ (written pitch): valves 1 2 3, filled = pressed
+const TP_VALVES = { 54: '123', 55: '13', 56: '23', 57: '12', 58: '1', 59: '2', 60: '', 61: '123', 62: '13', 63: '23', 64: '12', 65: '1', 66: '2', 67: '', 68: '23', 69: '12', 70: '1', 71: '2', 72: '', 73: '12', 74: '1', 75: '2', 76: '', 77: '1', 78: '2', 79: '', 80: '23', 81: '12', 82: '1', 83: '2', 84: '' };
+function tpSVG(n, opt = {}) {
+  const v = TP_VALVES[n]; const w = opt.w || 46, h = Math.round(w * 1.25); const c = opt.c || 'var(--fg-ink,#16243d)';
+  if (v == null) return schSvgBox(w, h, `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="9" fill="#b3261e">out of range</text>`);
+  let g = ''; [1, 2, 3].forEach((k, i) => { const y = h * (.18 + i * .27); const on = v.includes(String(k)); g += `<circle cx="${w / 2}" cy="${y + h * .06}" r="${w * .16}" fill="${on ? c : 'none'}" stroke="${c}" stroke-width="1.6"/><text x="${w * .12}" y="${y + h * .1}" font-size="${w * .18}" fill="${c}">${k}</text>`; });
+  g += `<text x="${w / 2}" y="${h - 2}" text-anchor="middle" font-size="${w * .18}" fill="${c}">${v ? v.split('').join('+') : 'open'}</text>`;
+  return schSvgBox(w, h, g, 'valves ' + (v || 'open'));
+}
+// trombone slide positions (concert pitch, bass clef)
+const TB_POS = { 40: 7, 41: 6, 42: 5, 43: 4, 44: 3, 45: 2, 46: 1, 47: 7, 48: 6, 49: 5, 50: 4, 51: 3, 52: 2, 53: 1, 54: 5, 55: 4, 56: 3, 57: 2, 58: 1, 59: 4, 60: 3, 61: 2, 62: 1, 63: 3, 64: 2, 65: 1, 66: 3, 67: 2, 68: 3, 69: 2, 70: 1 };
+function tbSVG(n, opt = {}) {
+  const p = TB_POS[n]; const w = opt.w || 46, h = Math.round(w * .9); const c = opt.c || 'var(--fg-ink,#16243d)';
+  if (!p) return schSvgBox(w, h, `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="9" fill="#b3261e">out of range</text>`);
+  let g = `<line x1="4" y1="${h * .62}" x2="${w - 4}" y2="${h * .62}" stroke="${c}" stroke-opacity=".3" stroke-width="2"/>`;
+  for (let k = 1; k <= 7; k++) { const x = 4 + (w - 8) * (k - 1) / 6; g += `<circle cx="${x}" cy="${h * .62}" r="${k === p ? w * .09 : w * .035}" fill="${k === p ? '#a15c00' : c}" fill-opacity="${k === p ? 1 : .35}"/>`; }
+  g += `<text x="${w / 2}" y="${h * .36}" text-anchor="middle" font-size="${w * .42}" font-weight="800" fill="${c}">${p}</text><text x="${w / 2}" y="${h - 2}" text-anchor="middle" font-size="${w * .22}" fill="${c}">pos.</text>`;
+  return schSvgBox(w, h, g, 'slide position ' + p);
+}
+// flute (Boehm): thumb, left 1-2-3, G♯ key, right 4-5-6, E♭ key, low C♯/C keys
+const FL_FING = {
+  60: ['T123', '456', 'C'], 61: ['T123', '456', 'C♯'], 62: ['T123', '456', ''], 63: ['T123', '456', 'E♭'], 64: ['T123', '45', 'E♭'], 65: ['T123', '4', 'E♭'], 66: ['T123', '6', 'E♭'], 67: ['T123', '', 'E♭'],
+  68: ['T123G', '', 'E♭'], 69: ['T12', '', 'E♭'], 70: ['T1', '4', 'E♭'], 71: ['T1', '', 'E♭'], 72: ['1', '', 'E♭'], 73: ['', '', 'E♭'],
+  74: ['T23', '456', ''], 75: ['T23', '456', 'E♭'], 76: ['T123', '45', 'E♭'], 77: ['T123', '4', 'E♭'], 78: ['T123', '6', 'E♭'], 79: ['T123', '', 'E♭'], 80: ['T123G', '', 'E♭'], 81: ['T12', '', 'E♭'], 82: ['T1', '4', 'E♭'], 83: ['T1', '', 'E♭'], 84: ['1', '', 'E♭'], 85: ['', '', 'E♭'],
+  86: ['T12', '', 'E♭'], 87: ['T123', '456', 'E♭'], 88: ['T12', '45', 'E♭'], 89: ['T13', '4', 'E♭'], 90: ['T13', '6', 'E♭'], 91: ['123', '', 'E♭'] };
+function flSVG(n, opt = {}) {
+  const f = FL_FING[n]; const w = opt.w || 46, h = Math.round(w * 2.6); const c = opt.c || 'var(--fg-ink,#16243d)';
+  if (!f) return schSvgBox(w, h, `<text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="9" fill="#b3261e">out of range</text>`);
+  const L = f[0], R = f[1]; const hole = (x, y, r, on) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${on ? c : 'none'}" stroke="${c}" stroke-width="1.5"/>`;
+  let g = `<rect x="${w * .38}" y="2" width="${w * .24}" height="${h - 4}" rx="${w * .1}" fill="none" stroke="${c}" stroke-opacity=".25"/>`;
+  g += `<rect x="${w * .05}" y="${h * .06}" width="${w * .2}" height="${h * .07}" rx="3" fill="${L.includes('T') ? c : 'none'}" stroke="${c}" stroke-width="1.3"/>`;   // thumb key
+  ['1', '2', '3'].forEach((k, i) => g += hole(w / 2, h * (.1 + i * .1), w * .11, L.includes(k)));
+  g += `<rect x="${w * .7}" y="${h * .37}" width="${w * .22}" height="${h * .05}" rx="3" fill="${L.includes('G') ? c : 'none'}" stroke="${c}" stroke-width="1.3"/>`;   // G♯ key
+  ['4', '5', '6'].forEach((k, i) => g += hole(w / 2, h * (.52 + i * .1), w * .11, R.includes(k)));
+  const ek = f[2]; g += `<rect x="${w * .7}" y="${h * .8}" width="${w * .22}" height="${h * .05}" rx="3" fill="${ek === 'E♭' ? c : 'none'}" stroke="${c}" stroke-width="1.3"/>`;
+  if (ek === 'C' || ek === 'C♯') g += `<rect x="${w * .62}" y="${h * .89}" width="${w * .3}" height="${h * .05}" rx="3" fill="${c}"/><text x="${w * .3}" y="${h * .935}" text-anchor="middle" font-size="${w * .16}" fill="${c}">${ek}</text>`;
+  if (n >= 74) g += `<text x="${w * .16}" y="${h * .3}" text-anchor="middle" font-size="${w * .16}" fill="#a15c00">${n >= 86 ? '3rd' : '2nd'}</text>`;
+  return schSvgBox(w, h, g, 'flute fingering');
+}
+// piano and organ keys: one octave around the note (or the whole range of the exercise)
+function pnSVG(n, opt = {}) {
+  const ns = Array.isArray(n) ? n : [n]; const lo = Math.min(...ns), base = lo - (lo % 12); const hi = Math.max(base + 11, Math.max(...ns)); const top = hi + (11 - (hi % 12));
+  const whites = []; for (let k = base; k <= top; k++) if (![1, 3, 6, 8, 10].includes(k % 12)) whites.push(k);
+  const ww = (opt.w || 46) / 7 * (opt.wide ? 1.4 : 1); const W = whites.length * ww, H = ww * 4.2; const c = opt.c || 'var(--fg-ink,#16243d)';
+  let g = ''; whites.forEach((k, i) => g += `<rect x="${i * ww}" y="0" width="${ww}" height="${H}" fill="${ns.includes(k) ? '#f2c14e' : '#fff'}" stroke="${c}" stroke-width=".8"/>`);
+  for (let k = base; k <= top; k++) if ([1, 3, 6, 8, 10].includes(k % 12)) { const i = whites.indexOf(k - 1); g += `<rect x="${(i + 1) * ww - ww * .3}" y="0" width="${ww * .6}" height="${H * .6}" fill="${ns.includes(k) ? '#d68a00' : c}"/>`; }
+  if (opt.label !== false) g += `<text x="${W / 2}" y="${H + ww * 1.3}" text-anchor="middle" font-size="${ww * 1.1}" fill="${c}">${ns.map(x => SCH_SHARP[x % 12]).join(' ')}</text>`;
+  return schSvgBox(Math.ceil(W) + 1, Math.ceil(H + ww * 1.6), g, 'keys ' + ns.map(x => SCH_SHARP[x % 12]).join(' '));
+}
+
+// the keys an exercise uses, the sounding ones lit
+function pnKeysLit(lo, hi, on, big) { const a = lo - (lo % 12), b = hi + (11 - (hi % 12)); const ws = []; for (let k = a; k <= b; k++) if (![1, 3, 6, 8, 10].includes(k % 12)) ws.push(k); const ww = big ? 26 : 16, H = ww * 4.6, W = ws.length * ww; let g = '';
+  ws.forEach((k, i) => g += `<rect x="${i * ww}" y="0" width="${ww}" height="${H}" fill="${on.includes(k) ? '#f2c14e' : '#fff'}" stroke="#16243d" stroke-width=".8"/>${k % 12 === 0 ? `<text x="${i * ww + ww / 2}" y="${H - 4}" text-anchor="middle" font-size="${ww * .42}" fill="#667">C${Math.floor(k / 12) - 1}</text>` : ''}`);
+  for (let k = a; k <= b; k++) if ([1, 3, 6, 8, 10].includes(k % 12)) { const i = ws.indexOf(k - 1); g += `<rect x="${(i + 1) * ww - ww * .3}" y="0" width="${ww * .6}" height="${H * .6}" rx="2" fill="${on.includes(k) ? '#d68a00' : '#16243d'}"/>`; }
+  return `<svg class="pnk" width="${W + 1}" height="${H + 1}" viewBox="0 0 ${W + 1} ${H + 1}" style="max-width:100%">${g}</svg>`; }
+
+/* ---------- sol-fa: movable do (tonic sol-fa, la-based minor) and fixed do ---------- */
+const SOLFA_LET = ['d', 'di', 'r', 'ri', 'm', 'f', 'fe', 's', 'se', 'l', 'ta', 't'];
+const SOLFA_NAME = ['do', 'di', 're', 'ri', 'mi', 'fa', 'fi', 'so', 'si', 'la', 'ta', 'ti'];
+const FIXED_NAME = ['do', 'do♯', 're', 'mi♭', 'mi', 'fa', 'fa♯', 'sol', 'sol♯', 'la', 'si♭', 'si'];
+function schKey(src) { const m = /^K:\s*([A-G])([#b]?)(m(?:in)?)?/m.exec(String(src)); if (!m) return { pc: 0, minor: false }; const pc = (NOTE_LETTERS[m[1].toLowerCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12; return { pc, minor: !!m[3] }; }
+function solfa(n, key, fixed, ref) {
+  if (fixed) return FIXED_NAME[n % 12];
+  const doPc = key.minor ? (key.pc + 3) % 12 : key.pc; const deg = ((n - doPc) % 12 + 12) % 12; let s = SOLFA_LET[deg];
+  if (ref != null) { const r = ref; if (n >= r + 12) s += n >= r + 24 ? "''" : "'"; else if (n < r) s += n < r - 12 ? ',,' : ','; }
+  return s;
+}
+function solfaSVG(n, opt = {}) {
+  const w = opt.w || 46, h = Math.round(w * .62); const c = opt.c || 'var(--fg-ink,#16243d)'; const key = opt.key || { pc: 0, minor: false };
+  const s = solfa(n, key, opt.fixed, opt.ref); const name = opt.fixed ? s : SOLFA_NAME[((n - (key.minor ? (key.pc + 3) % 12 : key.pc)) % 12 + 12) % 12];
+  return schSvgBox(w, h, `<rect x="1" y="1" width="${w - 2}" height="${h - 2}" rx="${h * .3}" fill="#1f4e9c" fill-opacity=".09" stroke="#1f4e9c" stroke-opacity=".5"/><text x="${w / 2}" y="${h * .7}" text-anchor="middle" font-size="${opt.fixed ? w * .3 : w * .42}" font-weight="800" fill="${c}">${esc(opt.fixed ? name : s)}</text>`, name);
+}
+
+/* ---------- the instruments ---------- */
+Object.assign(REC_INST, {
+  sv: { name: 'Voice (movable do)', low: 36, hi: 84, sound: 0, snd: 'i:piano', hz: [75, 1100], fing: (n, o) => solfaSVG(n, o), voice: true, parts: ['S', 'A', 'T', 'B'] },
+  sf: { name: 'Voice (fixed do)', low: 36, hi: 84, sound: 0, snd: 'i:piano', hz: [75, 1100], fing: (n, o) => solfaSVG(n, { ...o, fixed: true }), voice: true, fixed: true, parts: ['S', 'A', 'T', 'B'] },
+  vn: { name: 'Violin', low: 55, hi: 88, sound: 0, snd: 'i:violin_solo', hz: [180, 1500], fing: (n, o) => strSVG('vn', n, o), parts: ['S', 'A'] },
+  vc: { name: 'Cello', low: 36, hi: 69, sound: 0, snd: 'i:cello_solo', hz: [60, 900], fing: (n, o) => strSVG('vc', n, o), parts: ['B', 'T'], clef: 'bass' },
+  fl: { name: 'Flute', low: 60, hi: 91, sound: 0, snd: 'i:flute', hz: [250, 2100], fing: (n, o) => flSVG(n, o), parts: ['S', 'A'] },
+  tp: { name: 'Trumpet in B♭', low: 54, hi: 84, sound: -2, snd: 'i:trumpet', hz: [150, 1100], fing: (n, o) => tpSVG(n, o), parts: ['S', 'A'] },
+  tb: { name: 'Trombone', low: 40, hi: 70, sound: 0, snd: 'i:trombone', hz: [75, 520], fing: (n, o) => tbSVG(n, o), parts: ['T', 'B'], clef: 'bass' },
+  pn: { name: 'Piano', low: 21, hi: 108, sound: 0, snd: 'i:piano', hz: [60, 2100], fing: (n, o) => pnSVG(n, o), keys: true, parts: ['all', 'RH', 'LH', 'S', 'A', 'T', 'B'] },
+  og: { name: 'Organ', low: 24, hi: 96, sound: 0, snd: 'p:hymn', hz: [60, 2100], fing: (n, o) => pnSVG(n, o), keys: true, parts: ['all', 'RH', 'LH', 'PED', 'S', 'A', 'T', 'B'] },
+});
+REC_INST.rd.hi = REC_INST.rd.low + REC_FING.length - 1; REC_INST.rt.hi = REC_INST.rt.low + REC_FING.length - 1; REC_INST.rd.snd = REC_INST.rt.snd = 'i:recorder';
+REC_INST.rd.parts = REC_INST.rt.parts = ['S', 'A']; REC_INST.rd.hz = REC_INST.rt.hz = [250, 2600];
+const SCH_PART_NAME = { S: 'Soprano', A: 'Alto', T: 'Tenor', B: 'Bass', all: 'All parts (both hands)', RH: 'Right hand (Soprano + Alto)', LH: 'Left hand (Tenor + Bass)', PED: 'Pedal (Bass)' };
+
+/* ---------- MIDI keyboards: exact checking for piano and organ ---------- */
+const SCHMIDI = { held: new Set(), acc: null, on: false };
+async function schMidi() {
+  if (SCHMIDI.acc || !navigator.requestMIDIAccess) return SCHMIDI.acc; try { SCHMIDI.acc = await navigator.requestMIDIAccess(); } catch (e) { return null; }
+  const hook = () => { SCHMIDI.on = SCHMIDI.acc.inputs.size > 0; SCHMIDI.acc.inputs.forEach(i => { i.addEventListener('midimessage', e => { const [st, n, v] = e.data; const t = st & 0xf0; if (t === 0x90 && v > 0) SCHMIDI.held.add(n); else if (t === 0x80 || (t === 0x90 && v === 0)) SCHMIDI.held.delete(n); }); }); };
+  hook(); SCHMIDI.acc.onstatechange = () => { SCHMIDI.on = SCHMIDI.acc.inputs.size > 0; }; return SCHMIDI.acc;
+}
+
+/* ---------- the melody writer and other exercise makers ---------- */
+function schRng(seed) { let a = 0; for (const ch of String(seed)) a = (a * 31 + ch.charCodeAt(0)) >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const KEY_SIG = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6, F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Am: 0, Em: 1, Bm: 2, 'F#m': 3, 'C#m': 4, Dm: -1, Gm: -2, Cm: -3, Fm: -4 };
+const SHARP_ORDER = 'FCGDAEB', FLAT_ORDER = 'BEADGCF';
+// the key's scale as [letter, pitch class] for the 7 degrees (natural minor for minor keys)
+function schScale(key) {
+  const minor = /m$/.test(key); const t = key.replace(/m$/, ''); const L = 'CDEFGAB'; const li = L.indexOf(t[0]); const pcT = (NOTE_LETTERS[t[0].toLowerCase()] + (t[1] === '#' ? 1 : t[1] === 'b' ? -1 : 0) + 12) % 12;
+  const steps = minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]; return steps.map((s, i) => [L[(li + i) % 7], (pcT + s) % 12]);
+}
+function keyAcc(key) { const n = KEY_SIG[key] || 0; const m = {}; for (let i = 0; i < Math.abs(n); i++) m[(n > 0 ? SHARP_ORDER : FLAT_ORDER)[i]] = n > 0 ? 1 : -1; return m; }
+// one ABC note from a letter, an alteration (-1, 0, 1) and an octave, written against the key signature
+function abcNote(letter, alt, oct, key, dur) {
+  const ks = keyAcc(key)[letter] || 0; const acc = alt === ks ? '' : alt === 1 ? '^' : alt === -1 ? '_' : '=';
+  let s = oct >= 5 ? letter.toLowerCase() : letter; if (oct >= 6) s += "'".repeat(oct - 5); if (oct <= 3) s += ','.repeat(4 - oct);
+  return acc + s + (dur === 1 ? '' : dur === .5 ? '/' : String(dur));
+}
+// a scale degree (0 = home note, may be negative or above 7) in a key, starting from an octave
+function degNote(key, deg, baseOct) {
+  const sc = schScale(key); const d = ((deg % 7) + 7) % 7; const oUp = Math.floor(deg / 7); const [letter, pc] = sc[d];
+  const natural = NOTE_LETTERS[letter.toLowerCase()]; let alt = ((pc - natural + 18) % 12) - 6;
+  const tonicLetterIdx = 'CDEFGAB'.indexOf(sc[0][0]); const li = 'CDEFGAB'.indexOf(letter); const oct = baseOct + oUp + (li < tonicLetterIdx ? 1 : 0);
+  return { letter, alt, oct, midi: (oct + 1) * 12 + natural + alt };
+}
+const RHY_POOL = {   // rhythms for one bar, in eighths (L:1/8)
+  '4/4': { 1: [[8], [4, 4], [2, 2, 4], [4, 2, 2], [2, 2, 2, 2]], 2: [[2, 2, 2, 2], [6, 2], [3, 1, 2, 2], [2, 2, 4], [4, 2, 2], [1, 1, 2, 2, 2]], 3: [[3, 1, 2, 2], [1, 1, 1, 1, 2, 2], [2, 1, 1, 2, 2], [6, 2], [2, 3, 1, 2], [1, 1, 2, 1, 1, 2]] },
+  '3/4': { 1: [[6], [4, 2], [2, 2, 2]], 2: [[2, 2, 2], [4, 2], [3, 1, 2], [2, 4]], 3: [[3, 1, 2], [1, 1, 2, 2], [2, 1, 1, 2], [1, 1, 1, 1, 2]] },
+  '2/4': { 1: [[4], [2, 2]], 2: [[2, 2], [3, 1], [1, 1, 2]], 3: [[3, 1], [1, 1, 1, 1], [2, 1, 1]] },
+  '6/8': { 1: [[6], [3, 3]], 2: [[3, 3], [2, 1, 3], [3, 2, 1], [2, 1, 2, 1]], 3: [[1, 1, 1, 3], [2, 1, 1, 1, 1], [3, 1, 1, 1], [1, 1, 1, 2, 1]] },
+};
+/** a sight-reading melody: o = { key, meter, bars, level (1–3), lo, hi (degrees), leaps (largest leap in steps), oct (octave of the home note), seed } */
+function schMelody(o) {
+  const r = schRng(o.seed || 'm'); const meter = o.meter || '4/4'; const lv = Math.max(1, Math.min(3, o.level || 1)); const pool = RHY_POOL[meter][lv]; const lo = o.lo ?? -2, hi = o.hi ?? 7; const leap = o.leaps ?? (lv === 1 ? 2 : lv === 2 ? 4 : 5);
+  const bars = o.bars || 4; const homes = [-7, 0, 7, 14].filter(x => x >= lo && x <= hi); const starts = [-7, -5, -3, 0, 2, 4, 7, 9, 11].filter(x => x >= lo && x <= hi && x <= (homes[0] ?? 0) + 4); let deg = starts.length ? starts[Math.floor(r() * starts.length)] : lo; const out = [];
+  for (let b = 0; b < bars; b++) {
+    const last = b === bars - 1; const rh = last ? (meter === '6/8' ? [6] : meter === '3/4' ? [6] : meter === '2/4' ? [4] : [8]) : pool[Math.floor(r() * pool.length)];
+    const bar = [];
+    rh.forEach((d, i) => {
+      if (last) deg = homes.length ? homes.reduce((a, x) => Math.abs(x - deg) < Math.abs(a - deg) ? x : a, homes[0]) : deg;
+      else if (!(b === 0 && i === 0)) {
+        const nearEnd = b === bars - 2 && i === rh.length - 1;
+        if (nearEnd) { const cands = [1, -1, 4, 6, 8].map(x => x).filter(x => x >= lo && x <= hi); deg = cands.reduce((a, x) => Math.abs(x - deg) < Math.abs(a - deg) ? x : a, cands[0]); }
+        else { let step; const big = r() < (lv === 1 ? .12 : lv === 2 ? .25 : .35); step = big ? (2 + Math.floor(r() * (leap - 1))) : 1; if (r() < .5) step = -step; if (r() < .08 && lv > 1 && bar.length) step = 0;
+          let nd = deg + step; if (nd > hi || nd < lo) nd = deg - step; deg = Math.max(lo, Math.min(hi, nd)); }
+      }
+      bar.push([deg, d]);
+    });
+    out.push(bar);
+  }
+  return schAbcFrom(out, o);
+}
+function schAbcFrom(bars, o) {
+  const key = o.key || 'C'; const meter = o.meter || '4/4'; const oct = o.oct || 4;
+  const body = bars.map(bar => bar.map(([deg, d]) => { if (deg == null) return 'z' + (d === 1 ? '' : d); const n = degNote(key, deg, oct); return abcNote(n.letter, n.alt, n.oct, key, d); }).join(' ')).join(' | ');
+  return `M:${meter}\nL:1/8\nK:${key}${o.clef ? ' clef=' + o.clef : ''}\n${body} |]`;
+}
+// scales, broken chords and patterns (degrees), one note per beat unless given
+function schScaleEx(key, o = {}) { const oct = o.oct || 4; const n = o.octaves || 1; const up = []; for (let d = 0; d <= 7 * n; d++) up.push(d); const seq = o.down === false ? up : up.concat(up.slice(0, -1).reverse()); const d = o.dur || 2; const per = 8 / d; const bars = []; for (let i = 0; i < seq.length; i += per) bars.push(seq.slice(i, i + per).map(x => [x, d])); const lb = bars[bars.length - 1]; const used = lb.reduce((a, x) => a + x[1], 0); if (used < 8) lb[lb.length - 1][1] += 8 - used; return schAbcFrom(bars, { key, oct, clef: o.clef }); }
+function schPattern(key, degs, o = {}) { const d = o.dur || 2; const per = (o.meter === '3/4' ? 6 : 8) / d; const bars = []; for (let i = 0; i < degs.length; i += per) bars.push(degs.slice(i, i + per).map(x => [x, d])); const lb = bars[bars.length - 1]; const full = o.meter === '3/4' ? 6 : 8; const used = lb.reduce((a, x) => a + x[1], 0); if (used < full) lb[lb.length - 1][1] += full - used; return schAbcFrom(bars, { key, oct: o.oct || 4, clef: o.clef, meter: o.meter || '4/4' }); }
+// a block of sight-reading exercises for one lesson
+function schSight(prefix, inst, n, o) { let h = ''; for (let i = 1; i <= n; i++) h += rexK(`${prefix}-${i}`, inst, schMelody({ ...o, seed: prefix + '-' + i }), `${o.title || 'Sight-reading'} ${i}`, o.bpm || 72); return h; }
+// an exercise that knows its key (for sol-fa) – same as rex, with the key passed along
+const rexK = (id, inst, src, title, bpm) => rex(id, inst, src, title, bpm);
+// hymn practice with a choice of instruments
+const ihymn = (inst, insts) => `<div class="sch-rhy" data-inst="${inst}" data-insts="${insts || inst}"></div>`;
+const tuner = inst => `<div class="sch-tuner" data-inst="${inst}"></div>`;
+
+/* ---------- MEI: two or three staves for piano and organ ---------- */
+const MEI_PN = ['c', 'c', 'd', 'd', 'e', 'f', 'f', 'g', 'g', 'a', 'a', 'b'], MEI_ACC = [0, 's', 0, 's', 0, 0, 's', 0, 's', 0, 's', 0];
+const MEI_PNF = ['c', 'd', 'd', 'e', 'e', 'f', 'g', 'g', 'a', 'a', 'b', 'b'], MEI_ACCF = [0, 'f', 0, 'f', 0, 0, 'f', 0, 'f', 0, 'f', 0];
+function meiNote(n, flats, dur, extra = '') { const pc = n % 12; const pn = (flats ? MEI_PNF : MEI_PN)[pc], ac = (flats ? MEI_ACCF : MEI_ACC)[pc]; return `<note pname="${pn}" oct="${Math.floor(n / 12) - 1}"${dur ? ` dur="${dur}"` : ''}${ac ? ` accid.ges="${ac}"` : ''}${extra}/>`; }
+/** staves: [{ clef: 'G'|'F', events: [[midi or [midis] or null, dur, dots?], …] }] – barlines every `beats` quarter notes */
+function meiScore(staves, o = {}) {
+  const [cnt, unit] = (o.meter || '4/4').split('/').map(Number); const ks = o.keySig || '0'; const flats = /f/.test(ks); const barLen = cnt * 4 / unit;   // in quarters
+  const q = d => 4 / d; const split = ev => { const bars = [[]]; let t = 0; ev.forEach(e => { const len = q(e[1]) * (e[2] ? 1.5 : 1); if (t + 1e-6 >= barLen) { bars.push([]); t = 0; } bars[bars.length - 1].push(e); t += len; }); return bars; };
+  const per = staves.map(s => split(s.events)); const nb = Math.max(...per.map(x => x.length));
+  const sd = staves.map((s, i) => `<staffDef n="${i + 1}" lines="5" clef.shape="${s.clef}" clef.line="${s.clef === 'F' ? 4 : 2}"/>`).join('');
+  const grp = staves.length > 1 ? `<staffGrp symbol="${staves.length === 3 ? 'bracket' : 'brace'}" bar.thru="true">${sd}</staffGrp>` : `<staffGrp>${sd}</staffGrp>`;
+  let ms = ''; for (let b = 0; b < nb; b++) { ms += `<measure n="${b + 1}"${b === nb - 1 ? ' right="end"' : ''}>`; per.forEach((bars, i) => { const evs = bars[b] || []; ms += `<staff n="${i + 1}"><layer n="1">${evs.map(e => { const dots = e[2] ? ` dots="${e[2]}"` : ''; if (e[0] == null) return `<rest dur="${e[1]}"${dots}/>`; if (Array.isArray(e[0])) return `<chord dur="${e[1]}"${dots}>${e[0].map(n => meiNote(n, flats, null)).join('')}</chord>`; return meiNote(e[0], flats, e[1], dots); }).join('') || `<mRest/>`}</layer></staff>`; }); ms += '</measure>'; }
+  return `<?xml version="1.0" encoding="UTF-8"?><mei xmlns="http://www.music-encoding.org/ns/mei" meiversion="4.0.1"><music><body><mdiv><score><scoreDef meter.count="${cnt}" meter.unit="${unit}" key.sig="${ks}">${grp}</scoreDef><section>${ms}</section></score></mdiv><\/body></music></mei>`;
+}
+// a piano exercise from two lines written as "C4 E4 G4 …" with durations: 'C4:4 E4:4 [C4,E4,G4]:2 r:4'
+function pnLine(s) { return s.trim().split(/\s+/).map(t => { const [p, d] = t.split(':'); const dur = parseInt(d || '4'); const dots = /\./.test(d || '') ? 1 : 0; if (p === 'r') return [null, dur, dots]; if (p[0] === '[') return [p.slice(1, -1).split(',').map(x => recMidi('pn', x)), dur, dots]; return [recMidi('pn', p), dur, dots]; }); }
+const pnEx = (id, rh, lh, title, o = {}) => rex(id, o.inst || 'pn', meiScore([{ clef: 'G', events: pnLine(rh) }, { clef: 'F', events: pnLine(lh) }].concat(o.ped ? [{ clef: 'F', events: pnLine(o.ped) }] : []), { meter: o.meter, keySig: o.keySig }), title, o.bpm || 66);
+REC_INST.pn.low = 21;   // recMidi needs a low note for names without an octave
+/* ===================== Music School – Sol-fa and Sight Singing (movable do + fixed do) ===================== */
+(() => {
+const S1 = (id, title, o, n) => schSight(id, o.fixed ? 'sf' : 'sv', n || 6, { bpm: 66, title, ...o });
+const HS = tbl(['Syllable', 'Tonic sol-fa', 'Hand sign (Curwen)'], [
+  ['do', 'd', 'a closed fist, knuckles facing forward'], ['re', 'r', 'flat hand sloping upwards'], ['mi', 'm', 'flat hand, palm down, level'], ['fa', 'f', 'fist with the thumb pointing down'],
+  ['so', 's', 'flat hand, palm facing you, upright'], ['la', 'l', 'hand relaxed and hanging down from the wrist'], ['ti', 't', 'index finger pointing up at an angle'], ["do'", "d'", 'the fist again, a little higher']]);
+schAdd({ id: 'sol', name: 'Sol-fa and Sight Singing', icon: '🎵', kind: 'voice', inst: 'sv', blurb: 'Read and sing music at sight with sol-fa: movable do (tonic sol-fa, as most choirs use) and fixed do, Curwen hand signs, rhythm names, minor keys and chromatic notes – with hundreds of sing-along exercises checked by the microphone, and hymns in sol-fa.', lessons: [
+L('sol-01', 'What sol-fa is', [
+  ['Singing by name', '<p><b>Sol-fa</b> gives every step of the scale a name: <b>do re mi fa so la ti do</b>. Once you know how each name <i>sounds</i> against the home note, you can sing any melody you can read – without an instrument.</p><p>In <b>movable do</b> (tonic sol-fa) <b>do is always the home note of the key</b>: in C major do is C, in G major do is G, in F major do is F. The names follow the music, not the letters. That is why choirs find it so useful: the tune of “d m s” always sounds the same, in any key.</p><p>In <b>fixed do</b> do is always C, whatever the key – you will meet it at the end of this course.</p>'],
+  ['The letters of tonic sol-fa', '<p>In tonic sol-fa the syllables are written with their first letter: <b>d r m f s l t</b>. A mark shows the octave: <b>d\'</b> is the upper do, <b>s,</b> is the so below the home do.</p>' + abc('M:4/4\nL:1/4\nK:C\nC D E F|G A B c|]', 'd r m f s l t d\' – the major scale in C') + '<p>Under every exercise in this course you will see the sol-fa letter of each note, so you learn to connect the staff with the names.</p>'],
+  ['The hand signs', '<p>John Curwen gave each syllable a <b>hand sign</b>. Showing the sign while you sing helps you feel how high each note is – do is low, ti points up to do\'. Conductors often use the signs to teach new tunes.</p>' + HS],
+  ['How to use the exercises', '<p>Each exercise has <b>▶ Play</b> (the piano plays it after four clicks) and <b>🎤 Check me</b> (you sing; the app listens and marks each note green or red). Sing on the sol-fa names. Men and women sing an octave apart – the app accepts both.</p>' + tip('Find a quiet room, hold the phone about an arm away and sing with a clear “ah” vowel inside each syllable.') + tuner('sv')],
+], [
+  ['In movable do, do is…', ['always C', 'the home note of the key', 'always the lowest note', 'the note A'], 1, 'Movable do follows the key.'],
+  ['In G major, do is…', ['C', 'D', 'G', 'F'], 2, 'G is the home note of G major.'],
+  ["d' means…", ['do with a hand sign', 'the upper do', 'the lower do', 'a long do'], 1, 'A mark above (\') means the octave above.'],
+  ['The hand sign for do is…', ['a closed fist', 'a pointing finger', 'a flat hand', 'thumb down'], 0, 'A fist.'],
+]),
+L('sol-02', 'do, mi and so', [
+  ['The home chord', '<p>Start with the three notes of the home chord: <b>d m s</b>. Sing them slowly up and down and listen to how bright and settled they sound.</p>' + abc('M:4/4\nL:1/4\nK:C\nC E G E|C4|]', 'd m s m d')],
+  ['Sing them', rex('sol-02a', 'sv', 'M:4/4\nL:1/4\nK:C\nC E G2|G E C2|C G E C|C4|]', 'd m s in C', 66) + rex('sol-02b', 'sv', 'M:4/4\nL:1/4\nK:G\nG B d2|d B G2|G d B G|G4|]', 'd m s in G (the same tune, higher)', 66) + rex('sol-02c', 'sv', 'M:3/4\nL:1/4\nK:F\nF A c|A F2|c A F|F3|]', 'd m s in F, in 3/4', 66)],
+  ['More practice', S1('sol-02s', 'Home chord', { key: 'C', lo: 0, hi: 4, leaps: 4, level: 1, oct: 4, bars: 4 }, 4) + tip('If a leap is hard, sing the steps in between quietly in your head first: d (r) m (f) s.')],
+], [
+  ['Which three syllables make the home chord?', ['d r m', 'd m s', 's l t', 'r f l'], 1, 'd m s.'],
+  ['In F major, so is…', ['C', 'A', 'G', 'B♭'], 0, 'F G A B♭ C: the fifth note is C.'],
+  ['d m s sounds…', ['different in every key', 'the same shape in every key', 'only right in C', 'like a minor chord'], 1, 'The names keep the tune.'],
+]),
+L('sol-03', 'do, re, mi – steps', [
+  ['Stepping', '<p><b>re</b> lies between do and mi. Steps are the easiest way to sing accurately: think of walking up and down a staircase.</p>' + rex('sol-03a', 'sv', 'M:4/4\nL:1/4\nK:C\nC D E2|E D C2|C D E D|C4|]', 'd r m', 66) + rex('sol-03b', 'sv', 'M:4/4\nL:1/4\nK:D\nD E F2|E D E F|F E D E|D4|]', 'd r m in D', 66)],
+  ['Steps and the chord together', rex('sol-03c', 'sv', 'M:4/4\nL:1/4\nK:C\nC E D C|E G E2|D E C D|C4|]', 'd m r d | m s m', 66) + S1('sol-03s', 'Steps', { key: 'C', lo: 0, hi: 4, leaps: 2, level: 1, oct: 4 }, 5)],
+], [
+  ['re lies between…', ['m and f', 'd and m', 's and l', 't and d\''], 1, 'd r m.'],
+  ['Steps are usually easier to sing than…', ['long notes', 'leaps', 'rests', 'slow notes'], 1, 'Leaps need more care.'],
+  ['In D major, mi is…', ['F♯', 'E', 'G', 'A'], 0, 'D E F♯: mi is F♯.'],
+]),
+L('sol-04', 'fa and so – the first five notes', [
+  ['Five notes', '<p><b>fa</b> sits just above mi – a <b>half step</b> (semitone), the smallest step in the scale. Sing m–f slowly and feel how close they are. Then f–s is a whole step again.</p>' + abc('M:4/4\nL:1/4\nK:C\nC D E F|G F E D|C4|]', 'd r m f s f m r d')],
+  ['Sing the five', rex('sol-04a', 'sv', 'M:4/4\nL:1/4\nK:C\nC D E F|G2 G2|F E D E|C4|]', 'Up to so and home', 72) + rex('sol-04b', 'sv', 'M:4/4\nL:1/4\nK:G\nG A B c|d c B A|G B d B|G4|]', 'Five notes in G', 72) + rex('sol-04c', 'sv', 'M:4/4\nL:1/4\nK:C\nE E F G|G F E D|C C D E|E3/2 D/ D2|]', 'A well-known tune: “Ode to Joy” (Beethoven)', 80)],
+  ['Practice', S1('sol-04s', 'Five-note melody', { key: 'C', lo: 0, hi: 4, leaps: 3, level: 1 }, 6)],
+], [
+  ['The half step in the first five notes is between…', ['d–r', 'r–m', 'm–f', 'f–s'], 2, 'm–f is a semitone.'],
+  ['The hand sign for fa is…', ['a fist with the thumb down', 'a flat hand', 'a fist', 'a pointing finger'], 0, 'Thumb pointing down – fa often leads down to mi.'],
+  ['In G major, fa is…', ['C', 'B', 'D', 'F♯'], 0, 'G A B C: fa is C.'],
+]),
+L('sol-05', 'The whole scale: la, ti, do', [
+  ['Up to the top', '<p><b>la</b> is a whole step above so, <b>ti</b> a whole step above la, and <b>ti–do\'</b> is the second half step. Ti “leans” strongly up to do\' – it wants to resolve.</p>' + abc('M:4/4\nL:1/4\nK:C\nC D E F|G A B c|c B A G|F E D C|]', 'The major scale up and down')],
+  ['Sing the scale', rex('sol-05a', 'sv', 'M:4/4\nL:1/4\nK:C\nC D E F|G A B c|c B A G|F E D C|]', 'Major scale in C', 72) + rex('sol-05b', 'sv', 'M:4/4\nL:1/4\nK:F\nF A c2|c B A G|F G A B|c4|]', 'Up to the top in F', 72) + rex('sol-05c', 'sv', 'M:4/4\nL:1/4\nK:G\nd c B A|G A B c|d B G B|A4|G4|]', 'From so down', 72)],
+  ['Practice', S1('sol-05s', 'Scale melody', { key: 'C', lo: 0, hi: 7, leaps: 2, level: 1 }, 6)],
+], [
+  ['The two half steps of the major scale are…', ['d–r and s–l', 'm–f and t–d\'', 'r–m and l–t', 'f–s and d–r'], 1, 'm–f and t–d\'.'],
+  ['ti leads most strongly to…', ['so', 'la', "do'", 're'], 2, 'The leading note rises to do.'],
+  ['How many different syllables are in the major scale?', ['5', '6', '7', '8'], 2, 'd r m f s l t – seven (do\' repeats do).'],
+]),
+L('sol-06', 'Rhythm: beats and time names', [
+  ['Feeling the beat', '<p>Before you sing a melody at sight, say its rhythm. Many choirs use <b>time names</b>: a crotchet (quarter note) is <b>taa</b>, two quavers are <b>ta-te</b>, a minim is <b>taa-aa</b>, a semibreve is <b>taa-aa-aa-aa</b>, four semiquavers are <b>ta-fa-te-fe</b>. A rest is said silently.</p>' + tbl(['Note', 'Beats in 4/4', 'Time name'], [['semibreve (whole)', '4', 'taa-aa-aa-aa'], ['minim (half)', '2', 'taa-aa'], ['crotchet (quarter)', '1', 'taa'], ['two quavers (eighths)', '½ + ½', 'ta-te'], ['dotted crotchet + quaver', '1½ + ½', 'taa-i te']])],
+  ['Rhythm on one note', '<p>Sing these on <b>do</b> (or clap them with the 🎤 off). Keep the beat steady – tap your foot.</p>' + rex('sol-06a', 'sv', 'M:4/4\nL:1/8\nK:C\nC2 C2 C4|C2 CC C4|CC CC C2 C2|C8|]', 'taa taa taa-aa…', 72) + rex('sol-06b', 'sv', 'M:4/4\nL:1/8\nK:C\nC3 C C2 C2|C2 C2 C4|C3 C CC C2|C8|]', 'Dotted rhythms', 72) + rex('sol-06c', 'sv', 'M:3/4\nL:1/8\nK:C\nC2 C2 C2|C4 C2|CC C2 C2|C6|]', 'In 3/4', 72)],
+  ['Rhythm and melody', S1('sol-06s', 'Rhythm melody', { key: 'C', lo: 0, hi: 4, leaps: 2, level: 2 }, 6)],
+], [
+  ['Two quavers are said…', ['taa', 'ta-te', 'taa-aa', 'ta-fa-te-fe'], 1, 'ta-te.'],
+  ['A minim lasts how many crotchet beats?', ['1', '2', '3', '4'], 1, 'Two beats.'],
+  ['A dotted crotchet lasts…', ['1 beat', '1½ beats', '2 beats', '3 beats'], 1, 'The dot adds half.'],
+]),
+L('sol-07', 'Leaps in the home chord', [
+  ['Jumping safely', '<p>Leaps between the notes of the home chord – <b>d m s d\'</b> – are the backbone of many tunes. Practise them until each one is automatic.</p>' + abc('M:4/4\nL:1/4\nK:C\nC G E c|G C E G|c4|]', 'd s m d\' s d m s d\'')],
+  ['Exercises', rex('sol-07a', 'sv', 'M:4/4\nL:1/4\nK:C\nC E G c|c G E C|C G c G|E4|C4|]', 'Climbing the chord', 72) + rex('sol-07b', 'sv', 'M:4/4\nL:1/4\nK:D\nD F A d|A F D2|D A F A|d4|]', 'Home chord in D', 72) + rex('sol-07c', 'sv', 'M:6/8\nL:1/8\nK:F\nF2 A c2 A|f3 c3|A2 c F2 A|F6|]', 'Home chord in 6/8', 76)],
+  ['Practice', S1('sol-07s', 'Chord leaps', { key: 'G', lo: 0, hi: 7, leaps: 4, level: 2, oct: 4 }, 6)],
+], [
+  ['Which notes form the home chord?', ['d r m', 'd m s', 'r f l', 's t r\''], 1, 'd m s (d\').'],
+  ['From d up to s is a…', ['third', 'fourth', 'fifth', 'sixth'], 2, 'Five notes: d r m f s.'],
+  ["From s up to d' is a…", ['third', 'fourth', 'fifth', 'octave'], 1, 's l t d\' – four notes.'],
+]),
+L('sol-08', 'Below do: s, l, t,', [
+  ['The lower notes', '<p>Many melodies start <b>below</b> do: low <b>s,</b> (so) and low <b>t,</b> (ti) are very common. The upbeat <b>s, – d</b> starts a great many hymns.</p>' + abc('M:4/4\nL:1/4\nK:C\nG, A, B, C|D C B, C|]', 's, l, t, d r d t, d')],
+  ['Exercises', rex('sol-08a', 'sv', 'M:4/4\nL:1/4\nK:C\nG, C C D|E D C B,|C D B, G,|C4|]', 'From low so', 72) + rex('sol-08b', 'sv', 'M:4/4\nL:1/4\nK:F\nC F F A|G F E D|C A, B, C|F4|]', 'Low notes in F', 72) + rex('sol-08c', 'sv', 'M:3/4\nL:1/4\nK:G\nD G A|B2 G|A F D|G3|]', 'Low so to do in G (3/4)', 72)],
+  ['Practice', S1('sol-08s', 'Low notes', { key: 'C', lo: -3, hi: 4, leaps: 3, level: 2 }, 6)],
+], [
+  ['s, means…', ['so above do', 'so below do', 'a short so', 'sharp so'], 1, 'The comma marks the lower octave.'],
+  ['A common hymn opening is…', ['t – d', "s, – d", "d' – t", 'f – m'], 1, 'The upbeat s, to d.'],
+  ['t, to d is a…', ['whole step', 'half step', 'leap of a third', 'fifth'], 1, 'The leading note to do: a semitone.'],
+]),
+L('sol-09', 'Skips: re–fa–la', [
+  ['Thirds that are not in the home chord', '<p>The notes <b>r f l</b> make another chord (the chord on re). Skipping between them is a good test of your inner hearing.</p>' + rex('sol-09a', 'sv', 'M:4/4\nL:1/4\nK:C\nD F A F|D2 E2|F A F D|C4|]', 'r f l', 72) + rex('sol-09b', 'sv', 'M:4/4\nL:1/4\nK:C\nC E D F|E G F A|G B A c|c4|]', 'Thirds up the scale', 72) + rex('sol-09c', 'sv', 'M:4/4\nL:1/4\nK:C\nc A B G|A F G E|F D E C|C4|]', 'Thirds down the scale', 72)],
+  ['Practice', S1('sol-09s', 'Thirds', { key: 'F', lo: 0, hi: 7, leaps: 2, level: 2 }, 6)],
+], [
+  ['Which syllables make the chord on re?', ['r f l', 'r m f', 'd m s', 's t r\''], 0, 'r f l.'],
+  ['From r up to f is a…', ['second', 'third', 'fourth', 'fifth'], 1, 'r m f: a third.'],
+  ['Skipping by thirds up the scale goes…', ['d m r f m s…', 'd r m f…', 'd s d\'…', 'd f l…'], 0, 'Up a third, down a step, up a third…'],
+]),
+L('sol-10', 'The chord on so: s, t, r', [
+  ['The dominant', '<p>The chord on <b>so</b> – <b>s t r\'</b> – is the second most important chord. It pulls back to the home chord: <b>t → d\'</b>, <b>r → d</b>. Cadences (endings) are built on this pull.</p>' + rex('sol-10a', 'sv', 'M:4/4\nL:1/4\nK:C\nG B d B|G2 c2|B d B G|c4|]', 's t r\' – d\'', 72) + rex('sol-10b', 'sv', 'M:4/4\nL:1/4\nK:C\nG, B, D B,|C2 E2|D B, G, B,|C4|]', 's, t, r – d (lower)', 72) + rex('sol-10c', 'sv', 'M:4/4\nL:1/4\nK:G\nG d B G|A c A F|G B d c|B A G2|]', 'Home and dominant in G', 72)],
+  ['Practice', S1('sol-10s', 'Dominant', { key: 'C', lo: -3, hi: 5, leaps: 4, level: 2 }, 6)],
+], [
+  ['The chord on so contains…', ['s t r\'', 's l t', 'd m s', 'f l d\''], 0, 's t r\'.'],
+  ['t usually resolves to…', ['l', 's', "d'", 'r'], 2, 'Up to do.'],
+  ['An ending built on the pull from s to d is called a…', ['scale', 'cadence', 'canon', 'chord name'], 1, 'A cadence.'],
+]),
+L('sol-11', 'The chord on fa: f, l, d', [
+  ['The subdominant', '<p>The chord on <b>fa</b> – <b>f l d\'</b> – gives music a warm, “Amen”-like colour. The plagal cadence (f l d\' → d m s) is the sung “A-men”.</p>' + rex('sol-11a', 'sv', 'M:4/4\nL:1/4\nK:C\nF A c A|G E C2|F A c2|c4|]', 'f l d\'', 72) + rex('sol-11b', 'sv', 'M:4/4\nL:1/2\nK:F\nB A|F2|]', 'A-men: f – m, then home to d', 60) + rex('sol-11c', 'sv', 'M:4/4\nL:1/4\nK:G\nG B d B|c e c A|d B G A|G4|]', 'Three chords in G', 72)],
+  ['Practice', S1('sol-11s', 'Three chords', { key: 'G', lo: -3, hi: 5, leaps: 4, level: 2 }, 6)],
+], [
+  ['The chord on fa contains…', ['f l d\'', 'f s l', 's t r\'', 'd m s'], 0, 'f l d\'.'],
+  ['The sung “Amen” at the end of a hymn is usually a…', ['perfect cadence', 'plagal cadence', 'scale', 'canon'], 1, 'Chord on fa to chord on do.'],
+  ['The three main chords are built on…', ['d, r, m', 'd, f, s', 'r, l, t', 'm, s, t'], 1, 'd, f and s – the primary chords.'],
+]),
+L('sol-12', 'Time: 2/4, 3/4 and 6/8', [
+  ['Simple and compound time', '<p>In <b>2/4, 3/4 and 4/4</b> the beat divides into <b>two</b>. In <b>6/8</b> there are two beats, and each divides into <b>three</b> – it feels like a lilting “1-2-3 4-5-6”. Many hymns are in 3/4 and 6/8.</p>' + rex('sol-12a', 'sv', 'M:2/4\nL:1/8\nK:C\nC2 E2|G2 G2|AG FE|D4|EF ED|C4|]', '2/4', 76) + rex('sol-12b', 'sv', 'M:3/4\nL:1/8\nK:F\nF2 F2 G2|A4 F2|B2 A2 G2|F6|]', '3/4', 76) + rex('sol-12c', 'sv', 'M:6/8\nL:1/8\nK:G\nG2 B d2 B|c2 A F3|G2 B A2 F|G6|]', '6/8', 60)],
+  ['Practice', S1('sol-12s', 'Waltz time', { key: 'F', meter: '3/4', lo: -2, hi: 6, level: 2 }, 4) + S1('sol-12t', 'Six-eight', { key: 'C', meter: '6/8', lo: -2, hi: 5, level: 2 }, 4)],
+], [
+  ['In 6/8 the beats divide into…', ['two', 'three', 'four', 'six'], 1, 'Compound time: groups of three quavers.'],
+  ['How many main beats in a bar of 6/8?', ['2', '3', '6', '8'], 0, 'Two dotted-crotchet beats.'],
+  ['3/4 has…', ['three crotchet beats', 'three quaver beats', 'two beats', 'four beats'], 0, 'Three crotchets.'],
+]),
+L('sol-13', 'Reading tonic sol-fa notation', [
+  ['Sol-fa without a staff', '<p>Many choir copies are printed in <b>tonic sol-fa notation</b>. The key is given at the start (“Doh is G”). Then:</p><ul><li><b>|</b> is a bar line; <b>:</b> separates the beats; <b>.</b> divides a beat into halves (<b>d.r</b> = two quavers); <b>,</b> divides into quarters.</li><li><b>–</b> holds the previous note for another beat; an empty beat is a rest.</li><li><b>d\'</b> is high, <b>d,</b> is low.</li></ul>' + tbl(['Sol-fa', 'Means'], [['| d : r : m : f |', 'four crotchets: do re mi fa'], ['| s : – : – : – |', 'so held for four beats'], ['| d.r : m : s.f : m |', 'quavers d-r, crotchet m, quavers s-f, crotchet m'], ['| d : – : s, : – |', 'two minims: do, low so']])],
+  ['Read and sing', '<p>Each exercise below shows the sol-fa under the notes. Cover the staff with your hand and sing only from the letters – then check.</p>' + rex('sol-13a', 'sv', 'M:4/4\nL:1/4\nK:G\nG A B c|d4|B c d B|G4|]', '| d : r : m : f | s : – : – : – | m : f : s : m | d : – : – : – |', 72) + rex('sol-13b', 'sv', 'M:4/4\nL:1/8\nK:D\nD2 E F G2 F E|D2 A,2 D4|F2 GF E2 D2|D8|]', 'With quavers', 72)],
+  ['Practice', S1('sol-13s', 'Read the letters', { key: 'D', lo: -3, hi: 5, level: 2 }, 6)],
+], [
+  ['In tonic sol-fa, ":" separates…', ['bars', 'beats', 'verses', 'parts'], 1, 'Beats.'],
+  ['"d.r" is…', ['two quavers, do and re', 'do held then re', 'a dotted do', 'do and re together'], 0, 'The dot splits the beat.'],
+  ['"–" means…', ['a rest', 'hold the note', 'go lower', 'a breath'], 1, 'Continue the note.'],
+]),
+L('sol-14', 'Dotted rhythms and ties', [
+  ['Long–short', rex('sol-14a', 'sv', 'M:4/4\nL:1/8\nK:C\nC3 D E2 C2|G3 F E4|D3 E F2 D2|C8|]', 'Dotted crotchets', 72) + rex('sol-14b', 'sv', 'M:3/4\nL:1/8\nK:F\nF3 G A2|c3 B A2|G3 F E2|F6|]', 'Dotted rhythms in 3/4', 72) + rex('sol-14c', 'sv', 'M:4/4\nL:1/8\nK:G\nG2 B2 d3 c|B2 A2 G4|A2 B2 c3 B|A2 F2 G4|]', 'Dotted rhythms in G', 72)],
+  ['Practice', S1('sol-14s', 'Dotted melody', { key: 'G', lo: -2, hi: 6, level: 3 }, 6)],
+], [
+  ['A dotted crotchet followed by a quaver adds up to…', ['1 beat', '1½ beats', '2 beats', '3 beats'], 2, '1½ + ½ = 2.'],
+  ['A tie joins…', ['two different notes', 'two notes of the same pitch', 'two bars of rest', 'two verses'], 1, 'Tied notes are held as one.'],
+  ['In time names a dotted crotchet + quaver is…', ['taa-i te', 'ta-te', 'taa-aa', 'ta-fa'], 0, 'taa-i te.'],
+]),
+L('sol-15', 'Minor keys: la is home', [
+  ['La-based minor', '<p>In tonic sol-fa the <b>minor scale starts on la</b>: <b>l, t, d r m f s l</b>. The syllables stay the same as in the relative major – only the home note changes. A minor uses the same notes as C major, so in A minor do is still C and la is A.</p>' + abc('M:4/4\nL:1/4\nK:Am\nA, B, C D|E F G A|]', 'A natural minor: l, t, d r m f s l')],
+  ['Sing in minor', rex('sol-15a', 'sv', 'M:4/4\nL:1/4\nK:Am\nA, C E C|D B, C A,|E C D B,|A,4|]', 'Home chord of A minor: l, d m', 72) + rex('sol-15b', 'sv', 'M:4/4\nL:1/4\nK:Em\nE F G A|B2 G2|A G F G|E4|]', 'E minor', 72) + rex('sol-15c', 'sv', 'M:3/4\nL:1/4\nK:Dm\nD F A|G2 F|E D E|D3|]', 'D minor in 3/4', 72)],
+  ['Practice', S1('sol-15s', 'Minor melody', { key: 'Am', lo: -1, hi: 5, level: 2, oct: 4 }, 6)],
+], [
+  ['In tonic sol-fa a minor key is based on…', ['do', 'la', 'mi', 'ti'], 1, 'La-based minor.'],
+  ['In A minor, do is…', ['A', 'C', 'E', 'G'], 1, 'A minor shares its notes with C major.'],
+  ['The home chord of a minor key is…', ['d m s', 'l d m', 's t r', 'f l d'], 1, 'l, d m.'],
+]),
+L('sol-16', 'Harmonic minor: se', [
+  ['The raised seventh', '<p>In the <b>harmonic minor</b> the seventh note is raised a half step: <b>so becomes se</b> (G♯ in A minor). Se leans up to la just as ti leans up to do.</p>' + abc('M:4/4\nL:1/4\nK:Am\nA, B, C D|E F ^G A|]', 'A harmonic minor: l, t, d r m f se l')],
+  ['Sing se', rex('sol-16a', 'sv', 'M:4/4\nL:1/4\nK:Am\nA ^G A2|E2 E2|F E ^G2|A4|]', 'l se l – m – f m se l', 72) + rex('sol-16b', 'sv', 'M:4/4\nL:1/4\nK:Dm\nD E F G|A2 ^C2|D F E ^C|D4|]', 'D harmonic minor', 72) + rex('sol-16c', 'sv', 'M:4/4\nL:1/4\nK:Em\nE B ^d B|e2 B2|c B ^d2|e4|]', 'E minor with D♯ (se)', 72)],
+  ['Practice', '<p>These minor melodies may use se near the end.</p>' + S1('sol-16s', 'Minor with se', { key: 'Em', lo: -1, hi: 5, level: 3 }, 5)],
+], [
+  ['In the harmonic minor, so is raised and becomes…', ['si', 'se', 'ta', 'fe'], 1, 'se (often written si in other systems).'],
+  ['In A minor, se is…', ['G', 'G♯', 'F♯', 'A♭'], 1, 'G raised to G♯.'],
+  ['se leads to…', ['so', 'la', 'ti', 'fa'], 1, 'Up a half step to la.'],
+]),
+L('sol-17', 'Chromatic notes: fe (fi) and ta', [
+  ['Sharpened fa', '<p>When a melody moves towards the key of <b>so</b> (the dominant), <b>fa</b> is raised to <b>fe</b> (fi): it becomes the new ti. In C major fe is F♯.</p>' + rex('sol-17a', 'sv', 'M:4/4\nL:1/4\nK:C\nE F ^F G|A G ^F G|E D ^F A|G4|]', 'm f fe s', 72)],
+  ['Flattened ti', '<p>Moving towards the key of <b>fa</b>, <b>ti</b> is lowered to <b>ta</b> (B♭ in C major).</p>' + rex('sol-17b', 'sv', 'M:4/4\nL:1/4\nK:C\nc _B A G|A _B c A|G _B A F|F4|]', 'd\' ta l s', 72) + rex('sol-17c', 'sv', 'M:4/4\nL:1/4\nK:G\nG A B c|^c d e d|c B A =F|G4|]', 'Both chromatic notes in G: fe (C♯) and ta (F♮)', 72)],
+], [
+  ['Raising fa gives…', ['fe (fi)', 'ta', 'se', 'ri'], 0, 'fe/fi.'],
+  ['ta is…', ['raised ti', 'lowered ti', 'raised la', 'lowered la'], 1, 'ti lowered a semitone.'],
+  ['fe usually appears when the music moves towards the key of…', ['re', 'so', 'fa', 'la'], 1, 'The dominant (so).'],
+]),
+L('sol-18', 'A method for sight singing', [
+  ['Five steps', '<ol><li><b>Key</b>: find do from the key signature (last sharp = ti, last flat = fa). Is it major or minor?</li><li><b>Shape</b>: scan the melody – where are the leaps, the highest and lowest notes?</li><li><b>Rhythm</b>: say the time names while tapping the beat.</li><li><b>Pitch</b>: sing d m s d\' to set the key in your ear, then sing slowly on sol-fa.</li><li><b>Music</b>: sing it at speed with words, breathing at the phrase ends.</li></ol>' + tip('The last sharp in a key signature is always ti; the last flat is always fa. So two sharps (F♯, C♯): C♯ is ti, D is do.')],
+  ['Sight-singing workout (major)', S1('sol-18a', 'Major sight-singing', { key: 'D', lo: -3, hi: 7, level: 2 }, 5) + S1('sol-18b', 'More sight-singing', { key: 'Bb', lo: -3, hi: 6, level: 3, oct: 3 }, 5)],
+  ['Sight-singing workout (minor and 3/4, 6/8)', S1('sol-18c', 'Minor sight-singing', { key: 'Dm', lo: -1, hi: 6, level: 2 }, 4) + S1('sol-18d', '3/4 sight-singing', { key: 'G', meter: '3/4', lo: -3, hi: 6, level: 3 }, 4) + S1('sol-18e', '6/8 sight-singing', { key: 'F', meter: '6/8', lo: -3, hi: 5, level: 3 }, 4)],
+], [
+  ['The last sharp of a key signature is…', ['do', 'ti', 'fa', 'so'], 1, 'Then do is the next note up.'],
+  ['The last flat of a key signature is…', ['do', 'ti', 'fa', 'la'], 2, 'Count down four notes to do (or use the second-last flat).'],
+  ['Before singing the pitches you should…', ['sing fast', 'say the rhythm', 'add words', 'sing loudly'], 1, 'Rhythm first.'],
+]),
+L('sol-19', 'Two parts: canons and harmony', [
+  ['Holding your own part', '<p>Singing in a choir means holding your part while others sing something else. A <b>canon</b> (round) is the best start: everyone sings the same tune, entering at different times. Press ▶ Play to hear the tune, then sing it while the app plays it again two bars later (“Sound while I sing” on).</p>' + rex('sol-19a', 'sv', 'M:4/4\nL:1/4\nK:F\nF G A F|F G A F|A B c2|A B c2|]', '“Frère Jacques” (French traditional) – first half', 80) + rex('sol-19b', 'sv', 'M:4/4\nL:1/8\nK:F\ncd cB A2 F2|cd cB A2 F2|F2 C2 F4|F2 C2 F4|]', '“Frère Jacques” – second half', 80)],
+  ['Your part against the piano', '<p>In hymn practice (next lesson) the piano plays the other voices while you sing yours. Start with the Alto or Bass part if you sing those – it trains your independence.</p>'],
+], [
+  ['In a canon, the voices sing…', ['different tunes', 'the same tune, starting at different times', 'only the chords', 'only rhythm'], 1, 'Same tune, staggered entries.'],
+  ['Singing in parts trains…', ['only speed', 'independence', 'only loudness', 'only breathing'], 1, 'Holding your own line.'],
+  ['“Frère Jacques” is a…', ['hymn', 'canon (round)', 'chorale', 'scale'], 1, 'A round.'],
+]),
+L('sol-20', 'Hymns in sol-fa', [
+  ['Your part, in sol-fa', '<p>Choose any NEH or CHC hymn and your voice part. The app works out the key, shows the <b>sol-fa of every note</b>, plays the other parts on piano or organ and checks your singing.</p>' + tip('Look at the first and last notes: most hymns end on do (major) or la (minor) in the soprano.') + ihymn('sv', 'sv sf')],
+], [
+  ['Most major-key hymns end on which syllable in the soprano?', ['do', 'so', 'ti', 're'], 0, 'Usually do.'],
+  ['Minor-key hymns usually end on…', ['do', 'la', 'mi', 'fa'], 1, 'la in la-based minor.'],
+  ['The bass part often ends on…', ['do', 'ti', 're', 'fa'], 0, 'The root of the home chord.'],
+]),
+L('sol-21', 'Fixed do: do is always C', [
+  ['The other system', '<p>In <b>fixed do</b> (used in France, Italy, Spain, Latin America and many conservatoires) the syllables are simply the <b>names of the notes</b>: C = do, D = re, E = mi, F = fa, G = sol, A = la, B = si. They do not change with the key.</p>' + tbl(['Letter', 'C', 'D', 'E', 'F', 'G', 'A', 'B'], [['Fixed do', 'do', 're', 'mi', 'fa', 'sol', 'la', 'si']]) + '<p>Sharps and flats keep the same syllable: F♯ is “fa” (sung as fa, thought of as fa-sharp), B♭ is “si” flat.</p>'],
+  ['Sing in fixed do', rex('sol-21a', 'sf', 'M:4/4\nL:1/4\nK:C\nC D E F|G A B c|]', 'do re mi fa sol la si do', 72) + rex('sol-21b', 'sf', 'M:4/4\nL:1/4\nK:G\nG A B c|d e ^f g|]', 'G major in fixed do: sol la si do re mi fa sol', 72) + rex('sol-21c', 'sf', 'M:4/4\nL:1/4\nK:F\nF G A _B|c d e f|]', 'F major in fixed do', 72)],
+], [
+  ['In fixed do, G is…', ['do', 'sol', 're', 'la'], 1, 'G = sol.'],
+  ['In fixed do, the 7th note name for B is…', ['ti', 'si', 'la', 'te'], 1, 'si.'],
+  ['In fixed do, do in G major is…', ['G', 'C', 'D', 'F'], 1, 'Do is always C.'],
+]),
+L('sol-22', 'Fixed do in every key', [
+  ['Thinking in letters', '<p>Fixed do readers learn the sound of each <b>interval</b> rather than each syllable in a key. The exercises below are in several keys – sing them on fixed-do names.</p>' + rex('sol-22a', 'sf', 'M:4/4\nL:1/4\nK:D\nD F A d|A F D2|]', 'D major chord: re fa la re', 72) + rex('sol-22b', 'sf', 'M:4/4\nL:1/4\nK:Bb\nB, D F B|F D B,2|]', 'B♭ major chord: si re fa si', 72)],
+  ['Practice', S1('sol-22s', 'Fixed-do melody', { key: 'G', lo: -2, hi: 6, level: 2, fixed: true }, 5) + S1('sol-22t', 'Fixed-do melody in F', { key: 'F', lo: -2, hi: 6, level: 2, fixed: true }, 5)],
+], [
+  ['A D major chord in fixed do is…', ['do mi sol', 're fa la', 'sol si re', 'fa la do'], 1, 'D F♯ A = re fa la.'],
+  ['Fixed do trains you to hear…', ['only the key', 'intervals and note names', 'only rhythm', 'only harmony'], 1, 'Note names and intervals.'],
+  ['Which system keeps do on the home note?', ['fixed do', 'movable do', 'both', 'neither'], 1, 'Movable do.'],
+]),
+L('sol-23', 'Daily sight-singing sets', [
+  ['Level 1 – steps and the home chord', S1('sol-23a', 'Level 1', { key: 'C', lo: 0, hi: 5, level: 1 }, 6)],
+  ['Level 2 – leaps and low notes', S1('sol-23b', 'Level 2', { key: 'G', lo: -3, hi: 6, level: 2 }, 6)],
+  ['Level 3 – rhythms and wider range', S1('sol-23c', 'Level 3', { key: 'Eb', lo: -3, hi: 8, level: 3, oct: 4 }, 6) + S1('sol-23d', 'Level 3 minor', { key: 'Gm', lo: -2, hi: 7, level: 3, oct: 4 }, 4)],
+]),
+]});
+})();
+/* ===================== Music School – Violin Course (beginner to intermediate) ===================== */
+(() => {
+const V = (id, title, o, n) => schSight(id, 'vn', n || 5, { bpm: 72, title, ...o });
+schAdd({ id: 'vn', name: 'Violin Course', icon: '🎻', kind: 'inst', inst: 'vn', blurb: 'From holding the violin and bow to 3rd position and hymn playing: open strings, finger patterns, scales, bowing styles and lots of play-along exercises, checked by the microphone, with a tuner.', lessons: [
+L('vn-01', 'Meet the violin', [
+  ['The instrument', '<p>The violin has <b>four strings</b>, tuned in fifths: <b>G D A E</b> from the lowest (thickest) to the highest. The <b>bow</b> is drawn across the strings between the bridge and the fingerboard; the left-hand fingers press the strings to make higher notes.</p><p>Parts to know: scroll and pegs (rough tuning), fingerboard, bridge, f-holes, fine tuners on the tailpiece (small tuning), chin rest. On the bow: tip, frog, hair, screw (to tighten the hair).</p>' + fing('vn', 'G3 D4 A4 E5', 'The four open strings')],
+  ['Holding the violin', '<ul><li>Stand tall, feet a little apart. Place the violin on your <b>left collarbone</b>, the jaw resting lightly on the chin rest. Your head stays straight; do not squeeze.</li><li>The left hand holds the neck lightly, the wrist straight, fingers curved above the strings like a bridge.</li><li>The violin points slightly to the left, roughly level with the floor.</li></ul>'],
+  ['Holding the bow', '<ul><li>Bend the right thumb and place its tip at the frog, against the stick.</li><li>The middle and ring fingers drape over the stick opposite the thumb; the index finger rests on the stick at its first joint; the little finger stands curved on top.</li><li>Keep the hand soft – like holding a small bird. Tighten the hair until a pencil just fits between hair and stick; rub on rosin.</li></ul>' + tip('A tense bow hand makes a scratchy sound. Shake out your hand, then take the hold again.')],
+  ['Tuning', '<p>Tune each open string with the tuner: <b>A</b> first, then D, G and E. Use the fine tuners for small changes; ask a teacher for big changes with the pegs.</p>' + tuner('vn')],
+], [
+  ['The violin strings from lowest to highest are…', ['E A D G', 'G D A E', 'C G D A', 'G C E A'], 1, 'G D A E, tuned in fifths.'],
+  ['The violin rests on your…', ['right shoulder', 'left collarbone', 'chest', 'knee'], 1, 'Left collarbone, jaw on the chin rest.'],
+  ['Small tuning changes are made with…', ['the pegs', 'the fine tuners', 'the bridge', 'the bow screw'], 1, 'Fine tuners.'],
+  ['Before playing, the bow hair needs…', ['water', 'rosin', 'oil', 'nothing'], 1, 'Rosin helps the hair grip the string.'],
+]),
+L('vn-02', 'Open strings and the bow', [
+  ['Straight bows', '<p>Draw the bow <b>parallel to the bridge</b>, halfway between bridge and fingerboard. A down-bow (⊓) pulls the bow towards the tip; an up-bow (V) pushes towards the frog. Let the weight of your arm, not pressure, make the sound.</p>' + rex('vn-02a', 'vn', 'M:4/4\nL:1/4\nK:D\nA4|A4|D4|D4|A2 A2|D2 D2|A A A A|D4|]', 'Long bows on A and D', 60)],
+  ['Changing strings', '<p>Change strings by moving the <b>whole arm</b> – higher for the G string, lower for the E string.</p>' + rex('vn-02b', 'vn', 'M:4/4\nL:1/4\nK:G\nG,2 D2|A2 e2|e2 A2|D2 G,2|]', 'All four strings', 60) + rex('vn-02c', 'vn', 'M:4/4\nL:1/4\nK:D\nA A D D|A A e e|A D A D|A4|]', 'Rhythm on open strings', 72) + rex('vn-02d', 'vn', 'M:3/4\nL:1/4\nK:D\nD A A|D A A|e A D|A3|]', 'Waltz on open strings', 80)],
+  ['Pizzicato', '<p><b>Pizz.</b> means pluck the string with the right index finger (put the bow aside or hold it in the hand). <b>Arco</b> means use the bow again. Pizzicato is great for learning notes without worrying about the bow.</p>'],
+], [
+  ['⊓ is the sign for…', ['up-bow', 'down-bow', 'pizzicato', 'a rest'], 1, '⊓ = down-bow.'],
+  ['V is the sign for…', ['up-bow', 'down-bow', 'vibrato', 'loud'], 0, 'V = up-bow.'],
+  ['The bow should be…', ['slanted', 'parallel to the bridge', 'on the fingerboard', 'on the bridge'], 1, 'Straight, parallel to the bridge.'],
+  ['“Pizz.” means…', ['use the bow', 'pluck the string', 'play loudly', 'slide the finger'], 1, 'Pluck.'],
+]),
+L('vn-03', 'First fingers on the A string', [
+  ['A B C♯ D', '<p>On the <b>A string</b>: 1st finger makes <b>B</b>, 2nd finger (high, close to the 3rd) makes <b>C♯</b>, 3rd finger makes <b>D</b>. Keep fingers down as you add the next one.</p>' + fing('vn', 'A4 B4 C#5 D5', 'A string: 0 1 2 3')],
+  ['Play', rex('vn-03a', 'vn', 'M:4/4\nL:1/4\nK:D\nA B c d|d c B A|A A B B|c c d2|]', 'Up and down the A string', 72) + rex('vn-03b', 'vn', 'M:4/4\nL:1/4\nK:D\nA B c A|B c d2|d c B c|A4|]', 'A string tune', 72) + rex('vn-03c', 'vn', 'M:4/4\nL:1/8\nK:D\nA2 B2 c2 d2|AA BB cc d2|d2 c2 B2 A2|A8|]', 'Two quavers per bow', 80)],
+  ['Practice', V('vn-03s', 'A string', { key: 'D', oct: 4, lo: 4, hi: 7, level: 1 })],
+], [
+  ['On the A string, the 1st finger plays…', ['B', 'C♯', 'D', 'G'], 0, 'B.'],
+  ['The 3rd finger on the A string is…', ['C♯', 'D', 'E', 'B'], 1, 'D.'],
+  ['For C♯ the 2nd finger is placed…', ['close to the 1st (low)', 'close to the 3rd (high)', 'on the bridge', 'on the E string'], 1, 'High 2.'],
+]),
+L('vn-04', 'The D string and the D major scale', [
+  ['D E F♯ G', '<p>The same finger pattern on the <b>D string</b>: 1 = <b>E</b>, high 2 = <b>F♯</b>, 3 = <b>G</b>. With the A string you now have the <b>D major scale</b>.</p>' + fing('vn', 'D4 E4 F#4 G4', 'D string: 0 1 2 3')],
+  ['Play', rex('vn-04a', 'vn', 'M:4/4\nL:1/4\nK:D\nD E F G|A B c d|d c B A|G F E D|]', 'D major scale', 72) + rex('vn-04b', 'vn', 'M:4/4\nL:1/4\nK:D\nF F G A|A G F E|D D E F|F3/2 E/ E2|]', '“Ode to Joy” in D (Beethoven)', 80) + rex('vn-04c', 'vn', 'M:4/4\nL:1/4\nK:D\nD D A A|B B A2|G G F F|E E D2|]', '“Twinkle, Twinkle” (traditional)', 80)],
+  ['Practice', V('vn-04s', 'D major', { key: 'D', oct: 4, lo: 0, hi: 7, level: 1 }, 6)],
+], [
+  ['On the D string, high 2 is…', ['F', 'F♯', 'G', 'E'], 1, 'F♯.'],
+  ['The D major scale uses the strings…', ['G and D', 'D and A', 'A and E', 'G only'], 1, 'D and A.'],
+  ['D major has which sharps?', ['F♯', 'F♯ and C♯', 'C♯ only', 'none'], 1, 'F♯ and C♯.'],
+]),
+L('vn-05', 'Rhythm and bowing patterns', [
+  ['Slurs and détaché', '<p><b>Détaché</b>: one note per bow, smooth and separate. A <b>slur</b> (curved line) means several notes in one bow – change the fingers, not the bow direction.</p>' + rex('vn-05a', 'vn', 'M:4/4\nL:1/8\nK:D\n(DE) (FG) (AB) (cd)|(dc) (BA) (GF) (ED)|D2 F2 A2 d2|d8|]', 'Two notes slurred', 76) + rex('vn-05b', 'vn', 'M:3/4\nL:1/8\nK:D\n(DEF) (GAB)|(cd) (cB) A2|(BA) (GF) E2|D6|]', 'Three in a bow', 72)],
+  ['Rhythms', rex('vn-05c', 'vn', 'M:4/4\nL:1/8\nK:D\nA3 A A2 A2|d3 d d2 d2|A3 B c2 d2|A8|]', 'Dotted rhythm', 76) + rex('vn-05d', 'vn', 'M:6/8\nL:1/8\nK:D\nD2 F A2 F|G2 B d3|c2 A B2 G|A6|]', '6/8 lilt', 60) + V('vn-05s', 'Rhythm', { key: 'D', oct: 4, lo: 0, hi: 7, level: 2 }, 4)],
+], [
+  ['A slur means…', ['separate bows', 'several notes in one bow', 'pluck', 'play louder'], 1, 'One bow, several notes.'],
+  ['Détaché means…', ['smooth separate bows', 'bouncing bow', 'plucking', 'very short notes'], 0, 'Separate, smooth strokes.'],
+  ['6/8 is felt in…', ['two beats', 'three beats', 'six beats only', 'four beats'], 0, 'Two dotted-crotchet beats.'],
+]),
+L('vn-06', 'The G string and G major', [
+  ['G A B C', '<p>On the <b>G string</b>: 1 = <b>A</b>, 2 = <b>B</b> (high), 3 = <b>C</b>. The lowest, richest notes of the violin. Raise the right elbow for the G string.</p>' + fing('vn', 'G3 A3 B3 C4', 'G string: 0 1 2 3')],
+  ['Play', rex('vn-06a', 'vn', 'M:4/4\nL:1/4\nK:G\nG, A, B, C|D E F G|G F E D|C B, A, G,|]', 'G major scale (one octave)', 72) + rex('vn-06b', 'vn', 'M:4/4\nL:1/4\nK:G\nG, B, D G|D B, G,2|A, C E C|D4|]', 'Arpeggio and steps', 72) + rex('vn-06c', 'vn', 'M:3/4\nL:1/4\nK:G\nD G A|B2 G|A F D|G3|]', 'G major waltz', 80)],
+  ['Practice', V('vn-06s', 'G major (low)', { key: 'G', oct: 3, lo: 0, hi: 7, level: 1 }, 6)],
+], [
+  ['The 2nd finger on the G string (high) plays…', ['B♭', 'B', 'C', 'A'], 1, 'B.'],
+  ['G major has…', ['no sharps', 'one sharp (F♯)', 'two sharps', 'one flat'], 1, 'F♯.'],
+  ['For the G string the right elbow is…', ['lower', 'higher', 'the same', 'behind the back'], 1, 'Higher.'],
+]),
+L('vn-07', 'The E string and two octaves', [
+  ['E F♯ G♯ A', '<p>On the <b>E string</b>: 1 = <b>F♯</b>, 2 = <b>G</b> (low) or <b>G♯</b> (high), 3 = <b>A</b>, 4 = <b>B</b>. Now G major can go up two octaves: G string, D string, A string, E string.</p>' + fing('vn', 'E5 F#5 G5 A5 B5', 'E string: 0 1 2 (low) 3 4')],
+  ['Play', rex('vn-07a', 'vn', 'M:4/4\nL:1/8\nK:G\nG,2 A,2 B,2 C2|D2 E2 F2 G2|A2 B2 c2 d2|e2 f2 g4|g2 f2 e2 d2|c2 B2 A2 G2|F2 E2 D2 C2|B,2 A,2 G,4|]', 'G major, two octaves', 80) + rex('vn-07b', 'vn', 'M:4/4\nL:1/4\nK:D\ne f g a|b a g f|e d c d|e4|]', 'E string melody', 72) + rex('vn-07c', 'vn', 'M:4/4\nL:1/4\nK:A\nA B c d|e f g a|a g f e|d c B A|]', 'A major scale', 72)],
+  ['Practice', V('vn-07s', 'High strings', { key: 'A', oct: 4, lo: 0, hi: 9, level: 2 }, 6)],
+], [
+  ['On the E string, the 1st finger plays…', ['F', 'F♯', 'G', 'E♭'], 1, 'F♯.'],
+  ['A major has how many sharps?', ['1', '2', '3', '4'], 2, 'F♯ C♯ G♯.'],
+  ['The 4th finger on the E string plays…', ['A', 'B', 'C', 'G'], 1, 'B – the same as the next string would be if there were one.'],
+]),
+L('vn-08', 'Low 2nd finger: C and F naturals', [
+  ['A new pattern', '<p>When the 2nd finger moves back <b>next to the 1st</b> (low 2) it plays a half step lower: <b>C♮</b> on the A string, <b>F♮</b> on the D and E strings, <b>B♭</b> on the G string. This pattern gives <b>C major</b> and <b>G major on the upper strings</b>.</p>' + fing('vn', 'B4 C5 F4 F5', 'Low 2: C on A, F on D and E')],
+  ['Play', rex('vn-08a', 'vn', 'M:4/4\nL:1/4\nK:C\nC D E F|G A B c|c B A G|F E D C|]', 'C major scale', 72) + rex('vn-08b', 'vn', 'M:4/4\nL:1/4\nK:G\nA B c B|A B c2|d c B A|G4|]', 'Low 2 on the A string (C♮)', 72) + rex('vn-08c', 'vn', 'M:4/4\nL:1/4\nK:C\nE F G F|E D C2|e f g f|e4|]', 'F♮ on D and E strings', 72)],
+  ['Practice', V('vn-08s', 'C major', { key: 'C', oct: 4, lo: 0, hi: 9, level: 2 }, 6)],
+], [
+  ['Low 2 on the A string plays…', ['C♯', 'C♮', 'D', 'B'], 1, 'C natural.'],
+  ['C major has…', ['one sharp', 'no sharps or flats', 'one flat', 'two sharps'], 1, 'None.'],
+  ['In low 2, the 2nd finger touches…', ['the 3rd finger', 'the 1st finger', 'the bridge', 'nothing'], 1, 'It sits next to the 1st.'],
+]),
+L('vn-09', 'Flats: F major and B♭ major', [
+  ['Low 1st finger', '<p>A <b>low 1</b> sits right next to the nut: <b>B♭</b> on the A string, <b>E♭</b> on the D string, <b>F♮</b> on the E string. With low 2 you can play <b>F major</b> and <b>B♭ major</b> – keys used by many hymns.</p>' + fing('vn', 'Bb4 Eb4 F5', 'Low 1: B♭, E♭, F')],
+  ['Play', rex('vn-09a', 'vn', 'M:4/4\nL:1/4\nK:F\nF G A B|c d e f|f e d c|B A G F|]', 'F major scale', 72) + rex('vn-09b', 'vn', 'M:4/4\nL:1/4\nK:Bb\nB, C D E|F G A B|B A G F|E D C B,|]', 'B♭ major scale', 72) + rex('vn-09c', 'vn', 'M:3/4\nL:1/4\nK:F\nc A F|G2 A|B A G|F3|]', 'F major tune', 80)],
+  ['Practice', V('vn-09s', 'F major', { key: 'F', oct: 4, lo: 0, hi: 8, level: 2 }, 4) + V('vn-09t', 'B♭ major', { key: 'Bb', oct: 3, lo: 1, hi: 8, level: 2 }, 4)],
+], [
+  ['B♭ on the A string is played with…', ['low 1', 'high 2', '3', '4'], 0, 'Low 1.'],
+  ['F major has which flat?', ['E♭', 'B♭', 'A♭', 'D♭'], 1, 'B♭.'],
+  ['B♭ major has…', ['one flat', 'two flats', 'three flats', 'no flats'], 1, 'B♭ and E♭.'],
+]),
+L('vn-10', 'The 4th finger and string crossing', [
+  ['Using the little finger', '<p>The <b>4th finger</b> plays the same note as the next open string (on the D string it plays A). Using it avoids a string crossing and gives a smoother sound; it is also needed for trills and in hymns.</p>' + rex('vn-10a', 'vn', 'M:4/4\nL:1/4\nK:D\nD E F G|A2 A2|G F E D|D4|]', 'Use 4 (A) on the D string', 66) + rex('vn-10b', 'vn', 'M:4/4\nL:1/8\nK:G\nG,B,DB, G,B,DB,|A,CEC A,CEC|B,DGD B,DGD|G8|]', 'String crossings', 76)],
+  ['Practice', V('vn-10s', 'Crossing strings', { key: 'G', oct: 3, lo: 0, hi: 11, level: 2, leaps: 4 }, 5)],
+], [
+  ['The 4th finger on the D string plays…', ['G', 'A', 'B', 'E'], 1, 'A – the same as the open A string.'],
+  ['Using the 4th finger can avoid…', ['rests', 'a string crossing', 'tuning', 'slurs'], 1, 'No need to cross to the open string.'],
+  ['When crossing strings, move…', ['only the wrist', 'the whole arm level', 'the violin', 'the head'], 1, 'The arm level changes for each string.'],
+]),
+L('vn-11', 'Dynamics, staccato and accents', [
+  ['Shaping the sound', '<p><b>Loud</b> (f): more arm weight, closer to the bridge, faster bow. <b>Soft</b> (p): lighter, nearer the fingerboard. <b>Staccato</b> (dot): short, stopped bows. <b>Accent</b> (&gt;): a quick bite at the start of the note.</p>' + rex('vn-11a', 'vn', 'M:4/4\nL:1/8\nK:D\n.D.D .E.E .F.F .G.G|.A.A .B.B .A4|.F.F .G.G .E.E .F.F|D8|]', 'Staccato', 80) + rex('vn-11b', 'vn', 'M:4/4\nL:1/4\nK:G\n!f!G B d B|!p!G B d B|!f!c e !p!c A|G4|]', 'Loud and soft', 72)],
+  ['Practice', V('vn-11s', 'Expressive', { key: 'G', oct: 4, lo: -2, hi: 7, level: 3 }, 5)],
+], [
+  ['A dot above a note means…', ['longer', 'staccato (short)', 'accent', 'pause'], 1, 'Staccato.'],
+  ['To play loudly…', ['press very hard', 'use more weight, a faster bow near the bridge', 'play near the scroll', 'use pizzicato'], 1, 'Weight, speed and contact point.'],
+  ['p means…', ['loud', 'soft', 'slow', 'pluck'], 1, 'piano = soft.'],
+]),
+L('vn-12', 'Third position', [
+  ['Shifting', '<p>In <b>3rd position</b> the hand moves up so the 1st finger plays where the 3rd finger was. On the A string: 1 = D, 2 = E, 3 = F♯, 4 = G. Shift by sliding lightly on the finger that is down, keeping the thumb with the hand.</p>' + fing('vn', 'D5 E5 F#5 G5', 'A string, 3rd position: 1 2 3 4')],
+  ['Play', rex('vn-12a', 'vn', 'M:4/4\nL:1/4\nK:D\nA B c d|e f g2|g f e d|c B A2|]', 'Shift up and back on the A string', 60) + rex('vn-12b', 'vn', 'M:4/4\nL:1/4\nK:D\ne f g a|b c\' d\'2|d\' c\' b a|g f e2|]', 'E string in 3rd position (up to D6)', 60)],
+  ['Practice', V('vn-12s', 'Upper notes', { key: 'D', oct: 5, lo: 0, hi: 7, level: 2 }, 4)],
+], [
+  ['In 3rd position on the A string, the 1st finger plays…', ['B', 'C♯', 'D', 'E'], 2, 'D.'],
+  ['When shifting, the thumb…', ['stays behind', 'moves with the hand', 'lifts off', 'presses hard'], 1, 'It travels with the hand.'],
+  ['3rd position is used to…', ['play lower', 'reach higher notes and avoid string changes', 'tune', 'play pizzicato'], 1, 'Higher notes and smoother phrases.'],
+]),
+L('vn-13', 'Vibrato and double stops', [
+  ['Vibrato', '<p><b>Vibrato</b> is a gentle rocking of the finger that makes the note sing. Start slowly: place the 2nd finger, keep the thumb relaxed, and roll the fingertip back and forth from the wrist or arm. Practise on long notes before using it in pieces.</p>' + rex('vn-13a', 'vn', 'M:4/4\nL:1/4\nK:D\nF4|G4|A4|B4|]', 'Long notes for vibrato practice', 50)],
+  ['Double stops', '<p>Two strings at once: let the bow rest evenly on both. Start with an open string plus a finger.</p>' + abc('M:4/4\nL:1/2\nK:D\n[DA] [EA]|[FA] [GA]|[Ae]2|]', 'D string notes with the open A string, then open A and E') + tip('Keep the bow at the same height for both strings and let the arm weight sink in.')],
+], [
+  ['Vibrato is…', ['a fast shift', 'a gentle rocking of the finger', 'plucking', 'bouncing the bow'], 1, 'Rocking the fingertip.'],
+  ['Double stops means…', ['two bows', 'two strings at once', 'two violins', 'a repeated note'], 1, 'Two strings together.'],
+  ['Vibrato is best learned on…', ['fast notes', 'long notes', 'open strings', 'rests'], 1, 'Long notes.'],
+]),
+L('vn-14', 'Scales and arpeggios workout', [
+  ['Scales', rex('vn-14a', 'vn', schScaleEx('G', { oct: 3, octaves: 2, dur: 1 }), 'G major, 2 octaves', 80) + rex('vn-14b', 'vn', schScaleEx('A', { oct: 4, octaves: 1, dur: 2 }), 'A major', 80) + rex('vn-14c', 'vn', schScaleEx('D', { oct: 4, octaves: 1, dur: 1 }), 'D major in quavers', 90) + rex('vn-14d', 'vn', schScaleEx('Bb', { oct: 3, octaves: 1, dur: 2 }), 'B♭ major', 80)],
+  ['Arpeggios', rex('vn-14e', 'vn', schPattern('G', [0, 2, 4, 7, 9, 11, 14, 11, 9, 7, 4, 2, 0], { oct: 3 }), 'G major arpeggio, 2 octaves', 72) + rex('vn-14f', 'vn', schPattern('D', [0, 2, 4, 7, 4, 2, 0]), 'D major arpeggio', 72) + rex('vn-14g', 'vn', schPattern('Am', [0, 2, 4, 7, 4, 2, 0]), 'A minor arpeggio', 72)],
+]),
+L('vn-15', 'Sight-reading sets', [
+  ['Level 1', V('vn-15a', 'Level 1', { key: 'D', oct: 4, lo: 0, hi: 7, level: 1 }, 6)],
+  ['Level 2', V('vn-15b', 'Level 2', { key: 'G', oct: 3, lo: 0, hi: 10, level: 2 }, 6)],
+  ['Level 3', V('vn-15c', 'Level 3', { key: 'A', oct: 4, lo: -2, hi: 9, level: 3 }, 4) + V('vn-15d', 'Level 3 in 6/8', { key: 'F', oct: 4, lo: 0, hi: 8, level: 3, meter: '6/8' }, 4)],
+]),
+L('vn-16', 'Hymns on the violin', [
+  ['Playing hymns', '<p>Violins usually play the <b>Soprano</b> (melody) line; second violins may play the <b>Alto</b>. Choose a hymn, your line and piano or organ behind you. Start at 60–70% speed.</p>' + ihymn('vn')],
+], [
+  ['First violins usually play the…', ['Bass', 'Tenor', 'Soprano line', 'Alto line only'], 2, 'The melody.'],
+  ['Second violins often play the…', ['Alto line', 'Bass line', 'pedal', 'nothing'], 0, 'Alto.'],
+  ['A good practice speed to start a new hymn is…', ['150%', '60–70%', '100% straight away', '200%'], 1, 'Slowly first.'],
+]),
+]});
+})();
+/* ===================== Music School – Cello Course (beginner to intermediate) ===================== */
+(() => {
+const C = (id, title, o, n) => schSight(id, 'vc', n || 5, { bpm: 72, title, clef: 'bass', ...o });
+const B = s => s.replace(/^(K:[^\n]*)$/m, '$1 clef=bass');
+schAdd({ id: 'vc', name: 'Cello Course', icon: '🎻', kind: 'inst', inst: 'vc', blurb: 'The cello from sitting and holding the bow to 4th position and hymn bass lines: open strings, finger patterns and extensions, bass clef reading, scales, bowing and many play-along exercises checked by the microphone.', lessons: [
+L('vc-01', 'Meet the cello', [
+  ['The instrument', '<p>The cello has four strings tuned in fifths: <b>C G D A</b>, from the lowest. It sounds an octave and a fifth below the violin and is written in the <b>bass clef</b>. The <b>endpin</b> (spike) rests on the floor.</p>' + fing('vc', 'C2 G2 D3 A3', 'The four open strings')],
+  ['Sitting and holding', '<ul><li>Sit on the front half of a chair, feet flat. Set the endpin so the C peg is near your left ear and the cello rests against your chest.</li><li>Your knees hold the sides lightly.</li><li>The left hand curves around the neck; the thumb rests behind, opposite the 2nd finger.</li></ul>'],
+  ['The bow hold', '<p>Like the violin bow hold but rounder and heavier: the thumb bent under the stick at the frog, the fingers draped over the stick, the little finger relaxed on the stick. Let the arm weight hang into the string.</p>' + tuner('vc')],
+], [
+  ['The cello strings from lowest are…', ['G D A E', 'C G D A', 'E A D G', 'C F B♭ E♭'], 1, 'C G D A.'],
+  ['Cello music is mostly written in…', ['treble clef', 'bass clef', 'alto clef only', 'tab'], 1, 'Bass clef (tenor clef for high passages).'],
+  ['The spike at the bottom is the…', ['endpin', 'bridge', 'scroll', 'nut'], 0, 'Endpin.'],
+]),
+L('vc-02', 'Open strings and bowing', [
+  ['Long straight bows', '<p>Bow halfway between bridge and fingerboard, parallel to the bridge. Use the whole bow: from the frog to the tip on a down-bow (⊓), back on an up-bow (V).</p>' + rex('vc-02a', 'vc', B('M:4/4\nL:1/4\nK:C\nD,4|D,4|A,4|A,4|D,2 D,2|A,2 A,2|D, D, A, A,|D,4|]'), 'D and A strings', 60) + rex('vc-02b', 'vc', B('M:4/4\nL:1/4\nK:C\nC,,2 G,,2|D,2 A,2|A,2 D,2|G,,2 C,,2|]'), 'All four strings', 60)],
+  ['Rhythms', rex('vc-02c', 'vc', B('M:4/4\nL:1/8\nK:C\nD,2 D,2 D,4|A,2 A,A, A,4|D,2 A,2 D,2 A,2|D,8|]'), 'Rhythm on open strings', 72) + rex('vc-02d', 'vc', B('M:3/4\nL:1/4\nK:C\nG,, D, D,|G,, D, D,|A, D, G,,|C,,3|]'), 'Open-string waltz', 80)],
+], [
+  ['⊓ means…', ['up-bow', 'down-bow', 'pluck', 'slur'], 1, 'Down-bow.'],
+  ['The bow should be…', ['angled', 'parallel to the bridge', 'over the fingerboard', 'on the bridge'], 1, 'Parallel.'],
+  ['The lowest open string is…', ['C', 'G', 'D', 'A'], 0, 'C.'],
+]),
+L('vc-03', 'First position on the D string', [
+  ['D E F♯ G', '<p>On the <b>D string</b>: 1st finger = <b>E</b>, 3rd finger = <b>F♯</b>, 4th finger = <b>G</b>. In the cello\'s first position each finger is a half step apart, so 1–2–3–4 cover E, F, F♯, G.</p>' + fing('vc', 'D3 E3 F#3 G3', 'D string: 0 1 3 4')],
+  ['Play', rex('vc-03a', 'vc', B('M:4/4\nL:1/4\nK:D\nD, E, F, G,|G, F, E, D,|D, E, F, D,|E, F, G,2|]'), 'D string notes', 66) + rex('vc-03b', 'vc', B('M:4/4\nL:1/4\nK:D\nF, F, G, A,|A, G, F, E,|D, D, E, F,|F,3/2 E,/ E,2|]'), '“Ode to Joy” (Beethoven)', 76)],
+  ['Practice', C('vc-03s', 'D string', { key: 'D', oct: 3, lo: 0, hi: 4, level: 1 }, 5)],
+], [
+  ['On the D string, the 1st finger plays…', ['E', 'F', 'F♯', 'G'], 0, 'E.'],
+  ['F♯ on the D string is played with…', ['1', '2', '3', '4'], 2, '3rd finger.'],
+  ['In first position, neighbouring fingers are…', ['a whole step apart', 'a half step apart', 'a third apart', 'touching the same note'], 1, 'Half steps.'],
+]),
+L('vc-04', 'The A string and D major', [
+  ['A B C♯ D', '<p>On the <b>A string</b>: 1 = <b>B</b>, 3 = <b>C♯</b>, 4 = <b>D</b>. With the D string you have the <b>D major scale</b>.</p>' + fing('vc', 'A3 B3 C#4 D4', 'A string: 0 1 3 4')],
+  ['Play', rex('vc-04a', 'vc', B('M:4/4\nL:1/4\nK:D\nD, E, F, G,|A, B, C D|D C B, A,|G, F, E, D,|]'), 'D major scale', 70) + rex('vc-04b', 'vc', B('M:4/4\nL:1/4\nK:D\nD, D, A, A,|B, B, A,2|G, G, F, F,|E, E, D,2|]'), '“Twinkle, Twinkle” (traditional)', 76) + rex('vc-04c', 'vc', B('M:3/4\nL:1/4\nK:D\nA, F, D,|E, F, G,|A, B, A,|D,3|]'), 'D major waltz', 80)],
+  ['Practice', C('vc-04s', 'D major', { key: 'D', oct: 3, lo: 0, hi: 7, level: 1 }, 6)],
+], [
+  ['C♯ on the A string is played with…', ['1', '2', '3', '4'], 2, '3rd finger.'],
+  ['The D major scale on the cello uses…', ['C and G strings', 'D and A strings', 'G and D strings', 'A string only'], 1, 'D and A strings.'],
+  ['The 4th finger on the A string plays…', ['C', 'C♯', 'D', 'E'], 2, 'D.'],
+]),
+L('vc-05', 'The G and C strings: C major', [
+  ['Lower strings', '<p>On the <b>G string</b>: 1 = A, 3 = B, 4 = C. On the <b>C string</b>: 1 = D, 3 = E, 4 = F. Now <b>C major</b> goes over two octaves.</p>' + fing('vc', 'C2 D2 E2 F2 G2 A2 B2 C3', 'C and G strings in first position')],
+  ['Play', rex('vc-05a', 'vc', B('M:4/4\nL:1/4\nK:C\nC,, D,, E,, F,,|G,, A,, B,, C,|C, B,, A,, G,,|F,, E,, D,, C,,|]'), 'C major, low octave', 70) + rex('vc-05b', 'vc', B('M:4/4\nL:1/8\nK:C\nC,,2 D,,2 E,,2 F,,2|G,,2 A,,2 B,,2 C,2|D,2 E,2 F,2 G,2|A,2 B,2 C4|C2 B,2 A,2 G,2|F,2 E,2 D,2 C,2|B,,2 A,,2 G,,2 F,,2|E,,2 D,,2 C,,4|]'), 'C major, two octaves', 80) + rex('vc-05c', 'vc', B('M:4/4\nL:1/4\nK:G\nG,, B,, D, G,|D, B,, G,,2|A,, C, E, C,|D,4|]'), 'G major low', 70)],
+  ['Practice', C('vc-05s', 'Low strings', { key: 'C', oct: 2, lo: 0, hi: 9, level: 2 }, 6)],
+], [
+  ['On the C string, the 4th finger plays…', ['E', 'F', 'G', 'D'], 1, 'F.'],
+  ['On the G string, the 3rd finger plays…', ['A', 'B♭', 'B', 'C'], 2, 'B.'],
+  ['C major needs…', ['no sharps or flats', 'one sharp', 'one flat', 'two sharps'], 0, 'None.'],
+]),
+L('vc-06', 'Bowing: slurs, staccato, dynamics', [
+  ['Bow strokes', '<p><b>Slur</b>: several notes in one bow. <b>Staccato</b>: short, separated. <b>Dynamics</b>: f – more weight and bow speed near the bridge; p – lighter, nearer the fingerboard.</p>' + rex('vc-06a', 'vc', B('M:4/4\nL:1/8\nK:D\n(D,E,) (F,G,) (A,B,) (CD)|(DC) (B,A,) (G,F,) (E,D,)|D,8|]'), 'Slurred pairs', 76) + rex('vc-06b', 'vc', B('M:4/4\nL:1/8\nK:C\n.C,.C, .E,.E, .G,.G, .C2|.G,.G, .E,.E, .C,4|]'), 'Staccato', 80) + rex('vc-06c', 'vc', B('M:3/4\nL:1/8\nK:G\n(G,,B,,D,) (G,B,G,)|(D,B,,G,,) G,,2 z2|]'), 'Three in a bow', 72)],
+  ['Practice', C('vc-06s', 'Bowing', { key: 'G', oct: 2, lo: 0, hi: 9, level: 2 }, 4)],
+], [
+  ['A slur means…', ['one note per bow', 'several notes in one bow', 'pluck', 'shift'], 1, 'One bow.'],
+  ['Staccato means…', ['short, separated', 'long and smooth', 'loud', 'slide'], 0, 'Short.'],
+  ['Playing f (loud) uses…', ['less weight', 'more weight and bow speed', 'only the tip', 'pizzicato'], 1, 'Weight and speed.'],
+]),
+L('vc-07', 'Extensions: F♯ on the D string and more', [
+  ['Stretching', '<p>An <b>extension</b> stretches the hand by a half step so that the fingers cover a whole tone more. <b>Backward extension</b>: the 1st finger reaches back a half step – for example <b>B♭</b> on the A string or <b>E♭</b> on the D string. <b>Forward extension</b>: the 1st finger stays and the other fingers move forward a half step – for example <b>G♯</b> on the D string with the 4th finger. Extensions are needed in keys with several sharps or flats.</p>' + rex('vc-07a', 'vc', B('M:4/4\nL:1/4\nK:A\nA,, B,, C, D,|E, F, G, A,|A, G, F, E,|D, C, B,, A,,|]'), 'A major (extensions on the D and A strings)', 66) + rex('vc-07b', 'vc', B('M:4/4\nL:1/4\nK:F\nF,, G,, A,, B,,|C, D, E, F,|F, E, D, C,|B,, A,, G,, F,,|]'), 'F major (backward extension for B♭)', 66)],
+  ['Practice', C('vc-07s', 'Extensions', { key: 'A', oct: 2, lo: 0, hi: 9, level: 2 }, 4) + C('vc-07t', 'F major', { key: 'F', oct: 2, lo: 0, hi: 9, level: 2 }, 4)],
+], [
+  ['An extension stretches the hand by…', ['a half step', 'an octave', 'a fifth', 'nothing'], 0, 'A half step.'],
+  ['F major has which flat?', ['E♭', 'B♭', 'A♭', 'none'], 1, 'B♭.'],
+  ['A major has…', ['two sharps', 'three sharps', 'one sharp', 'no sharps'], 1, 'F♯ C♯ G♯.'],
+]),
+L('vc-08', 'Fourth position', [
+  ['Moving up', '<p>In <b>4th position</b> the 1st finger plays a fifth above the open string – on the A string that is <b>E</b>; 2 = F, 3 = F♯, 4 = G. The thumb moves to the neck heel. Shift by sliding on the finger, light and relaxed.</p>' + fing('vc', 'E4 F4 F#4 G4', 'A string, 4th position')],
+  ['Play', rex('vc-08a', 'vc', B('M:4/4\nL:1/4\nK:D\nA, B, C D|E F G2|G F E D|C B, A,2|]'), 'Up into 4th position and back', 60) + rex('vc-08b', 'vc', B('M:4/4\nL:1/4\nK:G\nD E F G|A G F E|D C B, A,|G,4|]'), 'G major, top of the A string', 60)],
+], [
+  ['In 4th position, the 1st finger on the A string plays…', ['B', 'D', 'E', 'G'], 2, 'E.'],
+  ['When shifting, keep the hand…', ['tense', 'relaxed, sliding lightly', 'off the string', 'flat'], 1, 'Light and relaxed.'],
+  ['4th position helps to play…', ['lower notes', 'higher notes on one string', 'open strings', 'chords only'], 1, 'Higher notes without crossing strings.'],
+]),
+L('vc-09', 'Scales and arpeggios workout', [
+  ['Scales', rex('vc-09a', 'vc', schScaleEx('C', { oct: 2, octaves: 2, dur: 1, clef: 'bass' }), 'C major, two octaves', 84) + rex('vc-09b', 'vc', schScaleEx('G', { oct: 2, octaves: 2, dur: 1, clef: 'bass' }), 'G major, two octaves', 84) + rex('vc-09c', 'vc', schScaleEx('D', { oct: 3, octaves: 1, dur: 2, clef: 'bass' }), 'D major', 80) + rex('vc-09d', 'vc', schScaleEx('F', { oct: 2, octaves: 1, dur: 2, clef: 'bass' }), 'F major', 80)],
+  ['Arpeggios', rex('vc-09e', 'vc', schPattern('C', [0, 2, 4, 7, 9, 11, 14, 11, 9, 7, 4, 2, 0], { oct: 2, clef: 'bass' }), 'C major arpeggio, 2 octaves', 72) + rex('vc-09f', 'vc', schPattern('G', [0, 2, 4, 7, 4, 2, 0], { oct: 2, clef: 'bass' }), 'G major arpeggio', 72) + rex('vc-09g', 'vc', schPattern('Dm', [0, 2, 4, 7, 4, 2, 0], { oct: 3, clef: 'bass' }), 'D minor arpeggio', 72)],
+]),
+L('vc-10', 'Sight-reading sets', [
+  ['Level 1', C('vc-10a', 'Level 1', { key: 'D', oct: 3, lo: 0, hi: 7, level: 1 }, 6)],
+  ['Level 2', C('vc-10b', 'Level 2', { key: 'C', oct: 2, lo: 0, hi: 11, level: 2 }, 6)],
+  ['Level 3', C('vc-10c', 'Level 3', { key: 'G', oct: 2, lo: 0, hi: 11, level: 3 }, 4) + C('vc-10d', 'Level 3 in 3/4', { key: 'F', oct: 2, lo: 0, hi: 10, level: 3, meter: '3/4' }, 4)],
+]),
+L('vc-11', 'Hymn bass lines', [
+  ['The cello in church music', '<p>The cello usually plays the <b>Bass</b> line of a hymn – the foundation of the harmony – and sometimes the <b>Tenor</b>. Listen to the soprano and stay with the congregation\'s breathing.</p>' + ihymn('vc')],
+], [
+  ['In a hymn, the cello usually plays the…', ['Soprano', 'Alto', 'Bass', 'descant'], 2, 'Bass line.'],
+  ['The bass line is the…', ['melody', 'foundation of the harmony', 'a decoration', 'a rhythm only'], 1, 'Foundation.'],
+  ['The cello may also play the…', ['Tenor line', 'Soprano always', 'nothing', 'drums'], 0, 'Tenor.'],
+]),
+]});
+})();
+/* ===================== Music School – Flute Course (beginner to intermediate) ===================== */
+(() => {
+const F = (id, title, o, n) => schSight(id, 'fl', n || 5, { bpm: 72, title, ...o });
+schAdd({ id: 'fl', name: 'Flute Course', icon: '🪈', kind: 'inst', inst: 'fl', blurb: 'The flute from the first sound on the head joint to the third octave: embouchure, breathing, all fingerings with charts, articulation, scales and many play-along exercises checked by the microphone, plus hymn playing.', lessons: [
+L('fl-01', 'Meet the flute', [
+  ['The instrument', '<p>The flute has three parts: the <b>head joint</b> (with the lip plate and embouchure hole), the <b>body</b> (most of the keys) and the <b>foot joint</b> (keys for the lowest notes). It sounds as written, from middle C (C4) upwards.</p><p>To assemble: twist gently – never press on the keys. Line up the embouchure hole with the first key of the body, and the rod of the foot joint with the middle of the last body key.</p>'],
+  ['The first sound', '<p>Start with the <b>head joint alone</b>. Rest the lip plate against your chin, with the hole under your lower lip, covering about a quarter of it. Keep the lips relaxed, slightly smiling, and blow a narrow stream of air <b>across</b> the hole, as if blowing across a bottle. Say “too” to start each note.</p>' + tip('If you only hear air, roll the head joint slightly in or out and make the lip opening smaller.')],
+  ['Holding the flute', '<ul><li>The flute goes to your <b>right</b>, the left hand nearest your mouth.</li><li>Three points of balance: the chin, the base of the left index finger, and the right thumb under the body (between the 1st and 2nd fingers).</li><li>The right little finger usually rests on the <b>E♭ key</b> – it is pressed for almost every note.</li></ul>' + tuner('fl')],
+], [
+  ['The three parts of the flute are…', ['mouthpiece, bell, valves', 'head joint, body, foot joint', 'neck, body, bell', 'reed, body, bell'], 1, 'Head joint, body, foot joint.'],
+  ['The flute is held to your…', ['left', 'right', 'front', 'chest'], 1, 'To the right.'],
+  ['The right little finger usually presses…', ['the low C key', 'the E♭ key', 'the G♯ key', 'nothing'], 1, 'The E♭ key.'],
+  ['To make the first sound, blow…', ['into the hole', 'across the hole', 'hard and wide', 'through the foot'], 1, 'Across the embouchure hole.'],
+]),
+L('fl-02', 'B, A and G', [
+  ['Left hand notes', '<p><b>B</b>: thumb + 1st finger (and E♭ key). <b>A</b>: add the 2nd finger. <b>G</b>: add the 3rd finger. The charts show the pressed keys filled.</p>' + fing('fl', 'B4 A4 G4', 'B, A, G')],
+  ['Play', rex('fl-02a', 'fl', 'M:4/4\nL:1/4\nK:G\nB A G2|B A G2|G G A A|B A G2|]', '“Hot Cross Buns” (traditional)', 76) + rex('fl-02b', 'fl', 'M:4/4\nL:1/4\nK:G\nB2 B2|A2 A2|G A B A|G4|]', 'Long tones', 66) + rex('fl-02c', 'fl', 'M:3/4\nL:1/4\nK:G\nG A B|A2 G|B A G|G3|]', 'In 3/4', 76)],
+  ['Practice', F('fl-02s', 'B A G', { key: 'G', oct: 4, lo: 0, hi: 2, level: 1 }, 4)],
+], [
+  ['A on the flute uses…', ['thumb + 1', 'thumb + 1 + 2', 'thumb + 1 + 2 + 3', '1 only'], 1, 'Thumb, 1 and 2.'],
+  ['G adds which finger to A?', ['the 3rd', 'the 4th', 'the thumb', 'the little finger'], 0, 'The left 3rd finger.'],
+  ['B uses…', ['thumb + 1', '1 only', 'no fingers', 'all fingers'], 0, 'Thumb and 1.'],
+]),
+L('fl-03', 'C and the upper left hand', [
+  ['C and C♯', '<p><b>C</b> (C5): only the left 1st finger, thumb off. <b>C♯</b>: all fingers off except the E♭ key. These notes are a little unstable – keep the air steady.</p>' + fing('fl', 'C5 C#5', 'C and C♯')],
+  ['Play', rex('fl-03a', 'fl', 'M:4/4\nL:1/4\nK:G\nG A B c|c B A G|B c B A|G4|]', 'G A B C', 72) + rex('fl-03b', 'fl', 'M:4/4\nL:1/4\nK:C\nc B A G|A B c2|c A B G|c4|]', 'Around C', 72)],
+  ['Practice', F('fl-03s', 'Left hand', { key: 'G', oct: 4, lo: 0, hi: 3, level: 1 }, 5)],
+], [
+  ['C5 on the flute is played with…', ['thumb + 1', '1 only (thumb off)', 'all fingers', 'no fingers'], 1, 'First finger only.'],
+  ['C♯5 is played with…', ['all keys', 'only the E♭ key pressed', 'thumb only', '1 and 2'], 1, 'Almost everything open.'],
+  ['From B to C you lift…', ['the thumb', 'the 1st finger', 'the 2nd finger', 'nothing'], 0, 'The thumb comes off.'],
+]),
+L('fl-04', 'The right hand: F, E, D', [
+  ['Adding the right hand', '<p>Keep the left hand down (G), then add the right hand: <b>F</b> = 1st finger, <b>E</b> = 1st + 2nd, <b>D</b> = all three (and lift the little finger off the E♭ key for D).</p>' + fing('fl', 'F4 E4 D4', 'F, E, D')],
+  ['Play', rex('fl-04a', 'fl', 'M:4/4\nL:1/4\nK:C\nG F E D|D E F G|E F G A|G4|]', 'G F E D', 72) + rex('fl-04b', 'fl', 'M:4/4\nL:1/4\nK:C\nE E F G|G F E D|C C D E|E3/2 D/ D2|]', '“Ode to Joy” (Beethoven)', 80) + rex('fl-04c', 'fl', 'M:4/4\nL:1/4\nK:D\nD D A A|B B A2|G G F F|E E D2|]', '“Twinkle, Twinkle” in D', 80)],
+  ['Practice', F('fl-04s', 'Both hands', { key: 'C', oct: 4, lo: 1, hi: 6, level: 1 }, 6)],
+], [
+  ['For D, the right little finger…', ['presses E♭', 'lifts off the E♭ key', 'presses low C', 'presses G♯'], 1, 'D is the one note without the E♭ key.'],
+  ['F uses the right…', ['1st finger', '2nd finger', '3rd finger', 'thumb'], 0, '1st finger.'],
+  ['E uses the right…', ['1st finger', '1st and 2nd fingers', 'all three', 'none'], 1, '1 and 2.'],
+]),
+L('fl-05', 'F♯, B♭ and the keys of G and F', [
+  ['New fingerings', '<p><b>F♯</b>: left hand down, right <b>3rd</b> finger (not the 1st!). <b>B♭</b>: thumb + 1 + right 1st finger (“one and one”), or the thumb B♭ lever. These give <b>G major</b> and <b>F major</b>.</p>' + fing('fl', 'F#4 Bb4', 'F♯ and B♭')],
+  ['Play', rex('fl-05a', 'fl', 'M:4/4\nL:1/4\nK:G\nD E F G|A B c d|d c B A|G F E D|]', 'G major scale', 72) + rex('fl-05b', 'fl', 'M:4/4\nL:1/4\nK:F\nF G A B|c d e f|f e d c|B A G F|]', 'F major scale', 72) + rex('fl-05c', 'fl', 'M:3/4\nL:1/4\nK:F\nc A F|G A B|c B A|F3|]', 'F major tune', 80)],
+  ['Practice', F('fl-05s', 'G major', { key: 'G', oct: 4, lo: -3, hi: 4, level: 2 }, 4) + F('fl-05t', 'F major', { key: 'F', oct: 4, lo: 0, hi: 6, level: 2 }, 4)],
+], [
+  ['F♯ is played with the right…', ['1st finger', '2nd finger', '3rd finger', 'thumb'], 2, 'Right 3rd finger.'],
+  ['“One and one” B♭ means…', ['left 1 + right 1', 'thumb only', 'all fingers', 'left 1 + 2'], 0, 'Left 1st and right 1st (with the thumb).'],
+  ['G major has…', ['F♯', 'B♭', 'C♯', 'nothing'], 0, 'F♯.'],
+]),
+L('fl-06', 'Low C, C♯ and E♭', [
+  ['The foot joint', '<p>For <b>low C</b>, press every key and roll the right little finger onto the <b>C roller</b>; for <b>C♯</b> the C♯ roller; for <b>E♭</b> all fingers down plus the E♭ key. Low notes need a relaxed, slightly downward air stream and a bigger mouth space.</p>' + fing('fl', 'C4 C#4 D4 Eb4', 'Low C, C♯, D and E♭')],
+  ['Play', rex('fl-06a', 'fl', 'M:4/4\nL:1/4\nK:C\nC D E F|G2 C2|E D C D|C4|]', 'Down to low C', 66) + rex('fl-06b', 'fl', 'M:4/4\nL:1/4\nK:C\nC4|D4|_E4|D4|C4|]', 'Low long tones', 56)],
+], [
+  ['Low C is played with…', ['the E♭ key', 'the C roller (foot joint)', 'the thumb only', 'the G♯ key'], 1, 'The foot joint C roller.'],
+  ['Low notes need air that is…', ['fast and narrow', 'relaxed, aimed slightly down', 'very hard', 'none'], 1, 'Relaxed and aimed down.'],
+  ['The lowest note of the standard flute is…', ['D4', 'C4', 'B3', 'G3'], 1, 'C4 (some flutes have a B foot).'],
+]),
+L('fl-07', 'Tonguing, slurs and breathing', [
+  ['Articulation', '<p><b>Tonguing</b>: start each note with “too” (or “doo” for softer). <b>Slurs</b>: tongue only the first note and change fingers while the air keeps flowing. Breathe from low down (the belly expands) at the ends of phrases.</p>' + rex('fl-07a', 'fl', 'M:4/4\nL:1/8\nK:G\nGG AA BB cc|BB AA G4|(GA) (Bc) (dc) (BA)|G8|]', 'Tongued and slurred', 80) + rex('fl-07b', 'fl', 'M:4/4\nL:1/4\nK:G\nG4|A4|B4|c4|B4|A4|G4|]', 'Long tones: steady air', 56)],
+  ['Practice', F('fl-07s', 'Articulation', { key: 'G', oct: 4, lo: -3, hi: 5, level: 2 }, 5)],
+], [
+  ['For a slur you tongue…', ['every note', 'only the first note', 'no notes', 'the last note'], 1, 'Only the first.'],
+  ['A good breath fills…', ['the shoulders', 'low down (the belly expands)', 'only the throat', 'the cheeks'], 1, 'Low breathing.'],
+  ['“Too” is used to…', ['end a note', 'start a note with the tongue', 'change octave', 'make vibrato'], 1, 'Tonguing.'],
+]),
+L('fl-08', 'The second octave', [
+  ['Overblowing', '<p>From <b>E5 to C♯6</b> the fingerings are the same as the low octave; make the lip opening smaller, aim the air a little higher and blow faster. <b>D5</b> and <b>E♭5</b> are special: lift the left 1st finger.</p>' + fing('fl', 'D5 Eb5 E5 F5 G5', 'Second octave: D and E♭ lift the 1st finger')],
+  ['Play', rex('fl-08a', 'fl', 'M:4/4\nL:1/4\nK:G\nG4|g4|A4|a4|]', 'Octave jumps (same fingering)', 60) + rex('fl-08b', 'fl', 'M:4/4\nL:1/4\nK:G\ng a b c\'|d\'4|c\' b a g|g4|]', 'Upper G major', 66) + rex('fl-08c', 'fl', 'M:4/4\nL:1/4\nK:D\nd e f g|a b c\' d\'|d\' c\' b a|g f e d|]', 'D major, second octave', 72)],
+  ['Practice', F('fl-08s', 'Second octave', { key: 'G', oct: 5, lo: 0, hi: 5, level: 2 }, 5)],
+], [
+  ['For the second octave you…', ['use new fingerings for every note', 'mostly keep the fingering and blow faster and narrower', 'press harder on the keys', 'use the foot joint'], 1, 'Same fingering, faster air.'],
+  ['D5 differs from D4 by…', ['lifting the left 1st finger', 'adding the G♯ key', 'removing the thumb', 'nothing'], 0, 'Lift the 1st finger.'],
+  ['The octave above G4 is…', ['G5', 'G3', 'D5', 'C5'], 0, 'G5.'],
+]),
+L('fl-09', 'Into the third octave', [
+  ['High notes', '<p>The third octave uses new fingerings (see the charts). Keep the throat open, support the air from the body, and do not pinch the lips. Start with <b>E6</b> and <b>D6</b>.</p>' + fing('fl', 'D6 E6 F6 G6', 'D6 E6 F6 G6')],
+  ['Play', rex('fl-09a', 'fl', 'M:4/4\nL:1/4\nK:D\na b c\' d\'|e\'4|d\' c\' b a|d\'4|]', 'Up to E6', 60) + rex('fl-09b', 'fl', 'M:4/4\nL:1/4\nK:G\nd\' e\' f\' g\'|g\' f\' e\' d\'|]', 'Up to G6', 56)],
+], [
+  ['High notes need…', ['pinched lips', 'support and an open throat', 'less air', 'a looser embouchure only'], 1, 'Support, open throat.'],
+  ['The third octave uses…', ['the same fingerings', 'new fingerings', 'no keys', 'only the foot joint'], 1, 'Special fingerings.'],
+  ['G6 is…', ['two octaves above G4', 'one octave above G4', 'below G4', 'the same as G5'], 0, 'G4 → G5 → G6.'],
+]),
+L('fl-10', 'Scales and arpeggios workout', [
+  ['Scales', rex('fl-10a', 'fl', schScaleEx('F', { oct: 4, octaves: 2, dur: 1 }), 'F major, 2 octaves', 84) + rex('fl-10b', 'fl', schScaleEx('G', { oct: 4, octaves: 2, dur: 1 }), 'G major, 2 octaves', 84) + rex('fl-10c', 'fl', schScaleEx('D', { oct: 4, octaves: 2, dur: 1 }), 'D major, 2 octaves', 84) + rex('fl-10d', 'fl', schScaleEx('Bb', { oct: 4, octaves: 1, dur: 2 }), 'B♭ major', 80) + rex('fl-10e', 'fl', 'M:4/4\nL:1/8\nK:C\nC^CD^D EF^FG|^GA^AB c4|cB_BA _AG_GF|E_ED_D C4|]', 'Chromatic scale', 72)],
+  ['Arpeggios', rex('fl-10f', 'fl', schPattern('F', [0, 2, 4, 7, 9, 11, 14, 11, 9, 7, 4, 2, 0]), 'F major arpeggio, 2 octaves', 72) + rex('fl-10g', 'fl', schPattern('G', [0, 2, 4, 7, 4, 2, 0]), 'G major arpeggio', 72) + rex('fl-10h', 'fl', schPattern('Dm', [0, 2, 4, 7, 4, 2, 0]), 'D minor arpeggio', 72)],
+]),
+L('fl-11', 'Sight-reading sets', [
+  ['Level 1', F('fl-11a', 'Level 1', { key: 'G', oct: 4, lo: -3, hi: 4, level: 1 }, 6)],
+  ['Level 2', F('fl-11b', 'Level 2', { key: 'F', oct: 4, lo: 0, hi: 9, level: 2 }, 6)],
+  ['Level 3', F('fl-11c', 'Level 3', { key: 'D', oct: 4, lo: 0, hi: 11, level: 3 }, 4) + F('fl-11d', 'Level 3 in 6/8', { key: 'G', oct: 4, lo: 0, hi: 9, level: 3, meter: '6/8' }, 4)],
+]),
+L('fl-12', 'Hymns on the flute', [
+  ['Playing hymns', '<p>The flute plays the <b>Soprano</b> line (often an octave higher for a bright descant effect) or the <b>Alto</b> line. Choose a hymn, the line and piano or organ behind you.</p>' + ihymn('fl')],
+], [
+  ['The flute usually plays the…', ['Bass', 'Soprano or Alto line', 'Tenor', 'pedal'], 1, 'Upper lines.'],
+  ['Playing the melody an octave higher gives…', ['a dull sound', 'a bright descant effect', 'wrong notes', 'the bass'], 1, 'Bright, floating above the choir.'],
+  ['A new hymn is best practised…', ['at full speed', 'slowly first', 'without listening', 'only once'], 1, 'Slowly first.'],
+]),
+]});
+})();
+/* ===================== Music School – Trumpet Course and Trombone Course (beginner to intermediate) ===================== */
+(() => {
+const T = (id, title, o, n) => schSight(id, 'tp', n || 5, { bpm: 72, title, ...o });
+const R = (id, title, o, n) => schSight(id, 'tb', n || 5, { bpm: 72, title, clef: 'bass', ...o });
+const B = s => s.replace(/^(K:[^\n]*)$/m, '$1 clef=bass');
+schAdd({ id: 'tp', name: 'Trumpet Course', icon: '🎺', kind: 'inst', inst: 'tp', blurb: 'The B♭ trumpet from the first buzz to high C: embouchure, breathing, valves with charts for every note, lip slurs, tonguing, scales and many play-along exercises checked by the microphone, plus hymns (transposed for you).', lessons: [
+L('tp-01', 'Meet the trumpet', [
+  ['The instrument', '<p>The trumpet makes its sound from your <b>buzzing lips</b> in the mouthpiece. The three <b>valves</b> lengthen the tubing to give the notes between the natural “bugle” notes. Parts: mouthpiece, lead pipe, valves (1 nearest you), slides (tuning slide, 1st and 3rd valve slides), bell.</p>'],
+  ['Written and sounding', '<p>The usual trumpet is in <b>B♭</b>: when it plays a written C it sounds <b>B♭</b>, a tone lower. Trumpet parts are therefore written a tone higher than the piano or choir. In hymn practice the app does this for you automatically.</p>' + tbl(['Written (trumpet)', 'C', 'D', 'E', 'F', 'G'], [['Sounds (concert)', 'B♭', 'C', 'D', 'E♭', 'F']])],
+  ['Buzzing', '<p>Close the lips as if saying “mmm”, firm the corners and blow – the lips buzz. Then buzz into the <b>mouthpiece alone</b>. Aim for a steady, clear buzz; try sirens from low to high.</p><ul><li>Hold the trumpet with the left hand around the valve casing; the right fingertips rest on the valves, the thumb between the 1st and 2nd valve under the lead pipe.</li><li>Sit or stand tall; breathe low and full.</li></ul>' + tip('Never press the mouthpiece hard against the lips – let the air do the work.') + tuner('tp')],
+], [
+  ['The trumpet\'s sound starts with…', ['a reed', 'buzzing lips', 'the valves', 'blowing across a hole'], 1, 'Buzzing lips.'],
+  ['A B♭ trumpet playing written C sounds…', ['C', 'B♭', 'D', 'F'], 1, 'B♭, a tone lower.'],
+  ['Valve 1 is…', ['nearest the bell', 'nearest the player', 'the middle one', 'on the slide'], 1, 'Nearest you.'],
+]),
+L('tp-02', 'First notes: C, D, E', [
+  ['C D E', '<p><b>C</b> (written C4): open (no valves). <b>D</b>: valves 1 + 3. <b>E</b>: valves 1 + 2. Start each note with the tongue (“too”) and keep the air flowing.</p>' + fing('tp', 'C4 D4 E4', 'C open, D 1+3, E 1+2')],
+  ['Play', rex('tp-02a', 'tp', 'M:4/4\nL:1/4\nK:C\nC4|D4|E4|D4|C4|]', 'Long notes', 56) + rex('tp-02b', 'tp', 'M:4/4\nL:1/4\nK:C\nE D C2|E D C2|C C D D|E D C2|]', '“Hot Cross Buns”', 76) + rex('tp-02c', 'tp', 'M:4/4\nL:1/4\nK:C\nC D E2|E D C2|C E D2|C4|]', 'C D E tune', 72)],
+], [
+  ['Written C4 on the trumpet uses…', ['valve 1', 'no valves (open)', 'valves 1+2', 'valve 2'], 1, 'Open.'],
+  ['D uses…', ['1+2', '1+3', '2', 'open'], 1, '1 and 3.'],
+  ['E uses…', ['1+2', '1', '2+3', 'open'], 0, '1 and 2.'],
+]),
+L('tp-03', 'F and G – five notes', [
+  ['F and G', '<p><b>F</b>: valve 1. <b>G</b>: open – the same fingering as C, but a higher “partial”: tighten the lip corners slightly and use faster air.</p>' + fing('tp', 'F4 G4', 'F = 1, G = open')],
+  ['Play', rex('tp-03a', 'tp', 'M:4/4\nL:1/4\nK:C\nC D E F|G4|G F E D|C4|]', 'Five notes', 72) + rex('tp-03b', 'tp', 'M:4/4\nL:1/4\nK:C\nE E F G|G F E D|C C D E|E3/2 D/ D2|]', '“Ode to Joy” (Beethoven)', 80) + rex('tp-03c', 'tp', 'M:4/4\nL:1/4\nK:C\nC C G G|A A G2|F F E E|D D C2|]', '“Twinkle” (with A = 1+2 – look ahead!)', 76)],
+  ['Practice', T('tp-03s', 'Five notes', { key: 'C', oct: 4, lo: 0, hi: 4, level: 1 }, 5)],
+], [
+  ['F on the trumpet uses…', ['open', '1', '2', '1+2'], 1, 'Valve 1.'],
+  ['C and G both use…', ['valve 1', 'no valves', 'valves 1+3', 'valve 2'], 1, 'Both open – different partials.'],
+  ['To play G instead of C on the same fingering you…', ['press harder', 'use faster air and firmer corners', 'use a different mouthpiece', 'hum'], 1, 'Faster air, firmer corners.'],
+]),
+L('tp-04', 'Lip slurs: the natural notes', [
+  ['The harmonic series', '<p>With one fingering the trumpet can play several notes – the <b>partials</b>. Open: C4, G4, C5, E5, G5. Changing between them with the air and lips (no tongue) is a <b>lip slur</b>. Lip slurs build flexibility and strength – do a few every day.</p>' + rex('tp-04a', 'tp', 'M:4/4\nL:1/4\nK:C\n(C2 G2)|(G2 C2)|(C G c G)|C4|]', 'Open: C G C', 60) + rex('tp-04b', 'tp', 'M:4/4\nL:1/4\nK:C\n(B,2 ^F2)|(^F2 B,2)|(B, ^F B ^F)|B,4|]', 'Valve 2: B F♯ B', 60) + rex('tp-04c', 'tp', 'M:4/4\nL:1/4\nK:C\n(A,2 E2)|(E2 A,2)|(A, E A E)|A,4|]', 'Valves 1+2: A E A', 60)],
+], [
+  ['A lip slur changes notes using…', ['valves', 'air and lips only', 'the tongue', 'the slide'], 1, 'Air and lips.'],
+  ['The open partials include…', ['C G C E G', 'C D E F G', 'D F A', 'B♭ D F'], 0, 'C4 G4 C5 E5 G5.'],
+  ['Lip slurs build…', ['only speed', 'flexibility and strength', 'tuning', 'reading'], 1, 'Flexibility and strength.'],
+]),
+L('tp-05', 'A, B♭, B and C: the C major scale', [
+  ['The upper notes', '<p><b>A</b>: 1+2. <b>B♭</b>: 1. <b>B</b>: 2. <b>C5</b>: open. With these you can play the whole <b>C major scale</b> (it sounds as B♭ major).</p>' + fing('tp', 'A4 Bb4 B4 C5', 'A 1+2, B♭ 1, B 2, C open')],
+  ['Play', rex('tp-05a', 'tp', 'M:4/4\nL:1/4\nK:C\nC D E F|G A B c|c B A G|F E D C|]', 'C major scale', 72) + rex('tp-05b', 'tp', 'M:4/4\nL:1/4\nK:C\nG A B c|c B A G|E G c G|c4|]', 'Up to C', 72) + rex('tp-05c', 'tp', 'M:3/4\nL:1/4\nK:F\nc A F|G A B|c B A|F3|]', 'With B♭', 76)],
+  ['Practice', T('tp-05s', 'C major', { key: 'C', oct: 4, lo: 0, hi: 7, level: 1 }, 6)],
+], [
+  ['B on the trumpet uses…', ['1', '2', '1+2', 'open'], 1, 'Valve 2.'],
+  ['A uses…', ['1+2', '2+3', '1', 'open'], 0, '1 and 2.'],
+  ['The written C major scale sounds in…', ['C major', 'B♭ major', 'D major', 'F major'], 1, 'B♭ major (concert).'],
+]),
+L('tp-06', 'Low notes', [
+  ['Below C', '<p><b>B</b> (B3): 2. <b>B♭</b>: 1. <b>A</b>: 1+2. <b>A♭/G♯</b>: 2+3. <b>G</b>: 1+3. <b>F♯</b>: 1+2+3 (extend the 3rd-valve slide to keep it in tune). Low notes need relaxed lips and plenty of slow, warm air.</p>' + fing('tp', 'B3 Bb3 A3 G3 F#3', 'Low notes')],
+  ['Play', rex('tp-06a', 'tp', 'M:4/4\nL:1/4\nK:C\nC B, A, G,|A, B, C2|C G, C2|]', 'Down to low G', 60) + rex('tp-06b', 'tp', 'M:4/4\nL:1/4\nK:G\nG, A, B, C|D E F G|G F E D|C B, A, G,|]', 'G major scale (low)', 66)],
+  ['Practice', T('tp-06s', 'Low register', { key: 'G', oct: 3, lo: 0, hi: 7, level: 2 }, 4)],
+], [
+  ['Low G uses…', ['1+3', '1+2', '2+3', 'open'], 0, '1 and 3.'],
+  ['F♯ (low) uses…', ['1+2+3', '1+3', '2', 'open'], 0, 'All three valves.'],
+  ['Low notes need…', ['tight lips', 'relaxed lips and slow warm air', 'no air', 'a different mouthpiece'], 1, 'Relaxed, warm air.'],
+]),
+L('tp-07', 'Tonguing and slurs', [
+  ['Articulation', '<p><b>Tongued</b> notes start with “too”; <b>legato</b> with a soft “doo”; <b>slurred</b> notes are not tongued – change valves smoothly while the air flows. <b>Staccato</b> notes are short but still full-toned.</p>' + rex('tp-07a', 'tp', 'M:4/4\nL:1/8\nK:C\nCC DD EE FF|GG FF E4|(CD) (EF) (GF) (ED)|C8|]', 'Tongued and slurred', 80) + rex('tp-07b', 'tp', 'M:4/4\nL:1/8\nK:C\n.C.E.G.E .C.E.G.E|.D.F.A.F .D4|.C.E.G.c .G.E.C2|]', 'Staccato arpeggios', 80)],
+  ['Practice', T('tp-07s', 'Articulation', { key: 'C', oct: 4, lo: -2, hi: 7, level: 2 }, 5)],
+], [
+  ['Slurred notes are…', ['tongued', 'not tongued', 'plucked', 'silent'], 1, 'One tongue at the start only.'],
+  ['“doo” gives…', ['harsh accents', 'a soft legato start', 'staccato', 'a lip slur'], 1, 'Soft legato.'],
+  ['Staccato notes are…', ['short but full', 'long', 'silent', 'slurred'], 0, 'Short and clean.'],
+]),
+L('tp-08', 'F major and G major (written)', [
+  ['New keys', '<p><b>F major</b> uses B♭ (valve 1). <b>G major</b> uses F♯: F♯4 is valve 2. These are common keys for trumpet parts (they sound in E♭ and F major).</p>' + fing('tp', 'F#4 Bb4', 'F♯ = 2, B♭ = 1')],
+  ['Play', rex('tp-08a', 'tp', 'M:4/4\nL:1/4\nK:F\nF G A B|c d e f|f e d c|B A G F|]', 'F major scale', 72) + rex('tp-08b', 'tp', 'M:4/4\nL:1/4\nK:G\nG A B c|d e f g|g f e d|c B A G|]', 'G major scale', 72)],
+  ['Practice', T('tp-08s', 'F major', { key: 'F', oct: 4, lo: 0, hi: 7, level: 2 }, 4) + T('tp-08t', 'G major', { key: 'G', oct: 4, lo: -3, hi: 5, level: 2 }, 4)],
+], [
+  ['F♯4 on the trumpet uses…', ['1', '2', '1+2', 'open'], 1, 'Valve 2.'],
+  ['Written F major sounds in…', ['F', 'E♭', 'G', 'C'], 1, 'E♭ major.'],
+  ['G major has…', ['F♯', 'B♭', 'C♯', 'E♭'], 0, 'F♯.'],
+]),
+L('tp-09', 'Up to high C', [
+  ['The upper register', '<p><b>D5</b>: 1. <b>E5</b>: open. <b>F5</b>: 1. <b>G5</b>: open. <b>A5</b>: 1+2. <b>B5</b>: 2. <b>C6</b>: open. Use more air support (firm belly), firmer lip corners and a slightly smaller aperture – never more mouthpiece pressure.</p>' + fing('tp', 'D5 E5 F5 G5 A5 B5 C6', 'D to high C')],
+  ['Play', rex('tp-09a', 'tp', 'M:4/4\nL:1/4\nK:C\nc d e f|g4|g f e d|c4|]', 'C5 to G5', 66) + rex('tp-09b', 'tp', 'M:4/4\nL:1/4\nK:C\ng a b c\'|c\'4|c\' b a g|c4|]', 'Up to high C', 56) + rex('tp-09c', 'tp', 'M:4/4\nL:1/4\nK:C\n(c2 e2)|(g2 c\'2)|(c\'2 g2)|(e2 c2)|]', 'Open lip slur up to high C', 56)],
+], [
+  ['High notes come from…', ['pressing harder', 'air support and firm lip corners', 'a smaller bell', 'more valves'], 1, 'Support and corners.'],
+  ['E5 uses…', ['1', 'open', '2', '1+2'], 1, 'Open.'],
+  ['C6 uses…', ['open', '1', '1+3', '2'], 0, 'Open.'],
+]),
+L('tp-10', 'Scales and arpeggios workout', [
+  ['Scales', rex('tp-10a', 'tp', schScaleEx('C', { oct: 4, octaves: 1, dur: 2 }), 'C major', 80) + rex('tp-10b', 'tp', schScaleEx('F', { oct: 4, octaves: 1, dur: 2 }), 'F major', 80) + rex('tp-10c', 'tp', schScaleEx('G', { oct: 3, octaves: 2, dur: 1 }), 'G major, 2 octaves', 84) + rex('tp-10d', 'tp', schScaleEx('Bb', { oct: 3, octaves: 1, dur: 2 }), 'B♭ major', 80) + rex('tp-10e', 'tp', schScaleEx('D', { oct: 4, octaves: 1, dur: 2 }), 'D major', 80)],
+  ['Arpeggios and long tones', rex('tp-10f', 'tp', schPattern('C', [0, 2, 4, 7, 9, 11, 14, 11, 9, 7, 4, 2, 0], { oct: 4 }), 'C major arpeggio, 2 octaves', 66) + rex('tp-10g', 'tp', schPattern('F', [0, 2, 4, 7, 4, 2, 0]), 'F major arpeggio', 72) + rex('tp-10h', 'tp', 'M:4/4\nL:1/4\nK:C\nG4|F4|E4|D4|C4|]', 'Long tones – soft to loud and back', 50)],
+]),
+L('tp-11', 'Sight-reading sets', [
+  ['Level 1', T('tp-11a', 'Level 1', { key: 'C', oct: 4, lo: 0, hi: 5, level: 1 }, 6)],
+  ['Level 2', T('tp-11b', 'Level 2', { key: 'F', oct: 4, lo: -2, hi: 7, level: 2 }, 6)],
+  ['Level 3', T('tp-11c', 'Level 3', { key: 'G', oct: 4, lo: -3, hi: 7, level: 3 }, 4) + T('tp-11d', 'Level 3 in 6/8', { key: 'C', oct: 4, lo: -2, hi: 8, level: 3, meter: '6/8' }, 4)],
+]),
+L('tp-12', 'Hymns on the trumpet', [
+  ['Playing hymns', '<p>The trumpet plays the <b>Soprano</b> line to lead the singing, or the <b>Alto</b>. The app writes your part <b>a tone higher</b> (B♭ trumpet) and shows the valves for each note, so you sound together with the piano, organ and choir.</p>' + tip('Play with a full but not harsh sound; in church the trumpet should support the singing, not cover it.') + ihymn('tp')],
+], [
+  ['For a B♭ trumpet, hymn parts are written…', ['as the piano', 'a tone higher', 'an octave lower', 'a fifth higher'], 1, 'A tone higher.'],
+  ['In a hymn the trumpet usually plays the…', ['Bass', 'Soprano line', 'pedal', 'Tenor only'], 1, 'The melody.'],
+  ['The trumpet in church should…', ['cover the singing', 'support the singing', 'play only staccato', 'always play loudly'], 1, 'Support.'],
+]),
+]});
+
+schAdd({ id: 'tb', name: 'Trombone Course', icon: '🎺', kind: 'inst', inst: 'tb', blurb: 'The trombone from the first buzz to the upper register: the seven slide positions with charts, bass clef reading, legato tonguing, lip slurs, scales and many play-along exercises checked by the microphone, plus hymn Tenor and Bass lines.', lessons: [
+L('tb-01', 'Meet the trombone', [
+  ['The instrument', '<p>The trombone uses a <b>slide</b> instead of valves. There are <b>seven positions</b>: 1st with the slide closed, each next position a half step lower, to 7th with the slide almost fully out. It sounds at <b>concert pitch</b> and reads the <b>bass clef</b>.</p>' + fing('tb', 'Bb2 A2 Ab2 G2 Gb2 F2 E2', 'The seven positions (B♭ down to E)')],
+  ['Holding and buzzing', '<ul><li>The <b>left hand</b> holds the weight: thumb around the bell brace, index finger on the mouthpiece receiver, other fingers around the inner slide brace.</li><li>The <b>right hand</b> moves the slide lightly with the thumb, index and middle fingers – like holding a pencil.</li><li>Buzz on the mouthpiece first: relaxed lips, steady air.</li></ul>' + tuner('tb')],
+], [
+  ['The trombone has how many slide positions?', ['3', '5', '7', '9'], 2, 'Seven.'],
+  ['1st position is…', ['slide fully out', 'slide closed', 'halfway', 'with a valve'], 1, 'Closed.'],
+  ['Each position further out is…', ['a half step lower', 'a half step higher', 'an octave lower', 'the same'], 0, 'A half step lower.'],
+  ['The weight of the trombone is held by the…', ['right hand', 'left hand', 'mouth', 'slide'], 1, 'Left hand.'],
+]),
+L('tb-02', 'First notes: B♭ and F', [
+  ['B♭ and F in 1st position', '<p><b>B♭2</b> and <b>F3</b> are both in <b>1st position</b> – different partials. Start with B♭, then lip up to F with faster air.</p>' + fing('tb', 'Bb2 F3', 'Both 1st position')],
+  ['Play', rex('tb-02a', 'tb', B('M:4/4\nL:1/4\nK:Bb\nB,,4|B,,4|F,4|F,4|B,,4|]'), 'Long B♭ and F', 56) + rex('tb-02b', 'tb', B('M:4/4\nL:1/4\nK:Bb\n(B,,2 F,2)|(F,2 B,,2)|B,, B,, F, F,|B,,4|]'), 'Lip slur B♭ – F', 60)],
+], [
+  ['B♭2 is played in…', ['1st position', '4th position', '6th position', '7th position'], 0, '1st.'],
+  ['F3 is played in…', ['1st position', '2nd position', '3rd position', '6th position'], 0, '1st – a higher partial.'],
+  ['Changing between B♭ and F in one position is a…', ['slide change', 'lip slur', 'valve change', 'mute'], 1, 'Lip slur.'],
+]),
+L('tb-03', 'C, D, E♭: five notes of B♭ major', [
+  ['New positions', '<p><b>C3</b>: 6th position. <b>D3</b>: 4th. <b>E♭3</b>: 3rd. With B♭ and F (1st) you have the first five notes of <b>B♭ major</b>.</p>' + fing('tb', 'Bb2 C3 D3 Eb3 F3', 'B♭ 1 · C 6 · D 4 · E♭ 3 · F 1')],
+  ['Play', rex('tb-03a', 'tb', B('M:4/4\nL:1/4\nK:Bb\nB,, C, D, E,|F,4|F, E, D, C,|B,,4|]'), 'Five notes up and down', 66) + rex('tb-03b', 'tb', B('M:4/4\nL:1/4\nK:Bb\nD, D, E, F,|F, E, D, C,|B,, B,, C, D,|D,3/2 C,/ C,2|]'), '“Ode to Joy” (Beethoven)', 76) + rex('tb-03c', 'tb', B('M:4/4\nL:1/4\nK:Bb\nB,, D, F,2|F, D, B,,2|C, E, D, C,|B,,4|]'), 'B♭ chord and steps', 66)],
+  ['Practice', R('tb-03s', 'Five notes', { key: 'Bb', oct: 2, lo: 0, hi: 4, level: 1 }, 5)],
+], [
+  ['C3 is in…', ['1st', '3rd', '4th', '6th position'], 3, '6th.'],
+  ['D3 is in…', ['2nd', '4th', '5th', '7th position'], 1, '4th.'],
+  ['E♭3 is in…', ['3rd position', '1st', '6th', '7th'], 0, '3rd.'],
+]),
+L('tb-04', 'The B♭ major scale', [
+  ['Completing the scale', '<p><b>G3</b>: 4th (or 2nd sharp). <b>A3</b>: 2nd. <b>B♭3</b>: 1st. Now you have the whole <b>B♭ major scale</b>: 1 – 6 – 4 – 3 – 1 – 4 – 2 – 1.</p>' + fing('tb', 'G3 A3 Bb3', 'G 4 · A 2 · B♭ 1')],
+  ['Play', rex('tb-04a', 'tb', B('M:4/4\nL:1/4\nK:Bb\nB,, C, D, E,|F, G, A, B,|B, A, G, F,|E, D, C, B,,|]'), 'B♭ major scale', 66) + rex('tb-04b', 'tb', B('M:3/4\nL:1/4\nK:Bb\nF, D, B,,|C, D, E,|F, G, A,|B,3|]'), 'B♭ major waltz', 76)],
+  ['Practice', R('tb-04s', 'B♭ major', { key: 'Bb', oct: 2, lo: 0, hi: 7, level: 1 }, 6)],
+], [
+  ['A3 is in…', ['1st', '2nd', '3rd', '4th position'], 1, '2nd.'],
+  ['The B♭ scale positions are…', ['1 2 3 4 5 6 7 1', '1 6 4 3 1 4 2 1', '1 1 1 1 1 1 1 1', '7 6 5 4 3 2 1 1'], 1, '1 – 6 – 4 – 3 – 1 – 4 – 2 – 1.'],
+  ['B♭ major has…', ['one flat', 'two flats (B♭, E♭)', 'three flats', 'no flats'], 1, 'B♭ and E♭.'],
+]),
+L('tb-05', 'Legato tonguing', [
+  ['Smooth without smearing', '<p>Because the slide moves continuously, a slur on the trombone would make a <b>glissando</b>. For smooth playing, use a very soft “<b>doo</b>” on each note while moving the slide quickly and exactly in time. Only notes that change partial in the same position can be true lip slurs.</p>' + rex('tb-05a', 'tb', B('M:4/4\nL:1/4\nK:Bb\n(B,, C, D, E,)|(F, E, D, C,)|(B,, D, F, D,)|B,,4|]'), 'Legato tonguing (“doo”)', 66) + rex('tb-05b', 'tb', B('M:4/4\nL:1/8\nK:Bb\n.B,,.B,, .C,.C, .D,.D, .E,.E,|.F,.F, .E,.E, .D,4|]'), 'Staccato', 80)],
+  ['Practice', R('tb-05s', 'Legato', { key: 'Bb', oct: 2, lo: 0, hi: 7, level: 2 }, 5)],
+], [
+  ['Legato on the trombone uses…', ['no tongue at all', 'a soft “doo” tongue', 'a hard “too”', 'the valves'], 1, 'Soft “doo”.'],
+  ['Moving the slide without tonguing makes a…', ['lip slur', 'glissando', 'staccato', 'trill'], 1, 'Glissando.'],
+  ['The slide should move…', ['slowly', 'quickly and exactly in time', 'only on long notes', 'never'], 1, 'Quick and precise.'],
+]),
+L('tb-06', 'Low notes: A, G, F, E', [
+  ['Down the slide', '<p><b>A2</b>: 2nd. <b>A♭2</b>: 3rd. <b>G2</b>: 4th. <b>F2</b>: 6th. <b>E2</b>: 7th (slide almost fully out – stretch the arm). Use lots of relaxed air.</p>' + fing('tb', 'A2 G2 F2 E2', 'A 2 · G 4 · F 6 · E 7')],
+  ['Play', rex('tb-06a', 'tb', B('M:4/4\nL:1/4\nK:F\nF,, G,, A,, B,,|C, D, E, F,|F, E, D, C,|B,, A,, G,, F,,|]'), 'F major scale (low)', 66) + rex('tb-06b', 'tb', B('M:4/4\nL:1/4\nK:C\nC, B,, A,, G,,|F,, E,, F,, G,,|C,4|]'), 'Down to low E', 60)],
+  ['Practice', R('tb-06s', 'Low register', { key: 'F', oct: 2, lo: 0, hi: 7, level: 2 }, 4)],
+], [
+  ['E2 is in…', ['5th', '6th', '7th', '1st position'], 2, '7th.'],
+  ['F2 is in…', ['6th position', '1st', '3rd', '4th'], 0, '6th.'],
+  ['F major has which flat?', ['E♭', 'B♭', 'A♭', 'none'], 1, 'B♭.'],
+]),
+L('tb-07', 'The upper register and E♭ major', [
+  ['Higher notes', '<p><b>C4</b>: 3rd. <b>D4</b>: 1st (or 4th). <b>E♭4</b>: 3rd. <b>F4</b>: 1st. Higher partials lie closer together, so the same position gives several notes – listen carefully. Support the air; do not press.</p>' + fing('tb', 'C4 D4 Eb4 F4', 'C 3 · D 1 · E♭ 3 · F 1')],
+  ['Play', rex('tb-07a', 'tb', B('M:4/4\nL:1/4\nK:Eb\nE, F, G, A,|B, C D E|E D C B,|A, G, F, E,|]'), 'E♭ major scale', 66) + rex('tb-07b', 'tb', B('M:4/4\nL:1/4\nK:Bb\nB, C D E|F4|F E D C|B,4|]'), 'Up to F4', 60)],
+  ['Practice', R('tb-07s', 'Upper register', { key: 'Eb', oct: 3, lo: 0, hi: 7, level: 2 }, 4)],
+], [
+  ['F4 is in…', ['1st position', '3rd', '6th', '7th'], 0, '1st.'],
+  ['E♭ major has…', ['two flats', 'three flats', 'one flat', 'four flats'], 1, 'B♭ E♭ A♭.'],
+  ['High partials are…', ['far apart', 'close together', 'impossible', 'all in 7th position'], 1, 'Closer together.'],
+]),
+L('tb-08', 'Scales and arpeggios workout', [
+  ['Scales', rex('tb-08a', 'tb', schScaleEx('Bb', { oct: 2, octaves: 2, dur: 1, clef: 'bass' }), 'B♭ major, 2 octaves', 80) + rex('tb-08b', 'tb', schScaleEx('F', { oct: 2, octaves: 1, dur: 2, clef: 'bass' }), 'F major', 76) + rex('tb-08c', 'tb', schScaleEx('Eb', { oct: 3, octaves: 1, dur: 2, clef: 'bass' }), 'E♭ major', 76) + rex('tb-08d', 'tb', schScaleEx('C', { oct: 3, octaves: 1, dur: 2, clef: 'bass' }), 'C major', 76)],
+  ['Arpeggios and lip slurs', rex('tb-08e', 'tb', schPattern('Bb', [0, 2, 4, 7, 9, 11, 14, 11, 9, 7, 4, 2, 0], { oct: 2, clef: 'bass' }), 'B♭ major arpeggio, 2 octaves', 66) + rex('tb-08f', 'tb', B('M:4/4\nL:1/4\nK:C\n(_B,,2 F,2)|(_B,2 F,2)|(=A,,2 E,2)|(=A,2 E,2)|]'), 'Lip slurs in 1st and 2nd position', 56)],
+]),
+L('tb-09', 'Sight-reading sets', [
+  ['Level 1', R('tb-09a', 'Level 1', { key: 'Bb', oct: 2, lo: 0, hi: 5, level: 1 }, 6)],
+  ['Level 2', R('tb-09b', 'Level 2', { key: 'F', oct: 2, lo: 0, hi: 9, level: 2 }, 6)],
+  ['Level 3', R('tb-09c', 'Level 3', { key: 'Eb', oct: 2, lo: 3, hi: 11, level: 3 }, 4) + R('tb-09d', 'Level 3 in 3/4', { key: 'Bb', oct: 2, lo: 0, hi: 10, level: 3, meter: '3/4' }, 4)],
+]),
+L('tb-10', 'Hymns on the trombone', [
+  ['Tenor and Bass lines', '<p>Trombones play the <b>Tenor</b> or <b>Bass</b> line of hymns, in the bass clef at concert pitch – exactly as written in the hymn book. Blend with the congregation and keep long notes full to the end.</p>' + ihymn('tb')],
+], [
+  ['Trombones in hymns usually play the…', ['Soprano', 'Tenor or Bass', 'descant', 'Alto only'], 1, 'Lower parts.'],
+  ['The trombone reads…', ['transposed', 'at concert pitch in the bass clef', 'only treble clef', 'tab'], 1, 'Concert pitch, bass clef.'],
+  ['Long notes in hymns should be…', ['cut short', 'full to the end', 'louder at the end', 'tongued twice'], 1, 'Full to the end.'],
+]),
+]});
+})();
+/* ===================== Music School – Piano and Organ Course (beginner to intermediate) ===================== */
+(() => {
+const RH = (id, title, o, n) => schSight(id, 'pn', n || 4, { bpm: 66, title, ...o });
+const LH = (id, title, o, n) => schSight(id, 'pn', n || 4, { bpm: 66, title, clef: 'bass', ...o });
+const PD = (id, title, o, n) => schSight(id, 'og', n || 4, { bpm: 60, title, clef: 'bass', ...o });
+schAdd({ id: 'pn', name: 'Piano and Organ Course', icon: '🎹', kind: 'inst', inst: 'pn', blurb: 'Keyboard from the first finger numbers to playing hymns for the congregation: reading both clefs, hands together, chords and accompaniment, scales, pedalling, organ touch, registration and pedal playing. Exercises light up the keys and are checked by a MIDI keyboard (every note and chord) or the microphone (single notes).', lessons: [
+L('pn-01', 'The keyboard and finger numbers', [
+  ['Finding your way', '<p>The keys repeat in groups: <b>two black keys</b> and <b>three black keys</b>. <b>C</b> is the white key just left of each group of two black keys. The C nearest the middle of the piano is <b>middle C</b> (C4). The white keys are named <b>C D E F G A B</b>, then C again.</p>' + fing('pn', 'C4', 'Middle C')],
+  ['Finger numbers', '<p>Both hands use the same numbers: <b>1 = thumb</b>, 2 = index, 3 = middle, 4 = ring, 5 = little finger. Fingering numbers above or below the notes tell you which finger to use.</p>' + tip('Curve the fingers as if holding a ball; play on the finger tips; keep the wrist level with the keys.')],
+  ['Connecting a MIDI keyboard', '<p>A digital piano or keyboard with USB or Bluetooth MIDI can be connected to this device. Then <b>🎤 Check me</b> listens to the keyboard itself and checks <b>every note and chord exactly</b>. Without MIDI the microphone checks single notes (it cannot reliably hear chords).</p>'],
+], [
+  ['C is the white key just to the left of…', ['three black keys', 'two black keys', 'any black key', 'E'], 1, 'The group of two.'],
+  ['Finger 1 is the…', ['little finger', 'thumb', 'index finger', 'middle finger'], 1, 'Thumb.'],
+  ['Middle C is…', ['C2', 'C4', 'C6', 'the lowest C'], 1, 'C4.'],
+]),
+L('pn-02', 'Right hand in C position', [
+  ['C position', '<p>Put the <b>right thumb on middle C</b>, the other fingers on D E F G. Each finger plays one key. Play slowly, every note even.</p>' + fing('pn', 'C4 D4 E4 F4 G4', 'Right hand: C D E F G = fingers 1 2 3 4 5')],
+  ['Play', rex('pn-02a', 'pn', 'M:4/4\nL:1/4\nK:C\n!1!C !2!D !3!E !4!F|!5!G4|G F E D|C4|]', 'Up and down', 66) + rex('pn-02b', 'pn', 'M:4/4\nL:1/4\nK:C\nE E F G|G F E D|C C D E|E3/2 D/ D2|]', '“Ode to Joy” (Beethoven)', 76) + rex('pn-02c', 'pn', 'M:4/4\nL:1/4\nK:C\nE D C D|E E E2|D D D2|E G G2|]', '“Mary Had a Little Lamb” (traditional)', 80)],
+  ['Practice', RH('pn-02s', 'Right hand', { key: 'C', oct: 4, lo: 0, hi: 4, level: 1 }, 5)],
+], [
+  ['In C position the right thumb plays…', ['G', 'middle C', 'F', 'E'], 1, 'Middle C.'],
+  ['Finger 5 of the right hand plays…', ['C', 'E', 'G', 'A'], 2, 'G.'],
+  ['To play evenly, play…', ['on flat fingers', 'on the finger tips with curved fingers', 'with the wrist low', 'with one finger only'], 1, 'Curved fingers, tips.'],
+]),
+L('pn-03', 'Left hand and the bass clef', [
+  ['Left hand C position', '<p>The left hand plays from the <b>bass clef</b>. Put the <b>left little finger (5)</b> on the C below middle C (C3) and fingers 4 3 2 1 on D E F G.</p>' + fing('pn', 'C3 D3 E3 F3 G3', 'Left hand: C D E F G = fingers 5 4 3 2 1')],
+  ['Play', rex('pn-03a', 'pn', 'M:4/4\nL:1/4\nK:C clef=bass\nC, D, E, F,|G,4|G, F, E, D,|C,4|]', 'Up and down', 66) + rex('pn-03b', 'pn', 'M:4/4\nL:1/4\nK:C clef=bass\nC, E, G, E,|C,2 G,2|F, E, D, E,|C,4|]', 'Skips', 66)],
+  ['Practice', LH('pn-03s', 'Left hand', { key: 'C', oct: 3, lo: 0, hi: 4, level: 1 }, 5)],
+], [
+  ['The left hand mostly reads the…', ['treble clef', 'bass clef', 'alto clef', 'tab'], 1, 'Bass clef.'],
+  ['In left-hand C position, finger 5 plays…', ['G', 'C', 'E', 'D'], 1, 'C.'],
+  ['The left thumb in C position plays…', ['C', 'E', 'G', 'F'], 2, 'G.'],
+]),
+L('pn-04', 'Hands together', [
+  ['Both staves', '<p>Piano music uses a <b>grand staff</b>: treble clef for the right hand, bass clef for the left, joined by a brace. Read upwards like a chord: first the left-hand note, then the right.</p>' + pnEx('pn-04a', 'C4:4 D4:4 E4:4 F4:4 G4:1', 'C3:1 C3:1', 'Right hand moves, left hand holds C', { bpm: 60 }) + pnEx('pn-04b', 'E4:4 D4:4 C4:2 E4:4 D4:4 C4:2', 'C3:2 G2:2 C3:2 G2:2', 'Two hands, steady beat', { bpm: 66 }) + pnEx('pn-04c', 'C4:4 E4:4 G4:2 G4:4 E4:4 C4:2', '[C3,G3]:1 [C3,G3]:1', 'Melody over a held fifth', { bpm: 66 })],
+  ['Hands alternating', pnEx('pn-04d', 'r:2 E4:4 F4:4 G4:1', 'C3:4 D3:4 r:2 r:1', 'Left then right', { bpm: 60 })],
+], [
+  ['The grand staff joins…', ['two treble clefs', 'treble and bass clefs', 'two bass clefs', 'three staves'], 1, 'Treble and bass.'],
+  ['Notes lined up vertically are played…', ['one after another', 'together', 'never', 'only with the pedal'], 1, 'Together.'],
+  ['A good way to learn hands together is…', ['fast at once', 'each hand alone first, then slowly together', 'only the left hand', 'without looking'], 1, 'Separately, then slowly together.'],
+]),
+L('pn-05', 'G position and new keys', [
+  ['Moving the hand', '<p>In <b>G position</b> the right thumb is on G4 and the fingers cover G A B C D; the left little finger on G2 covers G A B C D. Music in G major uses <b>F♯</b> (a black key).</p>' + rex('pn-05a', 'pn', 'M:4/4\nL:1/4\nK:G\nG A B c|d4|d c B A|G4|]', 'Right hand G position', 66) + rex('pn-05b', 'pn', 'M:4/4\nL:1/4\nK:G clef=bass\nG,, A,, B,, C,|D,4|D, C, B,, A,,|G,,4|]', 'Left hand G position', 66) + pnEx('pn-05c', 'B4:4 A4:4 G4:2 B4:4 A4:4 G4:2', 'G3:2 D3:2 G2:1', 'Hands together in G', { bpm: 66, keySig: '1s' })],
+  ['Practice', RH('pn-05s', 'G position', { key: 'G', oct: 4, lo: 0, hi: 4, level: 1 }, 3) + LH('pn-05t', 'G position left', { key: 'G', oct: 2, lo: 0, hi: 4, level: 1 }, 3)],
+], [
+  ['In G position the right thumb is on…', ['C', 'G', 'D', 'F♯'], 1, 'G.'],
+  ['G major uses…', ['F♯', 'B♭', 'C♯', 'no black keys'], 0, 'F♯.'],
+  ['In G position the left little finger plays…', ['G', 'D', 'C', 'B'], 0, 'G.'],
+]),
+L('pn-06', 'Chords: I, IV and V', [
+  ['Three chords', '<p>Most hymns and songs use three main chords. In C major: <b>I = C E G</b>, <b>IV = F A C</b>, <b>V = G B D</b> (often <b>V7 = G B D F</b>). Play them as block chords with the left hand, keeping the fingers close: C–E–G, then C–F–A (IV) and B–F–G or B–D–G (V7/V).</p>' + rex('pn-06a', 'pn', 'M:4/4\nL:1/1\nK:C clef=bass\n[C,E,G,]|[C,F,A,]|[C,E,G,]|[B,,D,G,]|[C,E,G,]|]', 'I – IV – I – V – I (left hand)', 60) + rex('pn-06b', 'pn', 'M:4/4\nL:1/1\nK:C\n[CEG]|[CFA]|[B,DG]|[CEG]|]', 'Right hand chords', 60)],
+  ['Melody with chords', pnEx('pn-06c', 'E4:4 E4:4 F4:4 G4:4 G4:4 F4:4 E4:4 D4:4 C4:4 C4:4 D4:4 E4:4 D4:2. r:4', '[C3,E3,G3]:1 [B2,D3,G3]:1 [C3,E3,G3]:1 [B2,D3,G3]:1', '“Ode to Joy” with chords', { bpm: 72 })],
+], [
+  ['In C major, chord IV is…', ['C E G', 'F A C', 'G B D', 'D F A'], 1, 'F A C.'],
+  ['Chord V in C major is…', ['G B D', 'E G B', 'A C E', 'F A C'], 0, 'G B D.'],
+  ['V7 adds which note to V in C major?', ['E', 'F', 'A', 'C'], 1, 'F – the seventh.'],
+]),
+L('pn-07', 'Accompaniment patterns', [
+  ['Making chords move', '<p>Instead of block chords, the left hand can play <b>broken chords</b> or an <b>Alberti bass</b> (low–high–middle–high). These patterns support a melody without covering it.</p>' + pnEx('pn-07a', 'E4:2 D4:2 C4:1', 'C3:8 G3:8 E3:8 G3:8 B2:8 G3:8 D3:8 G3:8 C3:8 G3:8 E3:8 G3:8 C3:2', 'Alberti bass', { bpm: 60 }) + pnEx('pn-07b', 'G4:2. A4:4 G4:2 F4:2 E4:1', 'C3:4 [E3,G3]:4 [E3,G3]:4 r:4 B2:4 [D3,G3]:4 [D3,G3]:4 r:4 C3:4 [E3,G3]:4 [E3,G3]:4 r:4', 'Bass – chord – chord (“oom-pah-pah” in 4)', { bpm: 72 })],
+  ['Waltz', pnEx('pn-07c', 'E4:2. G4:2. F4:2. D4:2. C4:2.', 'C3:4 [E3,G3]:4 [E3,G3]:4 C3:4 [E3,G3]:4 [E3,G3]:4 G2:4 [D3,F3]:4 [D3,F3]:4 G2:4 [B2,F3]:4 [B2,F3]:4 C3:2.', 'Waltz accompaniment (3/4)', { bpm: 84, meter: '3/4' })],
+], [
+  ['An Alberti bass pattern is…', ['low–high–middle–high', 'all notes together', 'one long note', 'only octaves'], 0, 'Low, high, middle, high.'],
+  ['A waltz bass in 3/4 is usually…', ['bass – chord – chord', 'chord – chord – chord – chord', 'one note per bar', 'no bass'], 0, 'Oom-pah-pah.'],
+  ['Accompaniment should…', ['cover the melody', 'support the melody', 'be louder than the melody', 'stop on every beat'], 1, 'Support.'],
+]),
+L('pn-08', 'Scales with the thumb under', [
+  ['Fingering for scales', '<p>To play more than five notes the <b>thumb passes under</b> the hand. C major, right hand up: <b>1 2 3 1 2 3 4 5</b> (thumb under after E). Left hand up: <b>5 4 3 2 1 3 2 1</b> (3rd finger crosses over after G). G major uses the same fingering; F major right hand uses <b>1 2 3 4 1 2 3 4</b>.</p>' + rex('pn-08a', 'pn', 'M:4/4\nL:1/4\nK:C\n!1!C !2!D !3!E !1!F|!2!G !3!A !4!B !5!c|c B A G|F E D C|]', 'C major, right hand', 72) + rex('pn-08b', 'pn', 'M:4/4\nL:1/4\nK:C clef=bass\n!5!C, !4!D, !3!E, !2!F,|!1!G, !3!A, !2!B, !1!C|C B, A, G,|F, E, D, C,|]', 'C major, left hand', 72) + pnEx('pn-08c', 'C4:4 D4:4 E4:4 F4:4 G4:4 A4:4 B4:4 C5:4', 'C3:4 D3:4 E3:4 F3:4 G3:4 A3:4 B3:4 C4:4', 'C major, hands together', { bpm: 60 })],
+  ['More scales', rex('pn-08d', 'pn', schScaleEx('G', { oct: 4, octaves: 1, dur: 2 }), 'G major, right hand', 72) + rex('pn-08e', 'pn', schScaleEx('F', { oct: 4, octaves: 1, dur: 2 }), 'F major, right hand', 72) + rex('pn-08f', 'pn', schScaleEx('D', { oct: 4, octaves: 1, dur: 2 }), 'D major, right hand', 72) + rex('pn-08g', 'pn', schScaleEx('Am', { oct: 4, octaves: 1, dur: 2 }), 'A natural minor, right hand', 72)],
+], [
+  ['In the C major scale (RH up), the thumb passes under after…', ['D', 'E', 'G', 'B'], 1, '1 2 3 – thumb on F.'],
+  ['C major LH up is fingered…', ['1 2 3 4 5 1 2 3', '5 4 3 2 1 3 2 1', '1 2 3 1 2 3 4 5', '5 4 3 2 1 2 3 4'], 1, '5 4 3 2 1 3 2 1.'],
+  ['F major RH is fingered…', ['1 2 3 1 2 3 4 5', '1 2 3 4 1 2 3 4', '5 4 3 2 1', '1 1 1 1'], 1, 'Thumb on C – after B♭.'],
+]),
+L('pn-09', 'The sustain pedal (piano)', [
+  ['Legato pedalling', '<p>The right pedal (sustain) holds the sound after you lift the keys. For hymns use <b>legato (syncopated) pedalling</b>: play the new chord, then quickly <b>lift and press the pedal again</b> just after it – so the old chord is cleared but there is no gap.</p>' + pnEx('pn-09a', '[E4,G4,C5]:2 [F4,A4,C5]:2 [D4,G4,B4]:2 [E4,G4,C5]:2', 'C3:2 F2:2 G2:2 C3:2', 'Change the pedal with each chord', { bpm: 56 })],
+], [
+  ['Legato pedalling means…', ['pedal down the whole piece', 'change the pedal just after each new chord', 'never use the pedal', 'pedal only on rests'], 1, 'Up–down just after the chord.'],
+  ['The sustain pedal is the…', ['left pedal', 'right pedal', 'middle pedal', 'volume knob'], 1, 'Right pedal.'],
+  ['Keeping the pedal down through different chords makes…', ['a clear sound', 'a blurred sound', 'silence', 'staccato'], 1, 'Blurring.'],
+]),
+L('pn-10', 'Reading a hymn score (four parts)', [
+  ['SATB on two staves', '<p>Hymn books print <b>Soprano and Alto</b> on the treble staff (stems up = Soprano, down = Alto) and <b>Tenor and Bass</b> on the bass staff (stems up = Tenor, down = Bass). On the piano: <b>right hand plays S + A</b>, <b>left hand plays T + B</b>. When the tenor is too high for the left hand, the right hand may take it.</p>' + pnEx('pn-10a', '[E4,G4]:4 [D4,G4]:4 [E4,G4]:2 [C4,E4]:4 [B3,D4]:4 [C4,E4]:2', '[C3,C4]:4 [B2,D3]:4 [C3,C4]:2 [A2,A3]:4 [G2,G3]:4 [C3,G3]:2', 'Four parts: I – V – I and a cadence', { bpm: 60 }) + pnEx('pn-10b', '[E4,C5]:4 [F4,C5]:4 [D4,B4]:4 [E4,C5]:4', '[C3,G3]:4 [F3,A3]:4 [G2,G3]:4 [C3,G3]:4', 'Cadence I – IV – V – I', { bpm: 60 })],
+  ['Practise reading', '<p>Read one line at a time: play the Soprano alone, then S + A, then add the Bass, and finally all four.</p>'],
+], [
+  ['On the treble staff of a hymn, stems up show the…', ['Alto', 'Soprano', 'Tenor', 'Bass'], 1, 'Soprano.'],
+  ['The left hand usually plays…', ['Soprano and Alto', 'Tenor and Bass', 'only Soprano', 'nothing'], 1, 'Tenor and Bass.'],
+  ['A good way to learn a hymn is…', ['all parts at full speed', 'line by line, then together', 'only the Bass', 'without looking'], 1, 'Line by line.'],
+]),
+L('pn-11', 'Sight-reading sets', [
+  ['Right hand', RH('pn-11a', 'Right hand', { key: 'C', oct: 4, lo: 0, hi: 7, level: 1 }, 4) + RH('pn-11b', 'Right hand in G', { key: 'G', oct: 4, lo: -3, hi: 5, level: 2 }, 4)],
+  ['Left hand', LH('pn-11c', 'Left hand', { key: 'C', oct: 3, lo: -3, hi: 4, level: 1 }, 4) + LH('pn-11d', 'Left hand in F', { key: 'F', oct: 2, lo: 0, hi: 7, level: 2 }, 4)],
+  ['Harder', RH('pn-11e', 'Right hand level 3', { key: 'D', oct: 4, lo: -3, hi: 8, level: 3 }, 4) + RH('pn-11f', 'Right hand in 3/4', { key: 'F', oct: 4, lo: 0, hi: 8, level: 3, meter: '3/4' }, 4)],
+]),
+L('pn-12', 'The organ: manuals, stops and registration', [
+  ['How the organ works', '<p>The organ has one or more keyboards (<b>manuals</b>) and a <b>pedalboard</b> played with the feet. Each <b>stop</b> brings in a rank of pipes (or a sampled sound). The number on a stop is its pitch: <b>8′</b> sounds as written, <b>4′</b> an octave higher, <b>2′</b> two octaves higher, <b>16′</b> (usually pedal) an octave lower.</p>' + tbl(['Stop family', 'Sound', 'Use'], [['Principal / Diapason 8′ 4′', 'the “organ” sound', 'hymn leading'], ['Flute (Gedackt, Rohrflöte)', 'soft, round', 'quiet playing, accompaniment'], ['String (Gamba, Salicional)', 'thin, gentle', 'soft background'], ['Reed (Trumpet, Oboe)', 'bright, strong', 'festive verses, solo lines'], ['Mixture', 'brilliance', 'big hymns, final verses']])],
+  ['Registration for hymns', '<ul><li><b>Normal verse</b>: Principal 8′ + 4′ on the manual, Bourdon 16′ + Principal 8′ on the pedal.</li><li><b>Quiet verse</b> (prayer, communion): Flute 8′, perhaps 4′; pedal 16′ soft.</li><li><b>Festive last verse</b>: add 2′, Mixture, perhaps Trumpet 8′.</li><li>The congregation\'s size and the room decide how much – lead, do not drown.</li></ul>' + tip('In this app the organ exercises use the built-in hymn organ sound.')],
+], [
+  ['A 4′ stop sounds…', ['as written', 'an octave higher', 'an octave lower', 'two octaves lower'], 1, 'An octave higher.'],
+  ['16′ stops are usually found on the…', ['pedal', 'top manual only', 'piano', 'swell box'], 0, 'Pedal.'],
+  ['The basic hymn-leading sound is the…', ['Principal 8′ + 4′', 'Trumpet alone', 'String 8′ alone', 'Mixture alone'], 0, 'Principal chorus.'],
+]),
+L('pn-13', 'Organ touch: legato and repeated notes', [
+  ['No sustain pedal', '<p>An organ note stops the moment you lift the key, so <b>legato</b> must be made with the fingers: hold each note until the next one sounds. <b>Finger substitution</b> (changing fingers on a held key) helps connect notes.</p><p>In hymns, a <b>repeated note</b> in the melody is lifted briefly so it can be heard again; inner parts may tie repeated notes. Lift all parts together at the end of each line to “breathe” with the congregation.</p>' + rex('pn-13a', 'og', 'M:4/4\nL:1/4\nK:C\nC D E F|G A B c|c B A G|F E D C|]', 'Legato scale on the organ (no gaps)', 60) + rex('pn-13b', 'og', 'M:4/4\nL:1/4\nK:G\nG G A A|B2 B2|c B A G|G4|]', 'Repeated notes – lift briefly', 66)],
+], [
+  ['On the organ, a note stops when…', ['the pedal is lifted', 'you lift the key', 'it fades', 'never'], 1, 'Immediately.'],
+  ['Finger substitution is used to…', ['play louder', 'connect notes smoothly', 'change stops', 'play staccato'], 1, 'Legato.'],
+  ['At the end of each hymn line the organist…', ['plays on without a gap', 'lifts briefly to breathe with the congregation', 'stops completely', 'changes key'], 1, 'Breathe together.'],
+]),
+L('pn-14', 'Organ pedals', [
+  ['Feet on the pedalboard', '<p>Sit centrally (on middle D of the pedals), heels together, knees close. Play with the <b>inside of the toes</b>; on black pedals use the toe, on white pedals toe or heel. <b>Alternate toes</b> (left, right, left…) is the most common pedalling. Do not look down – feel the gaps between the black pedals.</p>' + rex('pn-14a', 'og', 'M:4/4\nL:1/2\nK:C clef=bass\nC,, D,,|E,, F,,|G,, F,,|E,, D,,|C,,2|]', 'Pedal: C up to G and back (alternate toes)', 56) + rex('pn-14b', 'og', 'M:4/4\nL:1/2\nK:C clef=bass\nC,, G,,|C,, G,,|F,, C,|G,, C,,|]', 'Pedal leaps: roots of I, IV, V', 56) + rex('pn-14c', 'og', 'M:4/4\nL:1/4\nK:G clef=bass\nG,, A,, B,, C,|D,4|D, C, B,, A,,|G,,4|]', 'G major pedal scale (F♯ = toe on black)', 56)],
+  ['Practice', PD('pn-14s', 'Pedal line', { key: 'C', oct: 2, lo: 0, hi: 7, level: 1 }, 4)],
+], [
+  ['On the pedalboard you sit centrally on…', ['low C', 'middle D', 'top G', 'any note'], 1, 'Middle D.'],
+  ['The most common pedalling is…', ['heel only', 'alternate toes', 'both feet together', 'one foot only'], 1, 'Alternate toes.'],
+  ['Black pedals are played with…', ['the heel', 'the toe', 'the knee', 'the hand'], 1, 'The toe.'],
+]),
+L('pn-15', 'Manuals and pedal together', [
+  ['Three staves', '<p>For hymns with pedal: <b>right hand = Soprano + Alto</b>, <b>left hand = Tenor</b>, <b>feet = Bass</b>. Learn it in steps: pedal alone; pedal + left hand; right hand alone; then all three. Pedal at 16′ + 8′ doubles the bass in octaves.</p>' + pnEx('pn-15a', '[E4,G4]:4 [D4,G4]:4 [E4,G4]:2 [C4,E4]:4 [B3,D4]:4 [C4,E4]:2', 'C4:4 B3:4 C4:2 A3:4 G3:4 G3:2', 'Hymn cadence: RH S+A, LH Tenor, pedal Bass', { inst: 'og', bpm: 56, ped: 'C3:4 G2:4 C3:2 A2:4 G2:4 C3:2' })],
+], [
+  ['With pedal, the left hand usually plays the…', ['Soprano', 'Alto', 'Tenor', 'Bass'], 2, 'Tenor.'],
+  ['The feet play the…', ['Soprano', 'Tenor', 'Bass', 'Alto'], 2, 'Bass.'],
+  ['A good learning order is…', ['all parts at once', 'pedal alone, pedal + LH, RH alone, then all', 'RH only', 'pedal last'], 1, 'Build it up.'],
+]),
+L('pn-16', 'Leading the congregation', [
+  ['Hymn playing for services', '<ul><li><b>Introduction</b>: play the first or last line (or the whole verse for an unfamiliar hymn) at the speed the congregation will sing.</li><li><b>Tempo</b>: steady, not dragging – think of the words and the size of the room.</li><li><b>Breathing</b>: lift at the ends of lines and a little longer between verses; count the gap so everyone starts together.</li><li><b>Last verse</b>: more stops for a festive hymn; the “Amen” (if sung) is plagal: IV – I.</li><li><b>Before the service</b>: practise the hymns with the registration you will use.</li></ul>'],
+  ['Practise a hymn', '<p>Choose any hymn. Play the right hand, left hand, pedal or all parts; with a MIDI keyboard every note is checked.</p>' + ihymn('og', 'og pn')],
+], [
+  ['A hymn introduction should be played…', ['much faster', 'at the singing tempo', 'very slowly', 'with no melody'], 1, 'At the singing tempo.'],
+  ['Between verses the organist…', ['plays straight on', 'leaves a counted gap for breath', 'stops for a minute', 'changes the hymn'], 1, 'A counted breath.'],
+  ['A sung Amen is usually…', ['V – I', 'IV – I (plagal)', 'I – V', 'II – V'], 1, 'Plagal.'],
+]),
+L('pn-17', 'Hymn practice on piano and organ', [
+  ['Your hymn, your parts', '<p>Play hymns on the <b>piano</b> or <b>organ</b>: all parts, one hand, or (organ) the pedal. The keys light up; a MIDI keyboard checks every note and chord.</p>' + ihymn('pn', 'pn og')],
+]),
+]});
+})();
+/* ===================== Music School – more recorder practice (3.2.0) ===================== */
+(() => {
+const add = (cid, lessons) => { const c = schCourse(cid); if (!c) return; lessons.forEach(l => { l.topic = 'sch-' + cid; l.course = cid; c.lessons.push(l); LESSONS.push(l); }); };
+const D = (id, title, o, n) => schSight(id, 'rd', n || 6, { bpm: 76, title, ...o });
+const T = (id, title, o, n) => schSight(id, 'rt', n || 6, { bpm: 76, title, ...o });
+add('rd', [
+L('rd-x1', 'Extra practice: daily warm-ups', [
+  ['Long notes and tonguing', rex('rd-x1a', 'rd', 'M:4/4\nL:1/4\nK:G\nB4|A4|G4|E4|D4|]', 'Long notes – steady air', 56) + rex('rd-x1b', 'rd', 'M:4/4\nL:1/8\nK:G\nBBBB AAAA|GGGG A4|BBAA GGAA|B8|]', 'Repeated tonguing', 84) + rex('rd-x1c', 'rd', 'M:4/4\nL:1/8\nK:G\n(GA) (Bc) (dc) (BA)|(GB) (dB) G4|]', 'Slurs', 76)],
+  ['Scales', rex('rd-x1d', 'rd', schScaleEx('G', { oct: 4, octaves: 1, dur: 2 }), 'G major', 80) + rex('rd-x1e', 'rd', schScaleEx('C', { oct: 4, octaves: 1, dur: 2 }), 'C major', 80) + rex('rd-x1f', 'rd', schScaleEx('F', { oct: 4, octaves: 1, dur: 2 }), 'F major', 80) + rex('rd-x1g', 'rd', schScaleEx('D', { oct: 4, octaves: 1, dur: 2 }), 'D major', 80) + rex('rd-x1h', 'rd', schScaleEx('Em', { oct: 4, octaves: 1, dur: 2 }), 'E minor', 80)],
+  ['Arpeggios', rex('rd-x1i', 'rd', schPattern('G', [0, 2, 4, 7, 4, 2, 0]), 'G major arpeggio', 76) + rex('rd-x1j', 'rd', schPattern('C', [0, 2, 4, 7, 9, 7, 4, 2, 0]), 'C major arpeggio', 76) + rex('rd-x1k', 'rd', schPattern('F', [0, 2, 4, 7, 4, 2, 0]), 'F major arpeggio', 76)],
+]),
+L('rd-x2', 'Extra practice: sight-reading – beginner', [
+  ['B A G E D', D('rd-x2a', 'Left-hand notes', { key: 'G', oct: 4, lo: -3, hi: 2, level: 1 }, 6)],
+  ['Five-note tunes', D('rd-x2b', 'Five notes in G', { key: 'G', oct: 4, lo: 0, hi: 4, level: 1 }, 6)],
+  ['C major', D('rd-x2c', 'C major', { key: 'C', oct: 4, lo: 0, hi: 5, level: 1 }, 6)],
+]),
+L('rd-x3', 'Extra practice: sight-reading – intermediate', [
+  ['Wider range', D('rd-x3a', 'G major', { key: 'G', oct: 4, lo: -3, hi: 7, level: 2 }, 6)],
+  ['3/4 and 6/8', D('rd-x3b', 'Waltz', { key: 'F', oct: 4, lo: 0, hi: 7, level: 2, meter: '3/4' }, 5) + D('rd-x3c', 'Jig', { key: 'G', oct: 4, lo: 0, hi: 7, level: 2, meter: '6/8' }, 5)],
+  ['Minor keys', D('rd-x3d', 'E minor', { key: 'Em', oct: 4, lo: 0, hi: 7, level: 2 }, 5) + D('rd-x3e', 'D minor', { key: 'Dm', oct: 4, lo: 0, hi: 7, level: 2 }, 5)],
+]),
+L('rd-x4', 'Extra practice: sight-reading – advanced', [
+  ['Rhythms and leaps', D('rd-x4a', 'D major', { key: 'D', oct: 4, lo: 0, hi: 9, level: 3 }, 6) + D('rd-x4b', 'B♭ major', { key: 'Bb', oct: 4, lo: -2, hi: 7, level: 3 }, 6)],
+  ['High register', D('rd-x4c', 'High C major', { key: 'C', oct: 5, lo: 0, hi: 7, level: 3 }, 6)],
+]),
+]);
+add('rt', [
+L('rt-x1', 'Extra practice: daily warm-ups', [
+  ['Long notes and tonguing', rex('rt-x1a', 'rt', 'M:4/4\nL:1/4\nK:F\nc4|B4|A4|G4|F4|]', 'Long notes', 56) + rex('rt-x1b', 'rt', 'M:4/4\nL:1/8\nK:F\ncccc BBBB|AAAA B4|ccBB AABB|c8|]', 'Repeated tonguing', 84)],
+  ['Scales', rex('rt-x1c', 'rt', schScaleEx('F', { oct: 4, octaves: 1, dur: 2 }), 'F major', 80) + rex('rt-x1d', 'rt', schScaleEx('C', { oct: 5, octaves: 1, dur: 2 }), 'C major', 80) + rex('rt-x1e', 'rt', schScaleEx('Bb', { oct: 4, octaves: 1, dur: 2 }), 'B♭ major', 80) + rex('rt-x1f', 'rt', schScaleEx('G', { oct: 4, octaves: 1, dur: 2 }), 'G major', 80) + rex('rt-x1g', 'rt', schScaleEx('Dm', { oct: 5, octaves: 1, dur: 2 }), 'D minor', 80)],
+  ['Arpeggios', rex('rt-x1h', 'rt', schPattern('F', [0, 2, 4, 7, 9, 7, 4, 2, 0]), 'F major arpeggio', 76) + rex('rt-x1i', 'rt', schPattern('Bb', [0, 2, 4, 7, 4, 2, 0]), 'B♭ major arpeggio', 76)],
+]),
+L('rt-x2', 'Extra practice: sight-reading', [
+  ['Beginner', T('rt-x2a', 'F major', { key: 'F', oct: 4, lo: 0, hi: 5, level: 1 }, 6)],
+  ['Intermediate', T('rt-x2b', 'C major', { key: 'C', oct: 5, lo: -3, hi: 5, level: 2 }, 6) + T('rt-x2c', '3/4', { key: 'Bb', oct: 4, lo: 0, hi: 7, level: 2, meter: '3/4' }, 4)],
+  ['Advanced', T('rt-x2d', 'G major', { key: 'G', oct: 4, lo: 0, hi: 9, level: 3 }, 6) + T('rt-x2e', 'D minor', { key: 'Dm', oct: 5, lo: -2, hi: 6, level: 3 }, 4)],
+]),
+]);
+})();
 /* ===================== 3.0.0 NAC Audio Studio – engine =====================
    Projects of tracks and clips, recording (also on top of other tracks), opening existing music and video files,
    playing and mixing with effects, clean-up (noise, 50 Hz hum, claps and coughs), loudness, hymn backing tracks
