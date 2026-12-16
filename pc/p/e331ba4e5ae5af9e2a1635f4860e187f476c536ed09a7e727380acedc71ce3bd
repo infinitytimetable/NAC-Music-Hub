@@ -96,7 +96,7 @@ function defaultSettings() {
   return {
     country: 'New Apostolic Church - Zambia', apostleArea: '', rectorDistrict: '', congregation: '',
     logo: DATA.emblem, motto: DATA.motto, mottoText: "Don't be afraid, just believe (2026)",
-    design: 'classic', backCover: 'notes', hyphenate: true, choirDefault: 'title',
+    design: 'classic', backCover: 'motto', notesAt: 'second', hyphenate: true, choirDefault: 'title',
     projFont: 'Cooper Black', wordsMin: 7, wordsMax: 10,
   };
 }
@@ -358,8 +358,13 @@ function groupSlides(text) {
 }
 
 /* ---------- chosen verses ---------- */
-const oneVerseSeg = (sg, it) => /repentance/i.test(sg.name) || (/closing/i.test(sg.name) && sg.items.filter(x => x.cong)[0] === it);
-function defaultVerses(sg, it) { return it.cong && oneVerseSeg(sg, it) ? [1] : null; }
+// how verses are shown in the programme (agreed 2026-12-16):
+//  opening hymn – all verses by default, shown only when fewer are sung;
+//  Holy Communion – always shown ("all verses", "2 verses", "verse 3", "verses 1 and 3");
+//  every other segment – verse 1 by default, shown only when something other than verse 1 is sung
+const verseKind = sg => !sg ? 'all' : /communion/i.test(sg.name || '') ? 'always' : /opening/i.test(sg.name || '') ? 'all' : 'one';
+const oneVerseSeg = () => false; // any number of verses may be chosen in every segment
+function defaultVerses(sg, it) { return verseKind(sg) === 'one' ? [1] : null; }
 // lyrics restricted to the chosen verses; each verse keeps its original number
 function chosenLyrics(it) {
   const h = it.hymnId && hymnById(it.hymnId); const l = h && getLyrics(h, it.language); if (!l) return null;
@@ -367,10 +372,20 @@ function chosenLyrics(it) {
   const sel = Array.isArray(it.verses) ? all.filter(v => it.verses.includes(v.n)) : all;
   return { ...l, list: sel.length ? sel : all, total: all.length };
 }
-function verseNote(it) {
-  if (!Array.isArray(it.verses)) return '';
-  const l = chosenLyrics(it); if (!l || l.list.length === l.total) return '';
-  const n = l.list.map(v => v.n); return n.length === 1 ? `v. ${n[0]}` : `vv. ${n.join(', ')}`;
+function verseWords(it) {
+  const l = chosenLyrics(it); if (!l || l.total < 2) return '';
+  const n = l.list.map(v => v.n).sort((a, b) => a - b); if (n.length === l.total) return 'all verses';
+  if (n.length === 1) return `verse ${n[0]}`;
+  if (n.every((v, i) => v === i + 1)) return `${n.length} verses`;
+  return `verses ${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}`;
+}
+// the segment an item belongs to (programmes), so the right rule is used
+function segOfItem(it) { for (const p of S.programs || []) for (const sg of p.segments || []) if (sg.items.includes(it) || sg.items.some(x => x.id && x.id === it.id)) return sg; return null; }
+function verseNote(it, sg) {
+  const l = chosenLyrics(it); if (!l || l.total < 2) return ''; sg = sg || segOfItem(it); const kind = verseKind(sg);
+  const n = l.list.map(v => v.n).sort((a, b) => a - b); const all = n.length === l.total;
+  if (kind === 'all' && all) return ''; if (kind === 'one' && n.length === 1 && n[0] === 1) return '';
+  return verseWords(it);
 }
 
 /* ===================== Library view ===================== */
@@ -749,7 +764,7 @@ function newProgram(type, date) {
   const p = {
     id: uid(), type, created: Date.now(), serviceTitle: sv.title, date: date || '', day: sv.day, time: '09:00',
     country: st.country, apostleArea: st.apostleArea, rectorDistrict: st.rectorDistrict, congregation: st.congregation,
-    cond: { ministerId: '', title: '', name: '' }, showPhoto: false, design: st.design, backCover: st.backCover, includeSeating: false,
+    cond: { ministerId: '', title: '', name: '' }, showPhoto: false, design: st.design, backCover: st.backCover === 'notes' ? 'motto' : st.backCover, notesAt: st.notesAt || 'second', includeSeating: false,
     seating: { vestryList: '', churchList: '', vestry: [], church: [] }, notes: '',
     segments: sv.segs.map(k => ({ id: uid(), name: SEG[k][0], mode: SEG[k][1], cong: SEG[k][2], items: [] })),
   };
@@ -826,7 +841,8 @@ function drawProgEditor() {
     </div>
     <div class="row" style="margin-top:10px">
       <label class="f">Booklet design<select data-p="design">${designOpts(p.design)}</select></label>
-      <label class="f">Back cover<select data-p="backCover"><option value="notes">Notes lines</option><option value="emblem">Church emblem</option><option value="motto">Year motto</option></select></label>
+      <label class="f">Notes page<select data-p="notesAt"><option value="none">No Notes page</option><option value="second">Second last page</option><option value="back">Back cover</option></select></label>
+      <label class="f">Back cover<select data-p="backCover"><option value="motto">Year motto</option><option value="emblem">Church emblem</option><option value="blank">Blank</option><option value="notes">Notes lines</option></select></label>
       <label class="check shrink"><input type="checkbox" data-p="includeSeating" ${p.includeSeating ? 'checked' : ''}> Include seating plan</label>
     </div>
   </div>
@@ -841,6 +857,7 @@ function drawProgEditor() {
   <div class="card"><h2>Programme</h2><div class="btns">
     <button class="btn" id="pg-dup">Duplicate programme</button>
     <button class="btn danger" id="pg-del">Delete programme</button></div></div>`;
+  if (!p.notesAt) { p.notesAt = p.backCover === 'notes' ? 'back' : 'second'; if (p.backCover === 'notes') p.backCover = S.settings.motto ? 'motto' : 'emblem'; }
   $$('[data-p]', box).forEach(el => {
     const k = el.dataset.p; if (el.tagName === 'SELECT') el.value = p[k];
     el.onchange = () => {
@@ -912,7 +929,7 @@ function itemRow(it, ii) {
     <label class="il"><span>Language</span><input type="text" data-if="language" value="${esc(it.language)}" list="lang-list" placeholder="Language"></label>
     <label class="il"><span>Performer</span><input type="text" data-if="performer" value="${esc(it.performer)}" list="perf-list" placeholder="Performer"></label>
     <div class="opts"><label class="check" title="Congregation sings: lyrics printed in booklet and projected"><input type="checkbox" data-if="cong" ${it.cong ? 'checked' : ''}>Cong.</label>
-      ${h && (getLyrics(h, it.language) || {}).verses?.length > 1 ? `<button class="btn small" data-ia="verses" title="Choose the verses to be sung">${esc(verseNote(it) || 'All verses')}</button>` : ''}
+      ${h && (getLyrics(h, it.language) || {}).verses?.length > 1 ? `<button class="btn small" data-ia="verses" title="Choose the verses to be sung">${esc(verseWords(it) || 'All verses')}</button>` : ''}
       ${it.cong && h && Object.keys(h.lyrics || {}).filter(L => L !== (getLyrics(h, it.language) || {}).lang && (h.lyrics[L].verses || []).length).length ? `<select data-if="language2" title="Show a second language under the words (slides and lyric booklets)" style="width:auto;padding:5px"><option value="">+ 2nd language</option>${Object.keys(h.lyrics).filter(L => L !== (getLyrics(h, it.language) || {}).lang && (h.lyrics[L].verses || []).length).map(L => `<option ${it.language2 === L ? 'selected' : ''}>${esc(L)}</option>`).join('')}</select>` : ''}
       ${it.cong ? '' : `<select data-if="slide" title="Projector" style="width:auto;padding:5px"><option value="title" ${it.slide === 'title' ? 'selected' : ''}>Title slide</option><option value="full" ${it.slide === 'full' ? 'selected' : ''}>Full lyrics</option><option value="skip" ${it.slide === 'skip' ? 'selected' : ''}>No slide</option></select>`}</div>
     <div class="tools"><button class="btn small ghost ico-btn" data-ia="up" title="Move up">${ICO.up}<span class="tl"> Up</span></button><button class="btn small ghost ico-btn" data-ia="down" title="Move down">${ICO.down}<span class="tl"> Down</span></button><button class="btn small ghost danger ico-btn" data-ia="del" title="Remove">${ICO.del}<span class="tl"> Remove</span></button></div>
@@ -1089,9 +1106,10 @@ function drawSegmentsCompact(p, box) {
   segcCss();
   box.innerHTML = p.segments.map((sg, si) => `<div class="segc" data-si="${si}">
     <div class="segc-h"><b>${esc(sg.name || 'Segment')}<small>${esc(SEG_MODES[sg.mode] || '')}</small></b><button class="btn small ico-round" data-sc="menu" title="Segment options" aria-label="Segment options">${ICO.more}</button></div>
-    ${sg.items.map((it, ii) => { const t = itemTitle(it); const w = segcWarn(it); const det = [it.language, it.performer, it.cong ? 'Congregation' : '', t && verseNote(it)].filter(Boolean).join(' · ');
+    ${sg.items.map((it, ii) => { const t = itemTitle(it); const w = segcWarn(it); const det = [it.language, it.performer, it.cong ? 'Congregation' : '', t && verseWords(it)].filter(Boolean).join(' · ');
       return `<div class="segc-it ${t ? '' : 'empty'}" data-ii="${ii}"><span class="n">${ii + 1}.</span><span class="t"><b>${t ? `${esc(itemRef(it) ? itemRef(it) + ' · ' : '')}${esc(t)}` : 'Choose a hymn'}</b>${t ? `<small>${esc(det)}</small>` : ''}${w ? `<small class="w">${esc(w)}</small>` : ''}</span><span class="go">${ICO.go}</span></div>`; }).join('')}
-    <div class="segc-add"><button class="btn small ico-btn" data-sc="add">${ICO.plus} Add hymn</button></div></div>`).join('') || '<p class="muted small">No segments yet – tap “+ Segment”.</p>';
+    <div class="segc-add"><button class="btn small ico-btn" data-sc="add">${ICO.plus} Add hymn</button></div></div>`).join('') + `<button class="btn ico-btn" id="segc-addseg" style="width:100%;margin-top:4px">${ICO.plus} Add segment</button>`;
+  $('#segc-addseg', box).onclick = () => { const b = $('#sg-add'); if (b) b.click(); };
   $$('.segc', box).forEach(el => {
     const si = +el.dataset.si, sg = p.segments[si];
     $('[data-sc=menu]', el).onclick = () => segcMenu(p, si);
@@ -1213,8 +1231,8 @@ function lyricLabel(sg) {
   if (!/hymn/i.test(n)) n += ' Hymn';
   return n.toUpperCase();
 }
-function perfLang(it) {
-  const parts = []; const vn = verseNote(it); if (vn) parts.push(vn); if (it.language && it.language !== 'English') parts.push(it.language);
+function perfLang(it, sg) {
+  const parts = []; const vn = verseNote(it, sg); if (vn) parts.push(vn); if (it.language && it.language !== 'English') parts.push(it.language);
   if (it.performer) parts.push(it.performer);
   return parts.join(' – ');
 }
@@ -1223,7 +1241,7 @@ function filledSegments(p) { return p.segments.map(sg => ({ ...sg, items: sg.ite
 
 /* ---------- programme blocks (A5 + A4) ---------- */
 function progSegHTML(sg) {
-  return `<div class="pseg"><div class="h">${esc(sg.name)}</div>${sg.items.map((it, i) => `<div class="prow"><span class="n">${i + 1}.</span><span class="t">${esc(itemTitle(it))}${perfLang(it) ? ` <i>[${esc(perfLang(it))}]</i>` : ''}</span><span class="r">${esc(itemRef(it))}</span></div>`).join('')}</div>`;
+  return `<div class="pseg"><div class="h">${esc(sg.name)}</div>${sg.items.map((it, i) => `<div class="prow"><span class="n">${i + 1}.</span><span class="t">${esc(itemTitle(it))}${perfLang(it, sg) ? ` <i>[${esc(perfLang(it, sg))}]</i>` : ''}</span><span class="r">${esc(itemRef(it))}</span></div>`).join('')}</div>`;
 }
 
 /* ---------- A4 one-page programme ---------- */
@@ -1289,10 +1307,13 @@ function buildBooklet(p) {
     seatPages = flowPages(blk, 'a5', d);
   }
   const notes = pageHTML('a5', d, `<div class="flow notes"><h4>NOTES</h4>${'<div class="ln"></div>'.repeat(17)}</div>`);
-  const bc = p.backCover || 'notes';
-  const back = bc === 'notes' ? notes : bc === 'motto' && S.settings.motto ? pageHTML('a5', d, `<div class="back"><img class="motto" src="${S.settings.motto}"></div>`) : pageHTML('a5', d, `<div class="back"><div class="emb"></div></div>`);
+  // Notes page: none, second last, or on the back cover (chosen per programme); other leftover pages stay blank
+  const at = p.notesAt || (p.backCover === 'notes' ? 'back' : 'second'); const bc = at === 'back' ? 'notes' : (p.backCover === 'notes' ? 'motto' : (p.backCover || 'motto'));
+  const blank = pageHTML('a5', d, '<div class="flow"></div>');
+  const back = bc === 'notes' ? notes : bc === 'blank' ? blank : bc === 'motto' && S.settings.motto ? pageHTML('a5', d, `<div class="back"><img class="motto" src="${S.settings.motto}"></div>`) : pageHTML('a5', d, `<div class="back"><div class="emb"></div></div>`);
   const pages = [cover, ...progPages, ...lyrPages, ...seatPages];
-  while ((pages.length + 1) % 4) pages.push(notes);
+  if (at === 'second') { while ((pages.length + 2) % 4) pages.push(blank); pages.push(notes); }
+  else while ((pages.length + 1) % 4) pages.push(blank);
   pages.push(back);
   return { pages, missing };
 }

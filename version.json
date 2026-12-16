@@ -1,8 +1,8 @@
 {
- "version": "3.3.1",
+ "version": "3.3.2",
  "date": "2026-12-16",
  "notes": [
-  "Easier programme hymns on phones and tablets \u2013 Programmes \u2192 Hymns by segment is now a simple list on phones and tablets: each segment shows its hymns as \u201c1. Choose a hymn\u201d, with \u201c\uff0b Add hymn\u201d under it. Tap a hymn to open a full-screen form to search the hymn and set the language, performer, congregation, verses, second language and projector slide, or move or remove it. The \u22ef next to a segment renames, moves or removes it. The PC keeps its side-by-side layout. The app themes are now flat: no light highlights and no shadows on cards, buttons and boxes, just a thin outline. Drop-down lists have a clear arrow, and the more, up, down and remove buttons have new icons."
+  "Verses and Notes pages in programmes \u2013 Programmes now show verses in plain words: \u201cverse 2\u201d, \u201c2 verses\u201d (verses 1 and 2), \u201cverses 1 and 3\u201d, \u201call verses\u201d. The opening hymn shows nothing when all verses are sung; Holy Communion always shows its verses; every other segment starts with verse 1 and shows nothing unless other verses are chosen. Any number of verses can be chosen in every segment. The A5 booklet has a Notes page choice (none, second last page or back cover) and a back cover choice (year motto, church emblem or blank); other leftover pages are left blank instead of filled with Notes. On phones there is also an \u201cAdd segment\u201d button at the bottom of the segment list."
  ],
  "trial": {
   "days": 30,
