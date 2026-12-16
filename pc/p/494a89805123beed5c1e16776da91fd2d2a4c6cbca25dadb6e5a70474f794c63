@@ -4574,9 +4574,11 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.2.2';
+const APP_VERSION = '3.3.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎻', 'Orchestra parts (3.3.0)', 'New Orchestra page in the Music Hub, Programme Studio and Choir Rehearsal. Give any song a full score and a part for each instrument: one PDF with all the parts (the app splits it by the instrument names), a PDF or photos per part, or MusicXML from MuseScore, Sibelius or Finale (every instrument becomes a part, with play-along and note editing). Make a booklet for each instrument for a concert, service or rehearsal, with a cover, contents and page numbers, plus the conductor full score and a check of missing parts. Send each player their booklet on WhatsApp from the orchestra register. Read your part full screen on a tablet, turning pages with a tap, a swipe or a Bluetooth page-turner pedal, with half-page turns and your own pencil marks. Play along with the other instruments, leave out your own part, slow it down and check your notes with the microphone. Built in with full score and parts: Serving and Reigning with Christ, Be Still and Know I Am God, Tumbo Kuyo Yataha, Twalisenu Kalunga Hayamyaka, Father of love (CHC 299), Together, A Song for You, A Little Baby Boy and Christmas in Cape Town.'],
+  ['📄', '11 leaflet songs with their scores (3.2.3)', 'Library → Leaflet now has Lilato la Jesu, Lindume za Tumelo, And unto the Lord, Mulena Anietelela, Abalahama, Naitumela Kuwena, Nako nkhutowa, Sunu mbuzuba bwa zipego, Chibinda Wabubumbo, And Can It Be That I Should Gain and Ndeeta Zibi Zyangu. Each has its score for score booklets and Practice, and most have their words for programmes, booklets and the projector. Tumbuka is now in the language list. If you had typed one of these in yourself, it keeps your words and gets the score.'],
   ['🎧', 'Countdown music and monitor headphones on the Live desk (3.2.2)', 'NAC Video Studio: the Countdown card on the Live desk now has Add countdown music, End exactly at zero and Hear it here. A new Monitor headphones card chooses where you hear the sound (for example a USB headset), whether you hear everything that goes out or only videos and music, the volume and a test tone.'],
   ['📡', 'Live streaming fixed with the newest FFmpeg (3.2.1)', 'Going live from the NAC Video Studio stopped straight away with an error about options for pipe:0 when the NAC Studio Helper had downloaded the newest FFmpeg. The NAC Studio Helper 1.0.1 fixes this and is installed with this update.'],
   ['🎻', 'Music School: Solfege, Violin, Cello, Flute, Trumpet, Trombone and Piano/Organ courses (3.2.0)', 'Workshops → Music School now has a Solfege and sight-singing course (movable do and fixed do, with many sight-reading drills) and beginner to intermediate courses for violin, cello, flute, trumpet, trombone and piano/organ (manuals and pedals). Every exercise shows the notes with fingerings, valves, slide positions, sol-fa or the keys to press, plays along, and checks you with the microphone or a MIDI keyboard. There is a tuner, hymn practice on any part for each instrument, printable practice books, and more exercises and pieces for the descant and treble recorders.'],
@@ -4721,11 +4723,11 @@ function bindMusicSettings() {
 // EDITION_ID is set by the build for each app; all three share this code but keep their own library and data.
 const EDITIONS = {
   hub: { name: 'NAC Music Hub', db: 'nacMusicHub', tabs: null },
-  studio: { name: 'NAC Programme Studio', db: 'nacProgrammeStudio', tabs: ['home', 'programs', 'library', 'concerts', 'cpresent', 'flyers', 'tickets', 'lyricbooks', 'player', 'practice', 'settings', 'help'] },
+  studio: { name: 'NAC Programme Studio', db: 'nacProgrammeStudio', tabs: ['home', 'programs', 'library', 'concerts', 'cpresent', 'flyers', 'tickets', 'lyricbooks', 'player', 'practice', 'orch', 'settings', 'help'] },
   projector: { name: 'NAC Service Projector', db: 'nacServiceProjector', tabs: ['home', 'present', 'cpresent', 'library', 'settings', 'help'] },
   audio: { name: 'NAC Audio Studio', db: 'nacAudioStudio', tabs: ['home', 'astudio', 'settings', 'help'] },
   video: { name: 'NAC Video Studio', db: 'nacVideoStudio', tabs: ['home', 'vstudio', 'library', 'programs', 'settings', 'help'] },
-  rehearsal: { name: 'NAC Choir Rehearsal', db: 'nacChoirRehearsal', tabs: ['home', 'player', 'practice', 'tiles', 'school', 'library', 'choir', 'settings', 'help'] },
+  rehearsal: { name: 'NAC Choir Rehearsal', db: 'nacChoirRehearsal', tabs: ['home', 'player', 'practice', 'tiles', 'school', 'library', 'choir', 'orch', 'settings', 'help'] },
 };
 const EDITION = { id: (typeof EDITION_ID !== 'undefined' ? EDITION_ID : 'hub'), ...EDITIONS[typeof EDITION_ID !== 'undefined' ? EDITION_ID : 'hub'] };
 const edHas = v => EDITION.tabs ? EDITION.tabs.includes(v) : !['astudio', 'vstudio'].includes(v);   // the two studios are separate apps
@@ -8443,7 +8445,7 @@ const NET_CSS = `#lic-lock{position:fixed;inset:0;z-index:9000;background:linear
 #up-banner,#pwa-banner{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#e8f5e9;border:1px solid #9ccc9f;border-radius:10px;padding:10px 12px;margin:10px 0}#up-banner span,#pwa-banner span{flex:1;min-width:200px}#pwa-banner{background:#e8eef8;border-color:#9fb6dd}`;
 (() => { const s = document.createElement('style'); s.textContent = NET_CSS; document.head.appendChild(s); })();
 /* ===================== 2.0.0 new look: grouped side menu, phone bottom bar, grouped Home tiles, three button styles ===================== */
-const NAV_SHORT = { home: 'Home', programs: 'Programs', library: 'Hymns', present: 'Projection', cpresent: 'Concert', workshops: 'Workshops', concerts: 'Concerts', choir: 'Choir', flyers: 'Flyers', tickets: 'Tickets', apparel: 'T-shirts', lyricbooks: 'Booklets', picker: 'Slides', player: 'Player', practice: 'Practice', tiles: 'Tiles', cong: 'Members', settings: 'Settings', help: 'Help' };
+const NAV_SHORT = { home: 'Home', programs: 'Programs', library: 'Hymns', present: 'Projection', cpresent: 'Concert', workshops: 'Workshops', concerts: 'Concerts', choir: 'Choir', flyers: 'Flyers', tickets: 'Tickets', apparel: 'T-shirts', lyricbooks: 'Booklets', picker: 'Slides', player: 'Player', practice: 'Practice', tiles: 'Tiles', orch: 'Orchestra', cong: 'Members', settings: 'Settings', help: 'Help' };
 const NAV_DEF_BAR = ['home', 'programs', 'library', 'practice'];
 let NAV_READY = false;
 function navViews() { return $$('#tabs button[data-view]').map(b => b.dataset.view); }
@@ -8507,7 +8509,7 @@ const TILE_ICON_FIX = { '★': '⭐', '▶': '📽️', '🖼': '🖼️', '🎟
 const TILE_GROUPS = [
   ['Services', /service programme|Ready-made|Present|Find a hymn|Slide Picker|Open a programme|Projection/i],
   ['Concerts & events', /concert|flyer|Ticket|T-shirt|Lyric|workshop/i],
-  ['Choir', /rehearsal|attendance|Choir member|Practi|Piano Tiles|Congregation|voice|Music Player/i],
+  ['Choir', /rehearsal|attendance|Choir member|Practi|Piano Tiles|Congregation|voice|Music Player|Orchestra/i],
   ['More', /./],
 ];
 renderHome = (o => function (...a) {

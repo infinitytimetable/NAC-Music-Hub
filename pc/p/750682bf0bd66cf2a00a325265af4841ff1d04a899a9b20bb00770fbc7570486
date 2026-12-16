@@ -10,7 +10,7 @@ function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.c
 
 /* ---------- constants ---------- */
 const SOURCES = { NEH: 'New Apostolic Church Hymnal', CHC: 'Choir Hymn Collection', MCHC: 'Male Choir Hymn Collection', GHC: 'Germany Hymn Collection', CHB: "Children's Hymn Book (Bright and Beautiful)", RB: 'Red Book', NAH: 'New Apostolic Hymnal (old edition)', Leaflet: 'Not in a hymn book' };
-const LANGS = ['English', 'Chewa', 'Bemba', 'Nyanja', 'Tonga', 'Lozi', 'Kaonde', 'Lunda', 'Luvale', 'Swahili', 'Shona', 'Ndebele'];
+const LANGS = ['English', 'Chewa', 'Bemba', 'Nyanja', 'Tonga', 'Lozi', 'Kaonde', 'Lunda', 'Luvale', 'Tumbuka', 'Swahili', 'Shona', 'Ndebele'];
 const MIN_TITLES = ['Chief Apostle', 'District Apostle', 'District Apostle Helper', 'Apostle', 'Bishop', 'District Elder', 'District Evangelist', 'Shepherd', 'Evangelist', 'Priest', 'Deacon', 'District Rector', 'Rector'];
 const DEFAULT_PERFORMERS = ['Congregation', 'Main Choir', 'Mixed Choir', 'Senior Choir', "Children's Choir", 'YPC', 'Youth Choir', 'Orchestra', 'Solo', 'Duet', 'Quartet', 'Violin and Organ', 'Organ'];
 let SW = 1440; const SH = 1080; // projector slide size (4:3 or 16:9 – see Settings)
@@ -142,6 +142,19 @@ function applyBooklets() {
   DATA.booklets.ops.forEach(o => { const h = idx.get(o.t); if (h && !(h.lyrics[o.l] && (h.lyrics[o.l].verses || []).length)) { h.lyrics[o.l] = { verses: o.v, chorus: o.c || '' }; added++; } });
   return { added, newSongs };
 }
+// leaflet songs with their scores (Dec 2026). Run once on every device: adds the songs, or, when a leaflet with the same
+// title was already typed in by hand, gives it the score and the words it is missing (nothing the user wrote is replaced)
+function applyLeaflets() {
+  const norm = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const idx = new Map(S.hymns.map(h => [h.id, h])); const byTitle = new Map(S.hymns.filter(h => h.source === 'Leaflet').map(h => [norm(h.title), h])); let added = 0, linked = 0;
+  (DATA.booklets.lf || []).forEach(n => {
+    const hasPdf = !!(DATA.pdfs && DATA.pdfs[n.score.file]); let h = idx.get(n.id) || byTitle.get(norm(n.title));
+    if (!h) { h = { id: n.id, source: 'Leaflet', number: null, title: n.title, composer: n.composer || '', lyricist: n.lyricist || '', tags: [], score: hasPdf ? { ...n.score } : null, status: 'unchecked', lyrics: {} }; S.hymns.push(h); idx.set(h.id, h); added++; }
+    else { if (!h.score && hasPdf) { h.score = { ...n.score }; linked++; } if (!h.composer && n.composer) h.composer = n.composer; if (!h.lyricist && n.lyricist) h.lyricist = n.lyricist; }
+    h.lyrics = h.lyrics || {}; Object.entries(n.lyrics || {}).forEach(([L, ly]) => { if (!(h.lyrics[L] && (h.lyrics[L].verses || []).length)) h.lyrics[L] = { verses: [...ly.verses], chorus: ly.chorus || '' }; });
+  });
+  return { added, linked };
+}
 function reindex() { S.hymnIndex = new Map(S.hymns.map(h => [h.id, h])); }
 const hymnById = id => S.hymnIndex.get(id);
 function hymnRef(h) { if (!h) return ''; if (h.source === 'Leaflet') return h.composer || 'Leaflet'; return `${h.number ?? ''} ${h.source}`.trim(); }
@@ -182,6 +195,7 @@ async function loadAll() {
   S.hymns = hymns && hymns.length ? hymns : seedHymns();
   S.settings.seeds = S.settings.seeds || (hymns && hymns.length ? ['neh'] : ['neh', 'chc']);
   if (!S.settings.seeds.includes('scores')) { const fresh = !(hymns && hymns.length); const r = applyScores(); S.settings.seeds.push('scores'); if (!fresh) setTimeout(() => toast(`Music added: ${r.linked} hymns now have their score, ${r.added} children's songs (Bright and Beautiful) added`, 6000), 1600); }
+  if (!S.settings.seeds.includes('lf2612')) { const r = applyLeaflets(); S.settings.seeds.push('lf2612'); if (hymns && hymns.length && (r.added || r.linked)) setTimeout(() => toast(`${r.added} leaflet songs with scores added${r.linked ? `, ${r.linked} leaflets got their score` : ''}`, 5000), 1600); }
   if (!S.settings.seeds.includes('booklets')) { const r = applyBooklets(); S.settings.seeds.push('booklets'); if (hymns && hymns.length) setTimeout(() => toast(`${r.added} translations and ${r.newSongs} new songs added from the hymn booklets`, 5000), 1200); }
   if (!S.settings.seeds.includes('mchc')) { // v1.7: Male Choir Hymn Collection
     const have = new Set(S.hymns.map(h => h.id)); let n = 0;
@@ -444,7 +458,7 @@ function drawLibView(h, box, langs, l) {
       <div class="shrink" style="display:flex;gap:6px;align-items:center">${h.status === 'checked' ? '<span class="pill ok">Proofread</span>' : '<span class="pill warn">Unchecked</span>'}<button class="btn primary" id="hv-edit">✏ Edit</button></div></div>
     ${tags.length || (h.topics || []).length ? `<div class="btns" style="margin:8px 0 2px">${tags.map(t => `<span class="pill">${esc(t)}</span>`).join('')}${(h.topics || []).map(t => `<span class="pill" style="background:#eef3fb;color:#1f4e9c">📖 ${esc(t)}</span>`).join('')}</div>` : ''}
     ${libUsageHTML(h)}
-    <div class="btns" style="margin-top:10px">${h.score ? '<button class="btn" id="hv-score">🎼 Score PDF</button>' : ''}${(S.settings.organBooks || []).some(o => o.book === h.source && organPages(o, h.number)) ? '<button class="btn" id="hv-organ">🎹 Organ score</button>' : ''}<button class="btn" id="hv-slides">📽 Slides</button><button class="btn" id="hv-words">⬇ Words (PDF)</button><button class="btn" id="hv-copy">📋 Copy words</button>${hasPractice ? '<button class="btn" id="hv-prac">🎧 Practise</button>' : ''}<button class="btn" id="hv-audio">🎵 Practice audio</button></div>
+    <div class="btns" style="margin-top:10px">${h.score ? '<button class="btn" id="hv-score">🎼 Score PDF</button>' : ''}${(S.settings.organBooks || []).some(o => o.book === h.source && organPages(o, h.number)) ? '<button class="btn" id="hv-organ">🎹 Organ score</button>' : ''}<button class="btn" id="hv-slides">📽 Slides</button><button class="btn" id="hv-words">⬇ Words (PDF)</button><button class="btn" id="hv-copy">📋 Copy words</button>${hasPractice ? '<button class="btn" id="hv-prac">🎧 Practise</button>' : ''}<button class="btn" id="hv-audio">🎵 Practice audio</button>${typeof orchBtn === 'function' ? orchBtn(h) : ''}</div>
     ${langs.length > 1 ? `<div class="lang-tabs" style="margin-top:10px">${langs.map(x => `<button data-l="${esc(x)}" class="${x === LIB.lang ? 'active' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
     <div class="lib-words">${vs.map((v, i) => `<div class="lv"><span class="lvn">${vs.length > 1 ? i + 1 : ''}</span><div>${esc(v).replace(/\n/g, '<br>')}</div></div>`).join('')}${l && l.chorus ? `<div class="lv ch"><span class="lvn">Ch.</span><div>${esc(l.chorus).replace(/\n/g, '<br>')}</div></div>` : ''}${!vs.length && !(l && l.chorus) ? '<p class="muted small">No words yet – press Edit to add them.</p>' : ''}</div></div>`;
   $('#hv-edit').onclick = () => { LIB.edit = true; drawLibEditor(); };
@@ -458,6 +472,7 @@ function drawLibView(h, box, langs, l) {
     const A5 = [419.53, 595.28]; let pg = d.addPage(A5), y = A5[1] - 44; const put = (t, font, sz, dy) => { for (const ln of pdfWrap(pdfClean(t), font, sz, A5[0] - 70)) { if (y < 40) { pg = d.addPage(A5); y = A5[1] - 44; } pg.drawText(ln, { x: 35, y, size: sz, font }); y -= dy; } };
     put(hymnRef(h) + '  ' + h.title, fb, 15, 20); if (cred) put(cred, fi, 9, 16); y -= 6; vs.forEach((v, i) => { v.split('\n').forEach((ln, j) => put((j === 0 && vs.length > 1 ? (i + 1) + '. ' : '   ') + ln, f, 11.5, 15)); y -= 8; }); if (l && l.chorus) { put('Chorus:', fi, 10, 14); l.chorus.split('\n').forEach(ln => put(ln, fi, 11.5, 15)); }
     downloadBlob(new Blob([await d.save()], { type: 'application/pdf' }), safeName(`${hymnRef(h)} ${h.title} - words`) + '.pdf'); };
+  const opb = $('#hv-parts'); if (opb) opb.onclick = () => orchPartsDlg(h);
   const pr = $('#hv-prac'); if (pr) pr.onclick = () => { PR.hid = h.id; showView('practice'); };
   $('#hv-audio').onclick = () => { if (edHas('choir')) { CH.hymn = h.id; CH.tab = 'practice'; showView('choir'); } else if (edHas('practice') && typeof practiceHas === 'function' && practiceHas(h)) { PR.hid = h.id; PR.song = null; showView('practice'); } else toast('No practice audio for this hymn in this app'); };
 }
@@ -676,7 +691,7 @@ function drawMinisters() {
 }
 async function drawFiles() {
   await refreshFiles(); const box = $('#st-files'); if (!box) return;
-  box.innerHTML = LIBFILES.length ? LIBFILES.map(k => `<div class="row" style="align-items:center;margin-bottom:4px"><b>${esc(k.startsWith('SHEET-') ? 'Score sheet – ' + (hymnById(k.slice(6)) ? hymnRef(hymnById(k.slice(6))) + ' ' + hymnById(k.slice(6)).title : k.slice(6)) : k)}</b><span class="muted small">${S.hymns.filter(h => h.score && h.score.file === k).length} hymns linked</span>${builtInFiles().includes(k) ? '<span class="pill ok shrink">Built into the hub</span>' : `<button class="btn small danger shrink" data-del="${esc(k)}">Remove</button>`}</div>`).join('') : '<p class="muted small">No score PDFs stored yet.</p>';
+  box.innerHTML = LIBFILES.length ? LIBFILES.map(k => `<div class="row" style="align-items:center;margin-bottom:4px"><b>${esc(k.startsWith('SHEET-') ? 'Score sheet – ' + (hymnById(k.slice(6)) ? hymnRef(hymnById(k.slice(6))) + ' ' + hymnById(k.slice(6)).title : k.slice(6)) : k.startsWith('LF_') ? 'Leaflet score – ' + ((DATA.booklets.lf || []).find(n => n.score.file === k) || { title: k.slice(3) }).title : k)}</b><span class="muted small">${S.hymns.filter(h => h.score && h.score.file === k).length} hymns linked</span>${builtInFiles().includes(k) ? '<span class="pill ok shrink">Built into the hub</span>' : `<button class="btn small danger shrink" data-del="${esc(k)}">Remove</button>`}</div>`).join('') : '<p class="muted small">No score PDFs stored yet.</p>';
   $$('[data-del]', box).forEach(b => b.onclick = async () => { if (confirm('Remove the stored PDF ' + b.dataset.del + '?')) { await IDB.del(b.dataset.del, 'files'); drawFiles(); } });
 }
 function fileToDataURL(file, maxSide, type, square = false) {

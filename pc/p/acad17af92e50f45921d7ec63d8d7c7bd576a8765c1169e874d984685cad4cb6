@@ -1,8 +1,8 @@
-﻿# NAC Music Hub - installer and updater (version 3.2.2)
+﻿# NAC Music Hub - installer and updater (version 3.3.0)
 param([string]$Browser = '', [switch]$NoOpen, [switch]$AutoUpdate, [switch]$Silent)
 $ErrorActionPreference = 'Stop'
 $AppName = 'NAC Music Hub'
-$Version = '3.2.2'
+$Version = '3.3.0'
 $HtmlName = 'NAC_Music_Hub.html'
 $Src     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dest    = Join-Path $env:LOCALAPPDATA $AppName

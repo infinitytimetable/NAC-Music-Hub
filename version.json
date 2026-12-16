@@ -1,8 +1,8 @@
 {
- "version": "3.2.2",
- "date": "2026-12-15",
+ "version": "3.3.0",
+ "date": "2026-12-16",
  "notes": [
-  "Countdown music and monitor headphones on the Live desk \u2013 NAC Video Studio: the Countdown card on the Live desk now has Add countdown music, End exactly at zero and Hear it here. A new Monitor headphones card chooses where you hear the sound (for example a USB headset), whether you hear everything that goes out or only videos and music, the volume and a test tone."
+  "Orchestra parts \u2013 New Orchestra page in the Music Hub, Programme Studio and Choir Rehearsal. Give any song a full score and a part for each instrument: one PDF with all the parts (the app splits it by the instrument names), a PDF or photos per part, or MusicXML from MuseScore, Sibelius or Finale (every instrument becomes a part, with play-along and note editing). Make a booklet for each instrument for a concert, service or rehearsal, with a cover, contents and page numbers, plus the conductor full score and a check of missing parts. Send each player their booklet on WhatsApp from the orchestra register. Read your part full screen on a tablet, turning pages with a tap, a swipe or a Bluetooth page-turner pedal, with half-page turns and your own pencil marks. Play along with the other instruments, leave out your own part, slow it down and check your notes with the microphone. Built in with full score and parts: Serving and Reigning with Christ, Be Still and Know I Am God, Tumbo Kuyo Yataha, Twalisenu Kalunga Hayamyaka, Father of love (CHC 299), Together, A Song for You, A Little Baby Boy and Christmas in Cape Town."
  ],
  "trial": {
   "days": 30,

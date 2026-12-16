@@ -664,6 +664,462 @@ if (typeof renderPlayer === 'function' && edHas('player')) renderPlayer = (o => 
   if (!$('[data-mltab="recs"]', seg)) { const b = document.createElement('button'); b.type = 'button'; b.dataset.mltab = 'recs'; b.textContent = 'Recordings'; b.className = ML.tab === 'recs' ? 'on' : ''; b.onclick = () => { ML.tab = 'recs'; ML.pl = null; renderPlayer(); }; seg.appendChild(b); }
   if (ML.tab === 'recs') { const box = $('#ml-lib'); if (box) myrecDraw(box); }
 })(renderPlayer);
+/* ===================== Orchestra parts (3.3.0): a part for each instrument on every song, booklets per instrument,
+   the orchestra register, sending booklets by WhatsApp, reading your part on a tablet (page-turner pedal, pencil
+   marks) and play-along from MusicXML. In the Music Hub, Programme Studio and Choir Rehearsal. ===================== */
+const ORCH_DEF = [
+  ['picc', 'Piccolo', 'Picc.', 'Woodwind', 12, /piccolo|picc\./i],
+  ['fl', 'Flute', 'Fl.', 'Woodwind', 0, /\bflutes?\b|\bfl\.|\bfl\s*\d/i],
+  ['ob', 'Oboe', 'Ob.', 'Woodwind', 0, /\boboes?\b|\bob\./i],
+  ['cl', 'Clarinet in B♭', 'Cl.', 'Woodwind', -2, /clarinet|\bcl\.|\bclar/i],
+  ['bn', 'Bassoon', 'Bsn.', 'Woodwind', 0, /bassoon|\bbsn\.|\bfg\./i],
+  ['asx', 'Alto saxophone', 'A.Sax', 'Woodwind', -9, /alto\s*sax|a\.\s*sax/i],
+  ['tsx', 'Tenor saxophone', 'T.Sax', 'Woodwind', -14, /tenor\s*sax|t\.\s*sax/i],
+  ['hn', 'Horn in F', 'Hn.', 'Brass', -7, /\bhorns?\b|\bhn\.|french horn|\bcor\b/i],
+  ['tp', 'Trumpet in B♭', 'Tpt.', 'Brass', -2, /trumpet|\btpt\.|\btp\.|cornet/i],
+  ['btb', 'Bass trombone', 'B.Tbn.', 'Brass', 0, /bass\s*trombone|\bb\.\s*tbn/i],
+  ['tb', 'Trombone', 'Tbn.', 'Brass', 0, /trombone|\btbn\.|\btrb\./i],
+  ['eu', 'Euphonium', 'Euph.', 'Brass', 0, /euphonium|baritone horn|\beuph\./i],
+  ['tu', 'Tuba', 'Tba.', 'Brass', 0, /\btuba\b|\btba\./i],
+  ['timp', 'Timpani', 'Timp.', 'Percussion', 0, /timpani|\btimp\./i],
+  ['cym', 'Cymbals', 'Cym.', 'Percussion', 0, /cymbals?|\bcym\./i],
+  ['sd', 'Side drum', 'S.D.', 'Percussion', 0, /side\s*drum/i],
+  ['snare', 'Snare drum', 'Sn.Dr.', 'Percussion', 0, /snare/i],
+  ['tri', 'Triangle', 'Tri.', 'Percussion', 0, /triangle|\btri\./i],
+  ['drums', 'Drum set', 'Dr.', 'Percussion', 0, /drum\s*(set|kit)/i],
+  ['perc', 'Percussion', 'Perc.', 'Percussion', 0, /percussion|\bperc\./i],
+  ['bgtr', 'Bass guitar', 'B.Gtr.', 'Band', 0, /bass\s*guitar/i],
+  ['vn1', 'Violin 1', 'Vln. 1', 'Strings', 0, /violin\s*(1|i)\b|\bvln\.?\s*(1|i)\b|\bvn\.?\s*1\b|1st violin|first violin/i],
+  ['vn2', 'Violin 2', 'Vln. 2', 'Strings', 0, /violin\s*(2|ii)\b|\bvln\.?\s*(2|ii)\b|\bvn\.?\s*2\b|2nd violin|second violin/i],
+  ['va', 'Viola', 'Vla.', 'Strings', 0, /\bviola\b|\bvla\./i],
+  ['vc', 'Cello', 'Vc.', 'Strings', 0, /cello|\bvc\.|violoncello/i],
+  ['db', 'Double bass', 'D.B.', 'Strings', 0, /double\s*bass|contrabass|\bd\.\s*b\.|\bcb\./i],
+  ['glock', 'Glockenspiel', 'Glk.', 'Percussion', 0, /glockenspiel|\bglk\./i],
+  ['chimes', 'Wind chimes', 'Chim.', 'Percussion', 0, /chimes/i],
+  ['harp', 'Harp', 'Hp.', 'Strings', 0, /\bharp\b/i],
+  ['kids', 'Children’s choir', 'Child.', 'Voices', 0, /children/i],
+  ['choir', 'Choir', 'Choir', 'Voices', 0, /\bchoir\b|\bchorus\b|\bvocal|\bsatb\b/i],
+  ['sop', 'Soprano', 'S.', 'Voices', 0, /\bsoprano/i],
+  ['alto', 'Alto', 'A.', 'Voices', 0, /\balto\b/i],
+  ['pno', 'Piano', 'Pno.', 'Keyboard', 0, /piano|\bpno\./i],
+  ['org', 'Organ', 'Org.', 'Keyboard', 0, /\borgan\b|\borg\./i],
+];
+const ORCH = { tab: 'songs', src: '', inst: '', hid: '', read: null, pdfs: {}, xmlPdf: {} };
+
+/* ---------- instruments (editable in Orchestra → Instruments) ---------- */
+function orchSet() {
+  const st = S.settings; const o = st.orch = st.orch || {};
+  if (!o.inst) o.inst = ORCH_DEF.map(([id, name, short, fam, trans]) => ({ id, name, short, fam, trans }));
+  if ((o.v || 0) < 3) { const have = new Set(o.inst.map(i => i.id)); ORCH_DEF.forEach(([id, name, short, fam, trans], k) => { if (!have.has(id)) o.inst.splice(Math.min(k, o.inst.length), 0, { id, name, short, fam, trans }); }); o.v = 3; }
+  o.read = o.read || { half: false, dark: false, inst: '' }; return o;
+}
+function orchInst(id) { const d = ORCH_DEF.find(x => x[0] === id); return orchSet().inst.find(i => i.id === id) || (d ? { id, name: d[1], short: d[2], fam: d[3] } : { id, name: id, short: id, fam: '' }); }
+function orchGuess(text) {
+  const t = String(text || ''); if (!t.trim()) return '';
+  for (const d of ORCH_DEF) if (d[5].test(t)) { if (d[0] === 'vn1' || d[0] === 'vn2' || orchSet().inst.some(i => i.id === d[0])) return d[0]; }
+  if (/\bviolins?\b|\bvln\.?\b/i.test(t)) return 'vn1';
+  const low = t.toLowerCase(); const own = orchSet().inst.find(i => low.includes(i.name.toLowerCase()));
+  return own ? own.id : '';
+}
+
+/* ---------- the parts of a song: your own, or the ones built into the apps ---------- */
+function orchParts(h) { if (!h) return null; if (h.parts && (h.parts.full || (h.parts.list || []).length || h.parts.xml)) return h.parts; const b = DATA.booklets && DATA.booklets.parts && DATA.booklets.parts[h.id]; return b || null; }
+function orchHas(h) { const p = orchParts(h); return !!(p && (p.full || (p.list || []).length)); }
+function orchInstOf(h) { const p = orchParts(h); return p ? [...new Set((p.list || []).map(x => x.inst))] : []; }
+async function orchBytes(file) {
+  const b = await IDB.get(file, 'files'); if (b) return new Uint8Array(await b.arrayBuffer());
+  if (DATA.pdfs && DATA.pdfs[file]) return b64ToBytes(await bookB64(file));
+  return null;
+}
+async function orchDoc(file) {
+  if (ORCH.pdfs[file]) return ORCH.pdfs[file];
+  const by = await orchBytes(file); if (!by) throw new Error('a part file is missing: ' + file);
+  return (ORCH.pdfs[file] = await PDFLib.PDFDocument.load(by, { ignoreEncryption: true }));
+}
+// the pages of one part as [{doc, i}] (parts made from MusicXML are drawn the first time they are needed)
+async function orchPages(h, ref) {
+  if (!ref) return [];
+  if (ref.xml != null) { const doc = await orchXmlPartPdf(h, ref.xml); return doc.getPageIndices().map(i => ({ doc, i })); }
+  const doc = await orchDoc(ref.file); const n = doc.getPageCount(); const out = [];
+  for (let p = ref.from || 1; p <= (ref.to || n); p++) if (p >= 1 && p <= n) out.push({ doc, i: p - 1 }); return out;
+}
+function orchRef(h, inst) { const p = orchParts(h); if (!p) return null; if (inst === 'full') return p.full || null; return (p.list || []).find(x => x.inst === inst) || null; }
+
+/* ---------- files: PDFs as they are, pictures (paper parts photographed or scanned) become a PDF ---------- */
+async function orchToPdfBlob(files) {
+  const fs = [...files]; if (fs.length === 1 && /pdf$/i.test(fs[0].type || fs[0].name)) return fs[0];
+  const doc = await PDFLib.PDFDocument.create();
+  for (const f of fs) {
+    if (/pdf$/i.test(f.type || f.name)) { const src = await PDFLib.PDFDocument.load(new Uint8Array(await f.arrayBuffer()), { ignoreEncryption: true }); (await doc.copyPages(src, src.getPageIndices())).forEach(p => doc.addPage(p)); continue; }
+    // pictures: straightened to A4, a little whiter, as JPEG
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error(f.name + ' is not a picture the app can read')); i.src = URL.createObjectURL(f); });
+    const s = Math.min(1, 2480 / Math.max(img.naturalWidth, img.naturalHeight) * 1.414); const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+    const x = c.getContext('2d'); x.filter = 'grayscale(1) contrast(1.35) brightness(1.08)'; x.drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(img.src);
+    const jpg = await doc.embedJpg(dataURLBytes(c.toDataURL('image/jpeg', .85)));
+    const A4 = [595.28, 841.89]; const land = c.width > c.height; const W = land ? A4[1] : A4[0], H = land ? A4[0] : A4[1]; const k = Math.min((W - 24) / c.width, (H - 24) / c.height);
+    doc.addPage([W, H]).drawImage(jpg, { x: (W - c.width * k) / 2, y: (H - c.height * k) / 2, width: c.width * k, height: c.height * k });
+  }
+  return new Blob([await doc.save()], { type: 'application/pdf' });
+}
+async function orchStore(blob) { const key = 'PARTS-' + uid(); await IDB.set(key, blob, 'files'); return key; }
+async function orchPageCount(file) { return (await orchDoc(file)).getPageCount(); }
+
+/* ---------- one PDF holding all the parts: each page's instrument is read from its heading ---------- */
+async function orchDetect(file) {
+  const lib = await loadPdfJs(); const pdf = await lib.getDocument({ data: (await orchBytes(file)).slice() }).promise; const per = [];
+  for (let p = 1; p <= pdf.numPages; p++) {
+    const page = await pdf.getPage(p); const vp = page.getViewport({ scale: 1 }); const tc = await page.getTextContent();
+    const top = tc.items.filter(it => it.transform && it.transform[5] > vp.height * .72).map(it => it.str).join(' ');
+    const left = tc.items.filter(it => it.transform && it.transform[4] < vp.width * .16).map(it => it.str).join(' ');
+    per.push(orchGuess(top) || ((/score/i.test(top) || orchGuess(left) && new Set(tc.items.filter(it => it.transform[4] < vp.width * .16).map(it => orchGuess(it.str)).filter(Boolean)).size > 2) ? 'full' : ''));
+  }
+  // pages without a heading belong to the part before them
+  const runs = []; per.forEach((g, i) => { const inst = g || (runs.length ? runs[runs.length - 1].inst : ''); const last = runs[runs.length - 1]; if (last && last.inst === inst && !g) last.to = i + 1; else if (last && last.inst === inst && g === inst && last.to === i) last.to = i + 1; else runs.push({ inst, from: i + 1, to: i + 1 }); });
+  return { pages: pdf.numPages, runs };
+}
+
+/* ---------- MusicXML: kept as the song's score (Practice, moving score, note editing) and split into parts ---------- */
+async function orchReadXml(f) {
+  const by = new Uint8Array(await f.arrayBuffer());
+  if (by[0] === 0x50 && by[1] === 0x4b) { // .mxl (zipped)
+    const files = await orchUnzip(by); const cont = files['META-INF/container.xml']; let path = cont && (new TextDecoder().decode(cont).match(/full-path="([^"]+)"/) || [])[1];
+    if (!path || !files[path]) path = Object.keys(files).find(k => /\.(xml|musicxml)$/i.test(k) && !/^META-INF/.test(k));
+    if (!path) throw new Error('no MusicXML inside this .mxl file'); return new TextDecoder().decode(files[path]);
+  }
+  const s = new TextDecoder().decode(by); if (!/<score-(partwise|timewise)/.test(s)) throw new Error('this is not a MusicXML file. In MuseScore or Sibelius use Export → MusicXML'); return s;
+}
+async function orchUnzip(by) {
+  const dv = new DataView(by.buffer, by.byteOffset, by.byteLength); let e = by.length - 22; while (e > 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e <= 0) throw new Error('the .mxl file is damaged'); const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const out = {};
+  for (let k = 0; k < n; k++) {
+    const meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(by.subarray(p + 46, p + 46 + nl)); const lnl = dv.getUint16(lo + 26, true), lxl = dv.getUint16(lo + 28, true); const data = by.subarray(lo + 30 + lnl + lxl, lo + 30 + lnl + lxl + csz);
+    if (meth === 0) out[name] = data;
+    else if (meth === 8) { if (!window.DecompressionStream) throw new Error('this browser cannot open .mxl – export uncompressed MusicXML (.musicxml) instead'); out[name] = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
+function orchXmlParts(xml) { const d = new DOMParser().parseFromString(xml, 'application/xml'); return [...d.querySelectorAll('part-list > score-part')].map((sp, i) => ({ i, id: sp.getAttribute('id'), name: (sp.querySelector('part-name') || {}).textContent || 'Part ' + (i + 1) })); }
+async function orchAttachXml(h, f) {
+  const xml = await orchReadXml(f); const parts = orchXmlParts(xml); if (!parts.length) throw new Error('no parts found in this score');
+  await IDB.set('MXL-' + h.id, xml); await IDB.del('MXLEDIT-' + h.id); if (typeof SC !== 'undefined') SC.hid = null;
+  // the play-along sound is made from the score
+  try { const tk = await scEngine(); tk.setOptions({ breaks: 'none' }); tk.loadData(xml); const mid = b64ToBytes(tk.renderToMIDI()); await IDB.set('MIDI-' + h.id, new Blob([mid], { type: 'audio/midi' }), 'files'); h.midi = f.name.replace(/\.[^.]+$/, '') + ' (MusicXML)'; } catch (e) { console.warn(e); }
+  const p = h.parts = h.parts || { full: null, list: [] }; p.xml = f.name; p.list = (p.list || []).filter(x => x.xml == null);
+  const used = new Set(p.list.map(x => x.inst));
+  parts.forEach(pt => { let inst = orchGuess(pt.name); if (!inst) { inst = 'x-' + pt.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'); if (!orchSet().inst.some(i => i.id === inst)) orchSet().inst.push({ id: inst, name: pt.name, short: pt.name.slice(0, 6), fam: 'Other', trans: 0 }); }
+    if (inst === 'vn1' && used.has('vn1') && !used.has('vn2')) inst = 'vn2'; if (used.has(inst)) return; used.add(inst); p.list.push({ inst, xml: pt.i, name: pt.name }); });
+  if (!p.full) p.full = { xml: -1 };
+  delete ORCH.xmlPdf[h.id]; save('hymns'); save('settings'); return parts.length;
+}
+// a part (or the full score, -1) drawn from the song's MusicXML as an A4 PDF
+async function orchXmlPartPdf(h, idx) {
+  const key = h.id + ':' + idx; ORCH.xmlPdf[h.id] = ORCH.xmlPdf[h.id] || {}; if (ORCH.xmlPdf[h.id][key]) return ORCH.xmlPdf[h.id][key];
+  const got = await scXml(h); if (!got) throw new Error('the MusicXML of ' + h.title + ' is missing'); const d = new DOMParser().parseFromString(got.xml, 'application/xml');
+  if (idx >= 0) { const sps = [...d.querySelectorAll('part-list > score-part')]; const keep = sps[idx] && sps[idx].getAttribute('id'); sps.forEach(sp => { if (sp.getAttribute('id') !== keep) sp.remove(); }); [...d.querySelectorAll('part')].forEach(pt => { if (pt.getAttribute('id') !== keep) pt.remove(); }); d.querySelectorAll('part-group').forEach(g => g.remove()); }
+  const tk = await scEngine();
+  tk.setOptions({ pageWidth: 2100, pageHeight: 2970, adjustPageHeight: false, scale: idx >= 0 ? 42 : 30, breaks: 'auto', header: 'none', footer: 'none', svgViewBox: true, svgRemoveXlink: true, pageMarginTop: 230, pageMarginBottom: 100, pageMarginLeft: 100, pageMarginRight: 100, justifyVertically: false, transpose: '', mmOutput: false });
+  tk.loadData(new XMLSerializer().serializeToString(d)); const doc = await PDFLib.PDFDocument.create(); const n = tk.getPageCount();
+  for (let i = 1; i <= n; i++) {
+    const c = await scSvgCanvas(tk.renderToSVG(i), 2480 / 2100, i === 1 ? h : null);
+    if (i === 1 && idx >= 0) { const ent = (orchParts(h).list || []).find(z => z.xml === idx); const x = c.getContext('2d'); const s = c.width / 2100; x.fillStyle = '#111'; x.font = `bold ${Math.round(34 * s)}px Georgia, serif`; x.textAlign = 'left'; x.fillText(ent ? orchInst(ent.inst).name : '', 100 * s, 60 * s); }
+    const png = await doc.embedPng(dataURLBytes(c.toDataURL('image/png'))); doc.addPage([595.28, 841.89]).drawImage(png, { x: 0, y: 0, width: 595.28, height: 841.89 });
+  }
+  if (typeof SC !== 'undefined') SC.cache = {};
+  return (ORCH.xmlPdf[h.id][key] = doc);
+}
+
+/* ---------- the song's parts dialog (Library → song → 🎻 Parts, or Orchestra → Songs) ---------- */
+function orchPartsDlg(h) {
+  const p = h.parts = h.parts || { full: null, list: [] }; const built = !h.parts.full && !(h.parts.list || []).length && DATA.booklets && DATA.booklets.parts && DATA.booklets.parts[h.id];
+  const ins = orchSet().inst; const sel = (v, extra = '') => `<select ${extra}>${ins.map(i => `<option value="${i.id}" ${i.id === v ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select>`;
+  const refTxt = r => r.xml != null ? `from the MusicXML${r.name ? ' (' + esc(r.name) + ')' : ''}` : `${r.from === r.to ? 'page ' + r.from : 'pages ' + r.from + '–' + r.to}`;
+  openModal(`<h2>🎻 Parts – ${esc(hymnRef(h))} ${esc(h.title)}</h2>
+    ${built ? '<p class="small"><span class="pill ok">Built into the apps</span> These parts come with the app. Anything you add here is used instead.</p>' : ''}
+    <div class="card" style="margin:8px 0"><h3 style="margin:0 0 6px">Conductor’s full score</h3><div id="op-full" class="small">${p.full ? refTxt(p.full) : '<span class="muted">none yet</span>'}</div>
+      <div class="btns"><label class="btn small">📎 PDF or photos…<input type="file" id="op-ff" accept="application/pdf,image/*" multiple hidden></label>${p.full ? '<button class="btn small" id="op-fx">Remove</button>' : ''}</div></div>
+    <div class="card" style="margin:8px 0"><h3 style="margin:0 0 6px">Instrument parts</h3>
+      <div id="op-list">${(p.list || []).map((r, i) => `<div class="row" style="align-items:center;gap:6px;margin:3px 0">${sel(r.inst, `data-oi="${i}" style="flex:1 1 160px"`)}<span class="small muted" style="flex:1 1 140px">${refTxt(r)}</span>${r.xml == null ? `<input type="number" min="1" value="${r.from}" data-of="${i}" style="width:58px" title="From page"><input type="number" min="1" value="${r.to}" data-ot="${i}" style="width:58px" title="To page">` : ''}<button class="btn small" data-ov="${i}" title="Look">👁</button><button class="btn small" data-ox="${i}" title="Remove">✕</button></div>`).join('') || '<p class="small muted">No parts yet.</p>'}</div>
+      <div class="btns" style="flex-wrap:wrap"><label class="btn small primary">📚 One PDF with all the parts…<input type="file" id="op-all" accept="application/pdf" hidden></label>
+        <span class="row" style="gap:4px;align-items:center">${sel(ins[0].id, 'id="op-ni"')}<label class="btn small">＋ Add this part (PDF or photos)…<input type="file" id="op-one" accept="application/pdf,image/*" multiple hidden></label></span>
+        <label class="btn small">🎼 MusicXML (MuseScore, Sibelius, Finale)…<input type="file" id="op-xml" accept=".xml,.musicxml,.mxl,application/vnd.recordare.musicxml,application/vnd.recordare.musicxml+xml,text/xml" hidden></label>
+        <label class="btn small">📷 Photograph a paper part…<input type="file" id="op-cam" accept="image/*" capture="environment" multiple hidden></label></div>
+      <p class="small muted" style="margin:6px 0 0">One PDF with all the parts: the app reads each page’s heading and splits it by instrument – check the list and correct the pages if needed. MusicXML: every instrument becomes a part, and the song gets play-along and note editing in Practice. ${p.xml ? `<br>MusicXML in use: <b>${esc(p.xml)}</b>${edHas('practice') ? ' · <a href="#" id="op-edit">✏ Edit notes in Practice</a>' : ''}` : ''}</p></div>
+    <div class="btns"><button class="btn primary" id="op-ok">Done</button></div>`);
+  const redraw = () => orchPartsDlg(h); const done = () => { save('hymns'); ORCH.pdfs = {}; };
+  const add = async (files, inst) => { busy(true, 'Adding the part…'); try { const blob = await orchToPdfBlob(files); const file = await orchStore(blob); const n = await orchPageCount(file); const old = p.list.findIndex(x => x.inst === inst); const r = { inst, file, from: 1, to: n }; if (old >= 0) p.list[old] = r; else p.list.push(r); done(); toast(orchInst(inst).name + ' part added'); } catch (e) { toast(e.message, 6000); } busy(false); redraw(); };
+  $('#op-ff').onchange = async e => { busy(true, 'Adding the full score…'); try { const file = await orchStore(await orchToPdfBlob(e.target.files)); p.full = { file, from: 1, to: await orchPageCount(file) }; done(); } catch (er) { toast(er.message, 6000); } busy(false); redraw(); };
+  const fx = $('#op-fx'); if (fx) fx.onclick = () => { p.full = null; done(); redraw(); };
+  $('#op-one').onchange = e => add(e.target.files, $('#op-ni').value);
+  $('#op-cam').onchange = e => add(e.target.files, $('#op-ni').value);
+  $('#op-all').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; busy(true, 'Reading the parts…');
+    try { const file = await orchStore(f); const r = await orchDetect(file); let n = 0;
+      r.runs.forEach(run => { if (run.inst === 'full') { p.full = { file, from: run.from, to: run.to }; return; } const inst = run.inst || ins[0].id; const old = p.list.findIndex(x => x.inst === inst && x.file === file); if (old >= 0) p.list[old].to = run.to; else { p.list = p.list.filter(x => x.inst !== inst || x.xml != null); p.list.push({ inst, file, from: run.from, to: run.to }); n++; } });
+      done(); toast(`${r.pages} pages read: ${n} parts found${r.runs.some(x => !x.inst) ? ' – some pages had no instrument name, please check them' : ''}`, 6000);
+    } catch (er) { toast(er.message, 6000); } busy(false); redraw(); };
+  $('#op-xml').onchange = async e => { const f = e.target.files[0]; if (!f) return; busy(true, 'Reading the MusicXML…'); try { const n = await orchAttachXml(h, f); toast(n + ' parts made from the MusicXML', 5000); } catch (er) { toast(er.message, 7000); } busy(false); redraw(); };
+  const ed = $('#op-edit'); if (ed) ed.onclick = ev => { ev.preventDefault(); closeModal(); PR.hid = h.id; PR.song = null; showView('practice'); };
+  $$('[data-oi]').forEach(s => s.onchange = () => { p.list[+s.dataset.oi].inst = s.value; done(); });
+  $$('[data-of]').forEach(s => s.onchange = () => { p.list[+s.dataset.of].from = Math.max(1, +s.value || 1); done(); });
+  $$('[data-ot]').forEach(s => s.onchange = () => { p.list[+s.dataset.ot].to = Math.max(1, +s.value || 1); done(); });
+  $$('[data-ox]').forEach(b => b.onclick = () => { p.list.splice(+b.dataset.ox, 1); if (!p.list.some(x => x.xml != null) && p.full && p.full.xml != null) { p.full = null; delete p.xml; } done(); redraw(); });
+  $$('[data-ov]').forEach(b => b.onclick = async () => { const r = p.list[+b.dataset.ov]; await orchSavePdf([{ h, ref: r, inst: r.inst }], `${h.title} - ${orchInst(r.inst).name}`, false); });
+  $('#op-ok').onclick = () => { closeModal(); if (CUR_VIEW === 'orch') renderOrch(); else if (CUR_VIEW === 'library' && typeof renderLibrary === 'function') renderLibrary(); };
+}
+function orchBtn(h) { return edHas('orch') && h.source !== undefined ? `<button class="btn" id="hv-parts">🎻 Parts${orchHas(h) ? ' (' + orchInstOf(h).length + ')' : ''}</button>` : ''; }
+
+/* ---------- what is being played: a service, a concert, a rehearsal, or one song ---------- */
+function orchSources() {
+  const out = [];
+  (S.concerts || []).forEach(c => { const its = [c.opening, ...(typeof cAll === 'function' ? cAll(c) : (c.phases || []).flatMap(ph => ph.items)), c.closing].filter(Boolean); out.push({ key: 'c:' + c.id, label: `🎤 ${c.title || 'Concert'}${c.date ? ' – ' + c.date : ''}`, title: c.title || 'Concert', date: c.date || '', ids: its.map(it => it.hymnId).filter(Boolean) }); });
+  (S.programs || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).forEach(p => out.push({ key: 'p:' + p.id, label: `⛪ ${p.serviceTitle || 'Service'}${p.date ? ' – ' + p.date : ''}`, title: p.serviceTitle || 'Service', date: p.date || '', ids: (p.segments || []).flatMap(sg => sg.items || []).map(it => it.hymnId).filter(Boolean) }));
+  (S.rehearsals || []).slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).forEach(e => { const ids = (e.items || []).map(it => it.hymnId || it.id).filter(x => x && hymnById(x)); if (ids.length) out.push({ key: 'r:' + e.id, label: `👥 ${e.title || 'Rehearsal'}${e.date ? ' – ' + e.date : ''}`, title: e.title || 'Rehearsal', date: e.date || '', ids }); });
+  const withParts = S.hymns.filter(orchHas); out.push({ key: 'all', label: `🎻 Every song with parts (${withParts.length})`, title: 'Orchestra parts', date: '', ids: withParts.map(h => h.id) });
+  return out.map(s => ({ ...s, ids: [...new Set(s.ids)] }));
+}
+function orchSource(key) { const all = orchSources(); return all.find(s => s.key === key) || all[0]; }
+
+/* ---------- booklets: one per instrument (cover, contents, every part in order, page numbers), and the full score ---------- */
+async function orchBooklet(src, inst, opt = {}) {
+  const { PDFDocument, StandardFonts, rgb } = PDFLib; const out = await PDFDocument.create(); const fb = await out.embedFont(StandardFonts.HelveticaBold), f = await out.embedFont(StandardFonts.Helvetica), fi = await out.embedFont(StandardFonts.HelveticaOblique);
+  const A4 = [595.28, 841.89]; const blue = rgb(.09, .23, .46), gold = rgb(.78, .6, .16), grey = rgb(.4, .4, .45); const name = inst === 'full' ? 'Full score' : orchInst(inst).name;
+  const songs = src.ids.map(id => hymnById(id)).filter(Boolean); const items = [];
+  for (const h of songs) { let pages = []; try { pages = await orchPages(h, orchRef(h, inst)); } catch (e) { console.warn(e); } items.push({ h, pages }); }
+  if (!items.some(x => x.pages.length)) return null;
+  // cover
+  const cv = out.addPage(A4); cv.drawRectangle({ x: 0, y: A4[1] - 210, width: A4[0], height: 210, color: blue }); cv.drawRectangle({ x: 0, y: A4[1] - 216, width: A4[0], height: 6, color: gold });
+  const ctr = (pg, t, font, sz, y, col) => { const w = font.widthOfTextAtSize(t, sz); pg.drawText(t, { x: (A4[0] - w) / 2, y, size: sz, font, color: col }); };
+  const clean = t => pdfClean ? pdfClean(String(t || '')) : String(t || '');
+  try { const logo = S.settings.logo || DATA.emblem; if (logo) { const by = dataURLBytes(logo); const im = /png/.test(logo.slice(0, 30)) ? await out.embedPng(by) : await out.embedJpg(by); const hh = 70, ww = im.width / im.height * hh; cv.drawImage(im, { x: (A4[0] - ww) / 2, y: A4[1] - 95, width: ww, height: hh }); } } catch (e) { }
+  ctr(cv, clean(src.title), fb, 26, A4[1] - 140, rgb(1, 1, 1)); if (src.date) ctr(cv, clean(src.date), f, 13, A4[1] - 165, rgb(1, 1, 1)); if (S.settings.congregation) ctr(cv, clean('New Apostolic Church ' + S.settings.congregation), f, 12, A4[1] - 188, rgb(1, 1, 1));
+  ctr(cv, clean(name), fb, 40, A4[1] / 2 - 10, blue); if (opt.player) ctr(cv, clean(opt.player), fi, 16, A4[1] / 2 - 44, grey);
+  ctr(cv, clean(`${items.filter(x => x.pages.length).length} of ${items.length} items · ${items.reduce((a, x) => a + x.pages.length, 0)} pages`), f, 11, 70, grey);
+  // contents (page numbers counted from the first music page = 1)
+  const ct = out.addPage(A4); ct.drawText('Contents', { x: 50, y: A4[1] - 70, size: 20, font: fb, color: blue }); let y = A4[1] - 105, pn = 1, ctPg = ct;
+  items.forEach((x, i) => { if (y < 60) { ctPg = out.addPage(A4); y = A4[1] - 60; } const t = clean(`${i + 1}.  ${hymnRef(x.h) ? hymnRef(x.h) + ' · ' : ''}${x.h.title}`).slice(0, 78);
+    ctPg.drawText(t, { x: 50, y, size: 11.5, font: x.pages.length ? f : fi, color: x.pages.length ? rgb(0, 0, 0) : grey });
+    const r = x.pages.length ? String(pn) : (inst === 'full' ? 'no score' : 'tacet / no part'); const w = (x.pages.length ? fb : fi).widthOfTextAtSize(r, 11); ctPg.drawText(r, { x: A4[0] - 50 - w, y, size: 11, font: x.pages.length ? fb : fi, color: x.pages.length ? blue : grey }); pn += x.pages.length; y -= 22; });
+  if (out.getPageCount() % 2 === 1 && opt.duplex) out.addPage(A4);
+  // the music, with a small footer on every page
+  let num = 1;
+  for (const x of items) for (const pg of x.pages) {
+    const [cp] = await out.copyPages(pg.doc, [pg.i]); out.addPage(cp); const { width, height } = cp.getSize();
+    const foot = clean(`${name} · ${x.h.title} · ${num}`); const w = f.widthOfTextAtSize(foot, 8); cp.drawText(foot, { x: (width - w) / 2, y: 10, size: 8, font: f, color: grey }); num++;
+  }
+  return out;
+}
+async function orchSavePdf(list, name, share) {
+  busy(true, 'Making the PDF…');
+  try { const out = await PDFLib.PDFDocument.create(); for (const it of list) { const pages = await orchPages(it.h, it.ref); for (const pg of pages) { const [cp] = await out.copyPages(pg.doc, [pg.i]); out.addPage(cp); } }
+    if (!out.getPageCount()) throw new Error('no pages'); const blob = new Blob([await out.save()], { type: 'application/pdf' }); busy(false);
+    if (share) return blob; downloadBlob(blob, safeName(name) + '.pdf'); } catch (e) { busy(false); toast('Could not make the PDF: ' + e.message, 6000); }
+}
+function orchCheck(src) {
+  const songs = src.ids.map(id => hymnById(id)).filter(Boolean); const ins = new Set(); songs.forEach(h => orchInstOf(h).forEach(i => ins.add(i)));
+  const order = orchSet().inst.map(i => i.id); const ix = i => { const k = order.indexOf(i); return k < 0 ? 999 : k; }; const list = [...ins].sort((a, b) => ix(a) - ix(b));
+  return { songs, list, missing: list.map(i => ({ inst: i, songs: songs.filter(h => !orchRef(h, i)) })).filter(m => m.songs.length), noFull: songs.filter(h => !orchRef(h, 'full')) };
+}
+async function orchMakeBooklet(src, inst, player) {
+  busy(true, `Making the ${inst === 'full' ? 'full score' : orchInst(inst).name} booklet…`);
+  try { const d = await orchBooklet(src, inst, { player, duplex: !!orchSet().duplex }); busy(false); if (!d) { toast('No pages for this instrument'); return null; } return new Blob([await d.save()], { type: 'application/pdf' }); }
+  catch (e) { busy(false); console.error(e); toast('Could not make the booklet: ' + e.message, 6000); return null; }
+}
+const orchFileName = (src, inst, player) => safeName(`${src.title}${src.date ? ' ' + src.date : ''} - ${inst === 'full' ? 'Full score' : orchInst(inst).name}${player ? ' - ' + player : ''}`) + '.pdf';
+
+/* ---------- sending a player their booklet ---------- */
+async function orchSend(src, m) {
+  const blob = await orchMakeBooklet(src, m.orchInst, m.name); if (!blob) return; const name = orchFileName(src, m.orchInst, m.name);
+  const text = `Hello ${m.name.split(' ')[0]}, here are your ${orchInst(m.orchInst).name} parts for ${src.title}${src.date ? ' (' + src.date + ')' : ''}. God bless.`;
+  const file = new File([blob], name, { type: 'application/pdf' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], text, title: name }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  downloadBlob(blob, name); if (m.phone) window.open(waLink(m.phone, text + ' (PDF attached)'), '_blank'); else toast('Saved – attach it in WhatsApp. Add a phone number to send it straight to the player.', 6000);
+}
+
+/* ---------- the Orchestra page ---------- */
+function orchPlayers() { return (S.members || []).filter(m => m.part === 'I' && m.active !== false); }
+function renderOrch() {
+  const v = $('#view-orch'); if (!v) return; orchSet(); if (ORCH.read) return orchReader(v);
+  const tabs = [['songs', '🎼 Songs and parts'], ['books', '📚 Booklets'], ['players', '👥 Players'], ['read', '📖 Read my part'], ['inst', '🎺 Instruments']].filter(t => t[0] !== 'players' || edHas('choir') || EDITION.id === 'studio');
+  if (!tabs.some(t => t[0] === ORCH.tab)) ORCH.tab = tabs[0][0];
+  v.innerHTML = `<div class="card"><h2 style="margin:0 0 4px">🎻 Orchestra</h2><p class="small muted" style="margin:0">A part for each instrument on every song, booklets for each player, sending them on WhatsApp, and reading your part on a tablet.</p>
+    <div class="seg-tabs" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px">${tabs.map(([k, n]) => `<button class="btn small ${ORCH.tab === k ? 'primary' : ''}" data-ot="${k}">${n}</button>`).join('')}</div></div><div id="orch-body"></div>`;
+  $$('[data-ot]', v).forEach(b => b.onclick = () => { ORCH.tab = b.dataset.ot; renderOrch(); });
+  const body = $('#orch-body'); ({ songs: orchDrawSongs, books: orchDrawBooks, players: orchDrawPlayers, read: orchDrawRead, inst: orchDrawInst })[ORCH.tab](body);
+}
+function orchSrcSelect(id) { const all = orchSources(); if (!ORCH.src || !all.some(s => s.key === ORCH.src)) ORCH.src = all[0].key; return `<select id="${id}" style="max-width:100%">${all.map(s => `<option value="${s.key}" ${s.key === ORCH.src ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select>`; }
+function orchDrawSongs(body) {
+  const q = (ORCH.q || '').toLowerCase(); const list = S.hymns.filter(orchHas); const found = q ? S.hymns.filter(h => (hymnRef(h) + ' ' + h.title).toLowerCase().includes(q)).slice(0, 30) : [];
+  body.innerHTML = `<div class="card"><h3 style="margin-top:0">Songs with parts (${list.length})</h3>
+    ${list.length ? `<div class="tbl-wrap"><table class="tbl"><tr><th>Song</th><th>Full score</th><th>Parts</th><th></th></tr>${list.map(h => { const p = orchParts(h); return `<tr><td><b>${esc(hymnRef(h))}</b> ${esc(h.title)}${p.xml ? ' <span class="pill">MusicXML</span>' : ''}${h.parts && (h.parts.full || h.parts.list.length) ? '' : ' <span class="pill ok">built in</span>'}</td><td>${p.full ? '✓' : '–'}</td><td class="small">${orchInstOf(h).map(i => esc(orchInst(i).short || orchInst(i).name)).join(', ')}</td><td><button class="btn small" data-oh="${h.id}">Parts…</button></td></tr>`; }).join('')}</table></div>` : '<p class="muted small">No song has parts yet. Find a song below and add its parts.</p>'}</div>
+    <div class="card"><h3 style="margin-top:0">Add parts to a song</h3><input type="search" id="oq" placeholder="Number, title or words…" value="${esc(ORCH.q || '')}" style="width:100%">
+    <div id="oq-res">${found.map(h => `<div class="row" style="align-items:center;border-bottom:1px dashed #e4e7ee;padding:4px 0"><span style="flex:1"><b>${esc(hymnRef(h))}</b> ${esc(h.title)}</span><button class="btn small" data-oh="${h.id}">🎻 Parts…</button></div>`).join('')}</div></div>`;
+  $$('[data-oh]', body).forEach(b => b.onclick = () => orchPartsDlg(hymnById(b.dataset.oh)));
+  const qi = $('#oq'); qi.oninput = () => { ORCH.q = qi.value; const pos = qi.selectionStart; orchDrawSongs(body); const n = $('#oq'); n.focus(); n.setSelectionRange(pos, pos); };
+}
+function orchDrawBooks(body) {
+  const src = orchSource(ORCH.src); ORCH.src = src.key; const ck = orchCheck(src);
+  body.innerHTML = `<div class="card"><h3 style="margin-top:0">Booklets for each instrument</h3><label class="f">For ${orchSrcSelect('ob-src')}</label>
+    <p class="small muted">${ck.songs.length} songs · ${ck.list.length} instruments have parts. Each booklet has a cover, a contents page and every part in programme order, with page numbers.</p>
+    <label class="small"><input type="checkbox" id="ob-dup" ${orchSet().duplex ? 'checked' : ''}> Printing on both sides (music starts on a right-hand page)</label>
+    <div class="btns" style="flex-wrap:wrap;margin-top:8px"><button class="btn primary" data-ob="full">📕 Conductor’s full score</button>${ck.list.map(i => `<button class="btn" data-ob="${i}">${esc(orchInst(i).name)}</button>`).join('')}</div>
+    ${ck.list.length ? '<div class="btns"><button class="btn" id="ob-allz">⬇ All booklets (one .zip)</button></div>' : ''}</div>
+    <div class="card"><h3 style="margin-top:0">Check before printing</h3>${ck.songs.length ? (ck.missing.length || ck.noFull.length ? `<ul class="small" style="margin:0;padding-left:18px">${ck.noFull.length ? `<li><b>Full score</b> missing for: ${ck.noFull.map(h => esc(h.title)).join(', ')}</li>` : ''}${ck.missing.map(m => `<li><b>${esc(orchInst(m.inst).name)}</b> has no part for: ${m.songs.map(h => esc(h.title)).join(', ')}</li>`).join('')}</ul><p class="small muted">Songs without a part show as “tacet / no part” in that booklet.</p>` : '<p class="small">✓ Every instrument has a part for every song.</p>') : '<p class="small muted">This programme has no songs from the library yet.</p>'}
+    <div class="btns">${ck.songs.filter(h => !orchHas(h)).map(h => `<button class="btn small" data-oh="${h.id}">🎻 ${esc(h.title)}</button>`).join('')}</div></div>`;
+  $('#ob-src').onchange = e => { ORCH.src = e.target.value; orchDrawBooks(body); };
+  $('#ob-dup').onchange = e => { orchSet().duplex = e.target.checked; save('settings'); };
+  $$('[data-oh]', body).forEach(b => b.onclick = () => orchPartsDlg(hymnById(b.dataset.oh)));
+  $$('[data-ob]', body).forEach(b => b.onclick = async () => { const blob = await orchMakeBooklet(src, b.dataset.ob); if (blob) downloadBlob(blob, orchFileName(src, b.dataset.ob)); });
+  const z = $('#ob-allz'); if (z) z.onclick = async () => { const files = []; for (const i of ['full', ...ck.list]) { const blob = await orchMakeBooklet(src, i); if (blob) files.push({ name: orchFileName(src, i), data: new Uint8Array(await blob.arrayBuffer()) }); } if (files.length) downloadBlob(new Blob([makeZip(files)], { type: 'application/zip' }), safeName(src.title + ' - orchestra booklets') + '.zip'); };
+}
+function orchDrawPlayers(body) {
+  const src = orchSource(ORCH.src); ORCH.src = src.key; const pl = orchPlayers(); const ins = orchSet().inst;
+  body.innerHTML = `<div class="card"><h3 style="margin-top:0">Orchestra register</h3><p class="small muted">Players are the members marked <b>Instrument</b> in the choir register${edHas('choir') ? ' (Choir → Members)' : ''}, so their attendance is taken with the choir. Choose each player’s instrument here.</p>
+    <label class="f">Send booklets for ${orchSrcSelect('op-src')}</label>
+    ${pl.length ? `<div class="tbl-wrap"><table class="tbl"><tr><th>Player</th><th>Instrument</th><th>Phone</th><th></th></tr>${pl.map(m => `<tr><td><b>${esc(m.name || '–')}</b><br><small class="muted">${esc(m.group || '')}</small></td><td><select data-pi="${m.id}"><option value="">–</option>${ins.map(i => `<option value="${i.id}" ${m.orchInst === i.id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></td><td><input type="tel" data-pp="${m.id}" value="${esc(m.phone || '')}" placeholder="097…" style="width:120px"></td><td><button class="btn small" data-ps="${m.id}" ${m.orchInst ? '' : 'disabled'}>📲 Send booklet</button></td></tr>`).join('')}</table></div>
+      <div class="btns"><button class="btn primary" id="op-all">📲 Send to every player, one after another</button></div>` : '<p class="muted small">No instrumentalists yet. Add players in the choir register with the voice part “Instrument”, or add one here.</p>'}
+    <div class="btns"><input type="text" id="op-nn" placeholder="New player’s name" style="flex:1 1 180px"><select id="op-ni">${ins.map(i => `<option value="${i.id}">${esc(i.name)}</option>`).join('')}</select><button class="btn" id="op-add">＋ Add player</button></div></div>`;
+  $('#op-src').onchange = e => { ORCH.src = e.target.value; orchDrawPlayers(body); };
+  $$('[data-pi]', body).forEach(s => s.onchange = () => { const m = S.members.find(x => x.id === s.dataset.pi); m.orchInst = s.value; m.instrument = s.value ? orchInst(s.value).name : ''; save('members'); orchDrawPlayers(body); });
+  $$('[data-pp]', body).forEach(s => s.onchange = () => { const m = S.members.find(x => x.id === s.dataset.pp); m.phone = s.value.trim(); save('members'); });
+  $$('[data-ps]', body).forEach(b => b.onclick = () => orchSend(src, S.members.find(x => x.id === b.dataset.ps)));
+  const all = $('#op-all'); if (all) all.onclick = async () => { const list = pl.filter(m => m.orchInst); for (let i = 0; i < list.length; i++) { await orchSend(src, list[i]); if (i < list.length - 1 && !confirm(`Sent to ${list[i].name}. Next: ${list[i + 1].name}?`)) break; } };
+  $('#op-add').onclick = () => { const nm = $('#op-nn').value.trim(); if (!nm) return toast('Type the player’s name'); S.members = S.members || []; const m = { ...(typeof newMember === 'function' ? newMember() : { id: uid(), active: true, joined: todayIso() }), name: nm, part: 'I', orchInst: $('#op-ni').value }; m.instrument = orchInst(m.orchInst).name; S.members.push(m); save('members'); orchDrawPlayers(body); };
+}
+function orchDrawInst(body) {
+  const ins = orchSet().inst;
+  body.innerHTML = `<div class="card"><h3 style="margin-top:0">Instruments</h3><p class="small muted">The list used for parts and booklets, in score order. Rename, reorder or add your own (for example Guitar, Bass guitar, Keyboard 2).</p>
+    ${ins.map((i, k) => `<div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(0,1.3fr) minmax(0,2fr) auto auto;align-items:center;gap:4px;margin:3px 0"><input type="text" data-in="${k}" value="${esc(i.name)}"><input type="text" data-is="${k}" value="${esc(i.short || '')}" title="Short name"><input type="text" data-if="${k}" value="${esc(i.fam || '')}" title="Family"><button class="btn small" data-iu="${k}" title="Move up" style="width:auto">⬆</button><button class="btn small" data-ix="${k}" title="Remove" style="width:auto">✕</button></div>`).join('')}
+    <div class="btns"><button class="btn" id="oi-add">＋ Instrument</button><button class="btn" id="oi-def">Back to the full orchestra list</button></div></div>`;
+  const sv = () => save('settings');
+  $$('[data-in]', body).forEach(x => x.onchange = () => { ins[+x.dataset.in].name = x.value.trim() || ins[+x.dataset.in].name; sv(); });
+  $$('[data-is]', body).forEach(x => x.onchange = () => { ins[+x.dataset.is].short = x.value.trim(); sv(); });
+  $$('[data-if]', body).forEach(x => x.onchange = () => { ins[+x.dataset.if].fam = x.value.trim(); sv(); });
+  $$('[data-iu]', body).forEach(b => b.onclick = () => { const k = +b.dataset.iu; if (k > 0) { [ins[k - 1], ins[k]] = [ins[k], ins[k - 1]]; sv(); orchDrawInst(body); } });
+  $$('[data-ix]', body).forEach(b => b.onclick = () => { const k = +b.dataset.ix; if (S.hymns.some(h => (h.parts?.list || []).some(x => x.inst === ins[k].id)) && !confirm(ins[k].name + ' has parts on some songs. Remove it from the list anyway?')) return; ins.splice(k, 1); sv(); orchDrawInst(body); });
+  $('#oi-add').onclick = () => { const nm = prompt('Name of the instrument'); if (!nm) return; ins.push({ id: 'x-' + uid(), name: nm.trim(), short: nm.trim().slice(0, 6), fam: 'Other', trans: 0 }); sv(); orchDrawInst(body); };
+  $('#oi-def').onclick = () => { if (!confirm('Put back the full orchestra list? Your own instruments stay at the end.')) return; const own = ins.filter(i => !ORCH_DEF.some(d => d[0] === i.id)); orchSet().inst = [...ORCH_DEF.map(([id, name, short, fam, trans]) => ({ id, name, short, fam, trans })), ...own]; sv(); orchDrawInst(body); };
+}
+
+/* ---------- read my part (tablet / phone): pages in programme order, pedal or tap to turn, pencil marks ---------- */
+function orchDrawRead(body) {
+  const rd = orchSet().read; const src = orchSource(ORCH.src); ORCH.src = src.key; const ck = orchCheck(src); const ins = [...ck.list]; if (!rd.inst || !ins.includes(rd.inst) && rd.inst !== 'full') rd.inst = ins[0] || 'full';
+  body.innerHTML = `<div class="card"><h3 style="margin-top:0">📖 Read my part</h3><p class="small muted">Your part for every song, in order, full screen. Turn pages with a tap on the right or left, the arrow keys, or a Bluetooth page-turner pedal. Draw your own bowings and markings with the pencil – they are kept on this device.</p>
+    <label class="f">Programme ${orchSrcSelect('or-src')}</label><label class="f">My instrument <select id="or-inst"><option value="full" ${rd.inst === 'full' ? 'selected' : ''}>Full score (conductor)</option>${ins.map(i => `<option value="${i}" ${rd.inst === i ? 'selected' : ''}>${esc(orchInst(i).name)}</option>`).join('')}</select></label>
+    <label class="small"><input type="checkbox" id="or-half" ${rd.half ? 'checked' : ''}> Half-page turns (see the top of the next page early)</label> <label class="small"><input type="checkbox" id="or-dark" ${rd.dark ? 'checked' : ''}> Night mode</label>
+    <div class="btns"><button class="btn primary" id="or-go" ${ck.songs.length ? '' : 'disabled'}>📖 Open my part</button></div>
+    ${ck.songs.length ? `<p class="small muted">${ck.songs.map(h => `${esc(h.title)}${orchRef(h, rd.inst) ? '' : ' (no part)'}`).join(' · ')}</p>` : '<p class="small muted">No songs in this programme yet.</p>'}</div>
+    ${ck.songs.some(h => orchParts(h)?.xml) ? `<div class="card"><h3 style="margin-top:0">🎧 Play along</h3><p class="small muted">Songs with MusicXML: hear the orchestra, leave out your own part, slow it down and check your notes with the microphone.</p><div class="btns">${ck.songs.filter(h => orchParts(h)?.xml).map(h => `<button class="btn small" data-opa="${h.id}">🎧 ${esc(h.title)}</button>`).join('')}</div></div>` : ''}`;
+  $('#or-src').onchange = e => { ORCH.src = e.target.value; orchDrawRead(body); };
+  $('#or-inst').onchange = e => { rd.inst = e.target.value; save('settings'); orchDrawRead(body); };
+  $('#or-half').onchange = e => { rd.half = e.target.checked; save('settings'); }; $('#or-dark').onchange = e => { rd.dark = e.target.checked; save('settings'); };
+  $('#or-go').onclick = () => { ORCH.read = { src, inst: rd.inst, pages: null, at: 0, half: 0 }; renderOrch(); };
+  $$('[data-opa]', body).forEach(b => b.onclick = () => orchPlayAlong(hymnById(b.dataset.opa), rd.inst));
+}
+const ORCH_CSS = `
+#view-orch .orr{position:fixed;inset:0;z-index:900;background:#fff;display:flex;flex-direction:column}
+#view-orch .orr.dark{background:#111}#view-orch .orr.dark canvas.pg{filter:invert(1) hue-rotate(180deg)}
+#view-orch .orr-top{display:flex;align-items:center;gap:6px;padding:4px 8px;background:#163a75;color:#fff;font-size:13px;flex-wrap:wrap}
+#view-orch .orr-top .btn{padding:3px 9px;min-height:0}#view-orch .orr-top b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#view-orch .orr-stage{flex:1;position:relative;overflow:hidden;display:flex;justify-content:center;align-items:flex-start;touch-action:none}
+#view-orch .orr-pg{position:relative;height:100%}#view-orch .orr-pg canvas{position:absolute;left:0;top:0}
+#view-orch .orr-half{position:absolute;left:0;right:0;border-top:3px dashed #e0a020}
+#view-orch .orr-pen{display:flex;gap:4px;align-items:center}#view-orch .orr-pen button.on{outline:2px solid #ffd34d}
+#view-orch .orr-tap{position:absolute;top:0;bottom:0;width:30%;z-index:3}#view-orch .orr-tap.l{left:0}#view-orch .orr-tap.r{right:0}
+`;
+async function orchReadPages(R) {
+  const list = []; for (const h of R.src.ids.map(id => hymnById(id)).filter(Boolean)) { const ref = orchRef(h, R.inst); if (!ref) continue; try { (await orchPages(h, ref)).forEach((p, k) => list.push({ ...p, h, k })); } catch (e) { console.warn(e); } }
+  return list;
+}
+async function orchReader(v) {
+  const R = ORCH.read; const rd = orchSet().read;
+  if (!document.getElementById('orch-css')) { const st = document.createElement('style'); st.id = 'orch-css'; st.textContent = ORCH_CSS; document.head.appendChild(st); }
+  v.innerHTML = `<div class="orr ${rd.dark ? 'dark' : ''}"><div class="orr-top"><button class="btn small" id="orr-x">✕ Close</button><b id="orr-t">Loading your part…</b><span id="orr-n" class="small"></span>
+    <span class="orr-pen"><button class="btn small" data-pen="" title="Turn pages">👆</button><button class="btn small" data-pen="#c0392b" title="Red pencil">✏️</button><button class="btn small" data-pen="#1f4e9c" title="Blue pencil">🖊</button><button class="btn small" data-pen="erase" title="Rubber">🧽</button><button class="btn small" id="orr-clr" title="Clear this page">🗑</button></span>
+    <button class="btn small" id="orr-fs" title="Full screen">⛶</button></div><div class="orr-stage" id="orr-st"><div class="orr-tap l" id="orr-l"></div><div class="orr-tap r" id="orr-r"></div></div></div>`;
+  $('#orr-x').onclick = () => orchCloseReader();
+  $('#orr-fs').onclick = () => { const el = $('.orr', v); if (!document.fullscreenElement) (el.requestFullscreen || el.webkitRequestFullscreen || (() => { })).call(el); else document.exitFullscreen(); };
+  if (!R.pages) { try { R.pages = await orchReadPages(R); } catch (e) { toast(e.message, 6000); R.pages = []; } }
+  if (!R.pages.length) { $('#orr-t').textContent = 'No pages for this instrument in this programme'; return; }
+  // pages are drawn from the PDFs with the PDF reader, sharp at the screen's size
+  const lib = await loadPdfJs(); R.cache = R.cache || new Map();
+  const jsDoc = async doc => { if (!R.cache.has(doc)) R.cache.set(doc, lib.getDocument({ data: await doc.save() }).promise); return R.cache.get(doc); };
+  R.pen = R.pen || ''; let drawing = null;
+  const st = $('#orr-st'); const markKey = p => `ORCHMARK-${p.h.id}-${R.inst}-${p.k}`;
+  const show = async () => {
+    const p = R.pages[R.at]; if (!p) return; $('#orr-t').textContent = `${p.h.title}`; $('#orr-n').textContent = `${R.at + 1} / ${R.pages.length}`;
+    $$('.orr-pg', st).forEach(x => x.remove());
+    const W = st.clientWidth, H = st.clientHeight; const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const drawOne = async (pp, clipTop, clipH, yOff) => {
+      const d = await jsDoc(pp.doc); const pg = await d.getPage(pp.i + 1); const vp1 = pg.getViewport({ scale: 1 }); const sc = Math.min(W / vp1.width, H / vp1.height * (R.half && rd.half ? 2 : 1)); const vp = pg.getViewport({ scale: sc * dpr });
+      const wrap = document.createElement('div'); wrap.className = 'orr-pg'; wrap.style.width = vp.width / dpr + 'px'; wrap.style.height = (clipH != null ? clipH : vp.height / dpr) + 'px'; wrap.style.position = yOff != null ? 'absolute' : 'relative'; if (yOff != null) { wrap.style.top = yOff + 'px'; wrap.style.left = (W - vp.width / dpr) / 2 + 'px'; } wrap.style.overflow = 'hidden';
+      const c = document.createElement('canvas'); c.className = 'pg'; c.width = vp.width; c.height = vp.height; c.style.width = vp.width / dpr + 'px'; c.style.top = -(clipTop || 0) + 'px'; wrap.appendChild(c);
+      const m = document.createElement('canvas'); m.width = vp.width; m.height = vp.height; m.style.width = vp.width / dpr + 'px'; m.style.top = -(clipTop || 0) + 'px'; m.style.zIndex = 4; m.style.pointerEvents = R.pen ? 'auto' : 'none'; wrap.appendChild(m);
+      st.appendChild(wrap); await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      const strokes = (await IDB.get(markKey(pp))) || []; const mx = m.getContext('2d'); const paint = () => { mx.clearRect(0, 0, m.width, m.height); strokes.forEach(s => { mx.globalCompositeOperation = 'source-over'; mx.strokeStyle = s.c; mx.lineWidth = s.w * m.width; mx.lineCap = mx.lineJoin = 'round'; mx.beginPath(); s.p.forEach(([x, y], i) => i ? mx.lineTo(x * m.width, y * m.height) : mx.moveTo(x * m.width, y * m.height)); mx.stroke(); }); }; paint();
+      const pos = e => { const r = m.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+      m.onpointerdown = e => { if (!R.pen) return; m.setPointerCapture(e.pointerId); if (R.pen === 'erase') { const [x, y] = pos(e); const k = strokes.findIndex(s => s.p.some(([a, b]) => Math.hypot(a - x, (b - y) * m.height / m.width) < .02)); if (k >= 0) { strokes.splice(k, 1); paint(); IDB.set(markKey(pp), strokes); } return; } drawing = { c: R.pen, w: .0025, p: [pos(e)] }; strokes.push(drawing); };
+      m.onpointermove = e => { if (!drawing || !R.pen || R.pen === 'erase') return; drawing.p.push(pos(e)); paint(); };
+      m.onpointerup = () => { if (drawing) { drawing = null; IDB.set(markKey(pp), strokes); } };
+      wrap._clear = async () => { strokes.length = 0; paint(); await IDB.del(markKey(pp)); };
+    };
+    if (R.half && rd.half && R.pages[R.at + 1]) { const top = H / 2; await drawOne(R.pages[R.at], H / 2 * 0 + 0, top, 0); const lines = document.createElement('div'); await drawOne(R.pages[R.at + 1], 0, H - top, top); lines.className = 'orr-half'; lines.style.top = top + 'px'; st.appendChild(lines); }
+    else await drawOne(p);
+  };
+  const go = d => { if (rd.half) { if (d > 0) { if (!R.half && R.pages[R.at + 1]) R.half = 1; else { R.half = 0; R.at = Math.min(R.pages.length - 1, R.at + 1); } } else { if (R.half) R.half = 0; else R.at = Math.max(0, R.at - 1); } } else R.at = Math.max(0, Math.min(R.pages.length - 1, R.at + d)); show(); };
+  $('#orr-l').onclick = () => go(-1); $('#orr-r').onclick = () => go(1);
+  $$('[data-pen]', v).forEach(b => { b.classList.toggle('on', b.dataset.pen === R.pen); b.onclick = () => { R.pen = b.dataset.pen; $$('[data-pen]', v).forEach(x => x.classList.toggle('on', x === b)); $$('.orr-pg canvas:last-child', st).forEach(m => m.style.pointerEvents = R.pen ? 'auto' : 'none'); $$('.orr-tap', st).forEach(t => t.style.display = R.pen ? 'none' : ''); }; });
+  $('#orr-clr').onclick = () => { if (confirm('Clear your marks on this page?')) $$('.orr-pg', st).forEach(w => w._clear && w._clear()); };
+  // page-turner pedals send arrow keys, Page Up/Down or Space
+  ORCH.keys = e => { if (!ORCH.read) return; if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(1); } else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); } else if (e.key === 'Escape') orchCloseReader(); };
+  document.addEventListener('keydown', ORCH.keys);
+  // swipe
+  let sx = null; st.addEventListener('touchstart', e => { if (!R.pen) sx = e.touches[0].clientX; }, { passive: true }); st.addEventListener('touchend', e => { if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(dx) > 60) go(dx < 0 ? 1 : -1); });
+  ORCH.resize = () => show(); window.addEventListener('resize', ORCH.resize);
+  try { if ('wakeLock' in navigator) ORCH.wake = await navigator.wakeLock.request('screen').catch(() => null); } catch (e) { }
+  await show();
+}
+function orchCloseReader() { document.removeEventListener('keydown', ORCH.keys); window.removeEventListener('resize', ORCH.resize); try { ORCH.wake && ORCH.wake.release(); } catch (e) { } if (document.fullscreenElement) document.exitFullscreen().catch(() => { }); ORCH.read = null; renderOrch(); }
+
+/* ---------- play along (songs with MusicXML): every instrument on its own slider, leave out your own, mic check ---------- */
+async function orchPlayAlong(h, inst) {
+  prStop(); PR.hid = h.id; await prLoad(h); if (!PR.song) { toast('This song has no music to play yet'); return; }
+  const p = orchParts(h); const mine = (p.list || []).find(x => x.inst === inst); const myName = mine ? (mine.name || orchInst(inst).name) : '';
+  PR.song.tracks.forEach(t => { t.part = 'I'; t.vol = 1; t.mute = false; t.solo = false; t.me = !!myName && (t.name || '').trim().toLowerCase() === myName.trim().toLowerCase(); });
+  if (myName && !PR.song.tracks.some(t => t.me)) { const g = orchGuess(myName); PR.song.tracks.forEach(t => { if (!PR.song.tracks.some(x => x.me) && orchGuess(t.name) === g) t.me = true; }); }
+  let leave = true; PR.speed = 1; PR.transpose = 0; PR.my = ''; PR.mode = 'all'; PR.count = true;
+  const draw = () => {
+    openModal(`<h2>🎧 Play along – ${esc(h.title)}</h2><p class="small muted">${myName ? `Your part: <b>${esc(myName)}</b>. ` : ''}Each instrument has its own slider.</p>
+      <div style="max-height:40vh;overflow:auto">${PR.song.tracks.map((t, i) => `<div class="row" style="align-items:center;gap:8px;margin:2px 0"><span style="flex:1 1 150px">${t.me ? '⭐ ' : ''}${esc(t.name || 'Part ' + (i + 1))}</span><input type="range" min="0" max="150" value="${Math.round((t.vol ?? 1) * 100)}" data-tv="${i}" style="flex:2 1 120px"><label class="small"><input type="checkbox" data-tm="${i}" ${t.mute ? 'checked' : ''}> mute</label><label class="small"><input type="radio" name="opme" data-tme="${i}" ${t.me ? 'checked' : ''}> mine</label></div>`).join('')}</div>
+      <div class="btns" style="flex-wrap:wrap;align-items:center"><label class="small"><input type="checkbox" id="pa-leave" ${leave ? 'checked' : ''}> Leave out my part (I play it)</label><label class="small">Speed <select id="pa-sp">${[.5, .6, .7, .8, .9, 1, 1.1].map(s => `<option value="${s}" ${PR.speed === s ? 'selected' : ''}>${Math.round(s * 100)}%</option>`).join('')}</select></label><label class="small"><input type="checkbox" id="pa-ci" ${PR.count ? 'checked' : ''}> Count-in</label></div>
+      <div class="btns"><button class="btn primary" id="pa-play">${PR.playing ? '⏹ Stop' : '▶ Play'}</button><button class="btn" id="pa-mic">🎤 Play and check my notes</button><button class="btn" id="pa-x">Close</button></div><p class="small" id="pa-res"></p>`);
+    $$('[data-tv]').forEach(r => r.oninput = () => { PR.song.tracks[+r.dataset.tv].vol = r.value / 100; });
+    $$('[data-tv]').forEach(r => r.onchange = () => { if (PR.playing) prRestart(); });
+    $$('[data-tm]').forEach(c => c.onchange = () => { PR.song.tracks[+c.dataset.tm].mute = c.checked; if (PR.playing) prRestart(); });
+    $$('[data-tme]').forEach(c => c.onchange = () => { PR.song.tracks.forEach((t, i) => t.me = i === +c.dataset.tme); apply(); draw(); });
+    $('#pa-leave').onchange = e => { leave = e.target.checked; apply(); if (PR.playing) prRestart(); };
+    $('#pa-sp').onchange = e => { PR.speed = +e.target.value; if (PR.playing) prRestart(); };
+    $('#pa-ci').onchange = e => { PR.count = e.target.checked; };
+    $('#pa-play').onclick = async () => { if (PR.playing) { prStop(); draw(); return; } apply(); await prPlay(0); draw(); };
+    $('#pa-mic').onclick = () => check();
+    $('#pa-x').onclick = () => { prStop(); stopMic(); closeModal(); };
+  };
+  const apply = () => PR.song.tracks.forEach(t => { if (t.me) t.mute = leave; });
+  let micT = null; const stopMic = () => { clearInterval(micT); micT = null; try { schMicStop(); } catch (e) { } };
+  const check = async () => {
+    const me = PR.song.tracks.find(t => t.me); if (!me) { toast('Choose which part is yours (“mine”)'); return; }
+    let mic; try { SCH.range = [55, 2100]; mic = await schMic(); } catch (e) { toast('Microphone: ' + e.message, 6000); return; }
+    apply(); await prPlay(0); draw(); const notes = (me.notes || []).map(n => ({ t: n.s, d: Math.max(.08, (n.e ?? n.s + .3) - n.s), p: n.n + (PR.transpose || 0) })).filter(n => n.t != null && n.p != null); const res = notes.map(() => null);
+    micT = setInterval(() => { if (!PR.playing) { stopMic(); const heard = res.filter(x => x != null); const ok = heard.filter(Boolean).length; const el = $('#pa-res'); if (el) el.innerHTML = notes.length ? `<b>${Math.round(ok / Math.max(1, notes.length) * 100)}%</b> of your notes were heard in tune (${ok} of ${notes.length}).` : 'Your part has no notes to check.'; return; }
+      const pos = prPos(); const f = mic.pitch(); if (f == null) return; notes.forEach((n, i) => { if (res[i] || pos < n.t + .05 || pos > n.t + Math.max(.12, n.d * .9)) return; const diff = ((f - n.p) % 12 + 18) % 12 - 6; if (Math.abs(diff) < .6) res[i] = true; else if (res[i] == null) res[i] = false; }); }, 50);
+  };
+  draw();
+}
+
+/* ---------- joining the app ---------- */
+VIEWS.orch = renderOrch;
+if (typeof TILES !== 'undefined' && edHas('orch')) TILES.push(['🎻', 'Orchestra', 'Instrument parts, booklets for players, read your part on a tablet', () => showView('orch')]);
 /* ===================== 3.0.0 Studios: what the free trial's read-only mode stops ===================== */
 (function () {
   if (typeof trialRO !== 'function') return;
