@@ -1,8 +1,8 @@
 {
- "version": "3.3.2",
+ "version": "3.3.3",
  "date": "2026-12-16",
  "notes": [
-  "Verses and Notes pages in programmes \u2013 Programmes now show verses in plain words: \u201cverse 2\u201d, \u201c2 verses\u201d (verses 1 and 2), \u201cverses 1 and 3\u201d, \u201call verses\u201d. The opening hymn shows nothing when all verses are sung; Holy Communion always shows its verses; every other segment starts with verse 1 and shows nothing unless other verses are chosen. Any number of verses can be chosen in every segment. The A5 booklet has a Notes page choice (none, second last page or back cover) and a back cover choice (year motto, church emblem or blank); other leftover pages are left blank instead of filled with Notes. On phones there is also an \u201cAdd segment\u201d button at the bottom of the segment list."
+  "Full backup for a new phone or computer \u2013 Settings \u2192 Backup and sharing \u2192 Full backup saves everything in the app in one .zip: programmes, hymns, choir, concerts, settings, and every attached file \u2013 score sheets, organ books, your own MIDI and MusicXML, orchestra parts, recordings, voice notes and pencil marks. On the new phone or computer, open Settings \u2192 Restore a backup\u2026 and choose the .zip to make it the same as the old one. In the phone app a big backup is saved in parts of about 20 MB; select all the parts together when restoring."
  ],
  "trial": {
   "days": 30,

@@ -650,8 +650,9 @@ function renderSettings() {
   <div class="card"><h2>Backup and sharing</h2>
     <p class="muted small">Everything is stored in this browser only. Download a backup regularly, and use it to move the hub’s data to another device or share your library with other conductors.</p>
     <div class="btns">
-      <button class="btn primary" id="st-export">Download backup</button>
-      <label class="btn">Restore / merge a backup…<input type="file" accept=".json,application/json" id="st-import" hidden></label>
+      <button class="btn primary" id="st-full">📦 Full backup – everything, for a new phone or computer</button>
+      <button class="btn" id="st-export">Download backup (data only, small)</button>
+      <label class="btn">Restore a backup…<input type="file" accept=".json,.zip,application/json,application/zip" id="st-import" multiple hidden></label>
       <button class="btn" id="st-export-lib">📤 Send library file (to the other apps)</button>
       <button class="btn danger" id="st-reset">Reset NEH lyrics to original</button>
     </div>
@@ -676,9 +677,9 @@ function renderSettings() {
     const f = e.target.files[0]; if (!f) return; const name = ($('#st-fname').value.trim() || f.name.replace(/\.pdf$/i, '')).toUpperCase();
     toast('Storing ' + name + '…'); await IDB.set(name, f, 'files'); await refreshFiles(); drawFiles(); toast(name + ' PDF stored');
   };
-  $('#st-export').onclick = doBackup;
+  $('#st-export').onclick = doBackup; $('#st-full').onclick = () => fullBackup();
   $('#st-export-lib').onclick = () => downloadJSON({ type: 'nac-music-hub', version: 1, hymns: S.hymns }, `NAC-hymn-library-${new Date().toISOString().slice(0, 10)}.json`);
-  $('#st-import').onchange = e => importBackup(e.target.files[0]);
+  $('#st-import').onchange = e => { importBackup.all = [...e.target.files]; importBackup(e.target.files[0]); };
   $('#st-reset').onclick = () => {
     if (!confirm('Replace the English words of all NEH hymns with the original imported text? Your translations, tags and other books are kept.')) return;
     const seed = new Map(seedHymns().map(h => [h.id, h]));
@@ -728,6 +729,7 @@ function downloadJSON(obj, name) { downloadBlob(new Blob([JSON.stringify(obj)], 
 function downloadBlob(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
 async function importBackup(file) {
   if (!file) return;
+  if (/\.zip$/i.test(file.name) || (await file.slice(0, 2).text()) === 'PK') return fullRestore(file, importBackup.all);
   let d; try { d = JSON.parse(await file.text()); } catch (e) { return toast('That file is not a hub backup'); }
   if (d.type !== 'nac-music-hub') return toast('That file is not a hub backup');
   const parts = [];
@@ -753,6 +755,56 @@ function lyricSnippet(h, q) {
     if (hit) { let t = esc(hit.length > 90 ? hit.slice(0, 90) + '…' : hit); words.forEach(w => { t = t.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>'); }); return `<span class="snip">${lang !== 'English' ? '[' + esc(lang) + '] ' : ''}“${t}”</span>`; }
   }
   return '';
+}
+
+/* ---------- full backup (3.3.3): every record, every attached file (score sheets, organ books, own MIDI and MusicXML,
+   orchestra parts, recordings, voice notes, pencil marks, studio projects) and this device's app settings, in one .zip.
+   Restoring it on a new phone or computer makes that device the same as this one. ---------- */
+async function fullBackup() {
+  busy(true, 'Collecting everything…');
+  try {
+    const files = [], kv = {}, man = []; let n = 0, bytes = 0;
+    const CH = window.NACAndroid ? 18 * 1048576 : Infinity; // big files are cut into pieces for the phone app
+    const blobOut = async v => { const name = `files/${String(n++).padStart(5, '0')}.bin`; const data = new Uint8Array(await v.arrayBuffer()); bytes += data.length;
+      if (data.length <= CH) { files.push({ name, data }); return { __blob: name, type: v.type || '' }; }
+      let k = 0; for (let o = 0; o < data.length; o += CH) files.push({ name: `${name}.${k++}`, data: data.subarray(o, o + CH) }); return { __blob: name, pieces: k, type: v.type || '' }; };
+    for (const k of await IDB.keys('kv')) { let v = await IDB.get(k); if (v instanceof Blob) v = await blobOut(v); kv[k] = v; }
+    for (const k of await IDB.keys('files')) { const v = await IDB.get(k, 'files'); if (v instanceof Blob) man.push({ k, ...(await blobOut(v)) }); else man.push({ k, value: v }); }
+    const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (/^nac-/.test(k) && !/^nac-trial/.test(k)) ls[k] = localStorage.getItem(k); }
+    const head = { type: 'nac-full-backup', version: 1, app: EDITION.id, appName: EDITION.name || '', appVersion: APP_VERSION, saved: new Date().toISOString(), counts: { programmes: (S.programs || []).length, hymns: S.hymns.length, files: man.length }, kv, files: man, local: ls };
+    busy(true, `Packing ${man.length} files (${(bytes / 1048576).toFixed(1)} MB)…`);
+    // the phone app hands each file to Android in one piece, so big backups are split into parts of about 20 MB
+    const limit = window.NACAndroid ? 20 * 1048576 : Infinity; const groups = [[]]; let size = 0;
+    files.forEach(f => { if (size + f.data.length > limit && groups[groups.length - 1].length) { groups.push([]); size = 0; } groups[groups.length - 1].push(f); size += f.data.length; });
+    head.parts = groups.length; groups[0].unshift({ name: 'backup.json', data: JSON.stringify(head) });
+    const base = `NAC-${(EDITION.id || 'app')}-FULL-backup-${todayIso()}`; let total = 0;
+    for (let i = 0; i < groups.length; i++) { if (i) groups[i].unshift({ name: 'part.json', data: JSON.stringify({ type: 'nac-full-backup-part', part: i + 1, of: groups.length, saved: head.saved }) }); const zip = new Blob([makeZip(groups[i])], { type: 'application/zip' }); total += zip.size; downloadBlob(zip, groups.length > 1 ? `${base}-part${i + 1}of${groups.length}.zip` : base + '.zip'); if (groups.length > 1) await new Promise(r => setTimeout(r, 1500)); }
+    busy(false); S.settings.lastBackup = Date.now(); save('settings');
+    openModal(`<h2>📦 Full backup made</h2><p>${head.counts.programmes} programmes, ${head.counts.hymns} hymns and ${man.length} attached files (${(total / 1048576).toFixed(1)} MB${groups.length > 1 ? `, in ${groups.length} parts – keep all of them together` : ''}).</p>
+      <p class="small"><b>Keep it safe:</b> copy the .zip from your Downloads to Google Drive, a computer or a flash disk before you change phones.</p>
+      <p class="small"><b>On the new phone or computer:</b> install the app, open Settings → <b>Restore a backup…</b> and choose this .zip${groups.length > 1 ? ' (select all the parts together)' : ''}. Do this in each NAC app you use – each app has its own backup.</p><div class="btns"><button class="btn primary" onclick="closeModal()">OK</button></div>`);
+  } catch (e) { busy(false); console.error(e); toast('Could not make the full backup: ' + e.message, 7000); }
+}
+async function fullRestore(file, all) {
+  busy(true, 'Opening the backup…'); let parts = {}, head;
+  try { for (const f of (all && all.length ? all : [file])) Object.assign(parts, await orchUnzip(new Uint8Array(await f.arrayBuffer()))); head = JSON.parse(new TextDecoder().decode(parts['backup.json'])); } catch (e) { busy(false); return toast(parts && !parts['backup.json'] && Object.keys(parts).length ? 'Choose part 1 of the backup too (select all the parts together)' : 'That file is not an NAC full backup', 7000); }
+  busy(false); if (!head || head.type !== 'nac-full-backup') return toast('That file is not an NAC full backup', 6000);
+  const missing = (head.files || []).concat(Object.values(head.kv || {}).filter(v => v && v.__blob)).filter(r => r.__blob && (r.pieces ? Array.from({ length: r.pieces }, (_, k) => parts[`${r.__blob}.${k}`]).some(x => !x) : !parts[r.__blob])).length;
+  if (missing) return toast(`This backup has ${head.parts || 1} parts – select all of them together (${missing} files missing)`, 8000);
+  const other = head.app && head.app !== EDITION.id ? `<p class="small" style="color:#b5531a">This backup was made in ${esc(head.appName || head.app)}. Restore it in that app; here only what this app uses will be shown.</p>` : '';
+  openModal(`<h2>Restore full backup</h2><p>Made on ${esc(fmtDate((head.saved || '').slice(0, 10)))} in version ${esc(head.appVersion || '')}: ${head.counts.programmes} programmes, ${head.counts.hymns} hymns, ${head.counts.files} files.</p>${other}
+    <p class="small"><b>This replaces everything in this app on this device</b> with the backup.</p><div class="btns"><button class="btn primary" id="fr-go">Restore</button><button class="btn" onclick="closeModal()">Cancel</button></div>`);
+  $('#fr-go').onclick = async () => {
+    closeModal(); busy(true, 'Restoring…');
+    try {
+      const blobIn = r => new Blob(r.pieces ? Array.from({ length: r.pieces }, (_, k) => parts[`${r.__blob}.${k}`]) : [parts[r.__blob]], { type: r.type || '' });
+      for (const k of await IDB.keys('files')) await IDB.del(k, 'files');
+      for (const f of head.files || []) await IDB.set(f.k, f.__blob ? blobIn(f) : f.value, 'files');
+      for (const [k, v] of Object.entries(head.kv || {})) await IDB.set(k, v && v.__blob ? blobIn(v) : v);
+      Object.entries(head.local || {}).forEach(([k, v]) => { try { localStorage.setItem(k, v); } catch (e) { } });
+      busy(false); toast('Restored – the app restarts now', 4000); setTimeout(() => location.reload(), 1500);
+    } catch (e) { busy(false); console.error(e); toast('Restore stopped: ' + e.message, 8000); }
+  };
 }
 
 /* ===================== Programs view ===================== */
