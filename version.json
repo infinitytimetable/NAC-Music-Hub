@@ -1,8 +1,8 @@
 {
- "version": "3.3.0",
+ "version": "3.3.1",
  "date": "2026-12-16",
  "notes": [
-  "Orchestra parts \u2013 New Orchestra page in the Music Hub, Programme Studio and Choir Rehearsal. Give any song a full score and a part for each instrument: one PDF with all the parts (the app splits it by the instrument names), a PDF or photos per part, or MusicXML from MuseScore, Sibelius or Finale (every instrument becomes a part, with play-along and note editing). Make a booklet for each instrument for a concert, service or rehearsal, with a cover, contents and page numbers, plus the conductor full score and a check of missing parts. Send each player their booklet on WhatsApp from the orchestra register. Read your part full screen on a tablet, turning pages with a tap, a swipe or a Bluetooth page-turner pedal, with half-page turns and your own pencil marks. Play along with the other instruments, leave out your own part, slow it down and check your notes with the microphone. Built in with full score and parts: Serving and Reigning with Christ, Be Still and Know I Am God, Tumbo Kuyo Yataha, Twalisenu Kalunga Hayamyaka, Father of love (CHC 299), Together, A Song for You, A Little Baby Boy and Christmas in Cape Town."
+  "Easier programme hymns on phones and tablets \u2013 Programmes \u2192 Hymns by segment is now a simple list on phones and tablets: each segment shows its hymns as \u201c1. Choose a hymn\u201d, with \u201c\uff0b Add hymn\u201d under it. Tap a hymn to open a full-screen form to search the hymn and set the language, performer, congregation, verses, second language and projector slide, or move or remove it. The \u22ef next to a segment renames, moves or removes it. The PC keeps its side-by-side layout. The app themes are now flat: no light highlights and no shadows on cards, buttons and boxes, just a thin outline. Drop-down lists have a clear arrow, and the more, up, down and remove buttons have new icons."
  ],
  "trial": {
   "days": 30,

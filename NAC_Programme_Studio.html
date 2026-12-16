@@ -1428,11 +1428,12 @@ function refreshProgList() { const p = curProg(); const el = $(`.prog-list .p[da
 
 function drawSegments() {
   const p = curProg(); const box = $('#segs');
+  if (typeof segCompact === 'function' && segCompact()) return drawSegmentsCompact(p, box);
   box.innerHTML = p.segments.map((sg, si) => `<div class="seg" data-si="${si}">
     <div class="seg-head">
       <input type="text" class="name" value="${esc(sg.name)}" data-sf="name">
       <select data-sf="mode" title="How this segment is sung">${Object.entries(SEG_MODES).map(([k, v]) => `<option value="${k}" ${sg.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
-      <span class="btns"><button class="btn small ghost" data-sa="up" title="Move up">▲</button><button class="btn small ghost" data-sa="down" title="Move down">▼</button><button class="btn small ghost danger" data-sa="del" title="Remove segment">✕</button></span>
+      <span class="btns"><button class="btn small ghost ico-btn" data-sa="up" title="Move up">${ICO.up}</button><button class="btn small ghost ico-btn" data-sa="down" title="Move down">${ICO.down}</button><button class="btn small ghost danger ico-btn" data-sa="del" title="Remove segment">${ICO.del}</button></span>
     </div>
     <div class="items">${sg.items.map((it, ii) => itemRow(it, ii)).join('')}
       <button class="btn small" data-sa="additem" style="margin-top:6px">+ Hymn</button></div></div>`).join('');
@@ -1466,7 +1467,7 @@ function itemRow(it, ii) {
       ${h && (getLyrics(h, it.language) || {}).verses?.length > 1 ? `<button class="btn small" data-ia="verses" title="Choose the verses to be sung">${esc(verseNote(it) || 'All verses')}</button>` : ''}
       ${it.cong && h && Object.keys(h.lyrics || {}).filter(L => L !== (getLyrics(h, it.language) || {}).lang && (h.lyrics[L].verses || []).length).length ? `<select data-if="language2" title="Show a second language under the words (slides and lyric booklets)" style="width:auto;padding:5px"><option value="">+ 2nd language</option>${Object.keys(h.lyrics).filter(L => L !== (getLyrics(h, it.language) || {}).lang && (h.lyrics[L].verses || []).length).map(L => `<option ${it.language2 === L ? 'selected' : ''}>${esc(L)}</option>`).join('')}</select>` : ''}
       ${it.cong ? '' : `<select data-if="slide" title="Projector" style="width:auto;padding:5px"><option value="title" ${it.slide === 'title' ? 'selected' : ''}>Title slide</option><option value="full" ${it.slide === 'full' ? 'selected' : ''}>Full lyrics</option><option value="skip" ${it.slide === 'skip' ? 'selected' : ''}>No slide</option></select>`}</div>
-    <div class="tools"><button class="btn small ghost" data-ia="up" title="Move up">▲<span class="tl"> Up</span></button><button class="btn small ghost" data-ia="down" title="Move down">▼<span class="tl"> Down</span></button><button class="btn small ghost danger" data-ia="del" title="Remove">✕<span class="tl"> Remove</span></button></div>
+    <div class="tools"><button class="btn small ghost ico-btn" data-ia="up" title="Move up">${ICO.up}<span class="tl"> Up</span></button><button class="btn small ghost ico-btn" data-ia="down" title="Move down">${ICO.down}<span class="tl"> Down</span></button><button class="btn small ghost danger ico-btn" data-ia="del" title="Remove">${ICO.del}<span class="tl"> Remove</span></button></div>
   </div>`;
 }
 function bindItem(row, sg, ii) {
@@ -1606,6 +1607,113 @@ function verseDialog(sg, it) {
   };
   const all = $('#vs-all'); if (all) all.onclick = () => { it.verses = null; save('programs'); closeModal(); drawSegments(); };
 }
+/* ===================== Programme segments on phones and tablets (3.3.1): each segment is a heading with its hymns
+   listed under it ("1. Choose a hymn", "+ Add hymn"); tapping a hymn opens a full-screen form with every detail.
+   PC keeps the side-by-side layout. Nothing about the programme data changes. ===================== */
+function segCompact() {
+  const v = typeof devLook === 'function' ? devLook() : 'auto'; if (v === 'phone' || v === 'tablet') return true; if (v === 'pc') return false;
+  return Math.min(window.innerWidth, screen.width || 9999) <= 1100 || /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) && window.innerWidth <= 1366;
+}
+const SEGC_CSS = `
+.segc{border:1px solid var(--line,#e4e7ee);border-radius:14px;margin:12px 0;background:var(--card,#fff);overflow:hidden}
+.segc-h{display:flex;align-items:center;gap:8px;padding:10px 12px;background:rgba(31,78,156,.07);border-bottom:1px solid var(--line,#e4e7ee)}
+.segc-h b{flex:1;font-size:15px;letter-spacing:.3px;text-transform:uppercase;color:var(--nac,#1f4e9c)}.segc-h small{display:block;text-transform:none;letter-spacing:0;font-weight:500;color:var(--muted,#667)}
+.segc-h .btn{min-width:42px}
+.segc-it{display:flex;align-items:center;gap:10px;padding:11px 12px;border-bottom:1px dashed var(--line,#e4e7ee);cursor:pointer}
+.segc-it:active{background:rgba(31,78,156,.06)}.segc-it .n{font-weight:700;min-width:22px;color:var(--muted,#667)}
+.segc-it .t{flex:1;min-width:0}.segc-it .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.segc-it .t small{display:block;color:var(--muted,#667);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.segc-it .t small.w{color:#b5531a;white-space:normal}.segc-it.empty .t b{color:var(--nac,#1f4e9c);font-weight:600}.segc-it .go{display:flex;color:var(--muted,#99a)}
+.segc-add{padding:8px 12px}.segc-add .btn{width:100%}
+.ie-res{max-height:34vh;overflow:auto;border:1px solid var(--line,#e4e7ee);border-radius:10px;margin-top:6px}
+.ie-res div{padding:10px 12px;border-bottom:1px solid var(--line,#eef);cursor:pointer}.ie-res div:active{background:rgba(31,78,156,.08)}
+.ie-pick{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(31,78,156,.07)}
+#modal .box.ie-full{width:100%;max-width:640px;min-height:min(92vh,100%)}
+`;
+function segcCss() { if (!document.getElementById('segc-css')) { const st = document.createElement('style'); st.id = 'segc-css'; st.textContent = SEGC_CSS; document.head.appendChild(st); } }
+function segcWarn(it) {
+  const h = it.hymnId && hymnById(it.hymnId); let warn = '';
+  if (it.cong && h) { const l = getLyrics(h, it.language); if (!l || !(l.verses || []).length) warn = 'no lyrics in library'; else if (l.fallback) warn = `no ${it.language} words – English used`; }
+  else if (it.cong && !h && it.title) warn = 'not in library – lyrics can’t be printed';
+  const rq = h && typeof recentUse === 'function' && recentUse(curProg(), it); if (rq) warn = (warn ? warn + ' · ' : '') + '⚠ sung on ' + fmtDate(rq.date);
+  return warn;
+}
+function drawSegmentsCompact(p, box) {
+  segcCss();
+  box.innerHTML = p.segments.map((sg, si) => `<div class="segc" data-si="${si}">
+    <div class="segc-h"><b>${esc(sg.name || 'Segment')}<small>${esc(SEG_MODES[sg.mode] || '')}</small></b><button class="btn small ico-round" data-sc="menu" title="Segment options" aria-label="Segment options">${ICO.more}</button></div>
+    ${sg.items.map((it, ii) => { const t = itemTitle(it); const w = segcWarn(it); const det = [it.language, it.performer, it.cong ? 'Congregation' : '', t && verseNote(it)].filter(Boolean).join(' · ');
+      return `<div class="segc-it ${t ? '' : 'empty'}" data-ii="${ii}"><span class="n">${ii + 1}.</span><span class="t"><b>${t ? `${esc(itemRef(it) ? itemRef(it) + ' · ' : '')}${esc(t)}` : 'Choose a hymn'}</b>${t ? `<small>${esc(det)}</small>` : ''}${w ? `<small class="w">${esc(w)}</small>` : ''}</span><span class="go">${ICO.go}</span></div>`; }).join('')}
+    <div class="segc-add"><button class="btn small ico-btn" data-sc="add">${ICO.plus} Add hymn</button></div></div>`).join('') || '<p class="muted small">No segments yet – tap “+ Segment”.</p>';
+  $$('.segc', box).forEach(el => {
+    const si = +el.dataset.si, sg = p.segments[si];
+    $('[data-sc=menu]', el).onclick = () => segcMenu(p, si);
+    $('[data-sc=add]', el).onclick = () => { const it = newItem(sg); sg.items.push(it); save('programs'); drawSegments(); itemEditor(sg, sg.items.length - 1, true); };
+    $$('.segc-it', el).forEach(r => r.onclick = () => itemEditor(sg, +r.dataset.ii, false));
+  });
+}
+function segcMenu(p, si) {
+  const sg = p.segments[si];
+  openModal(`<h2>Segment</h2><label class="f">Name<input type="text" id="sm-name" value="${esc(sg.name)}"></label>
+    <label class="f">How it is sung<select id="sm-mode">${Object.entries(SEG_MODES).map(([k, v]) => `<option value="${k}" ${sg.mode === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+    <div class="btns" style="margin-top:10px"><button class="btn ico-btn" id="sm-up" ${si ? '' : 'disabled'}>${ICO.up} Move up</button><button class="btn ico-btn" id="sm-down" ${si < p.segments.length - 1 ? '' : 'disabled'}>${ICO.down} Move down</button><button class="btn danger ico-btn" id="sm-del">${ICO.del} Remove segment</button></div>
+    <div class="btns" style="margin-top:12px"><button class="btn primary" id="sm-ok">Save</button><button class="btn" onclick="closeModal()">Cancel</button></div>`);
+  const done = () => { save('programs'); closeModal(); drawSegments(); };
+  $('#sm-ok').onclick = () => { sg.name = $('#sm-name').value.trim() || sg.name; sg.mode = $('#sm-mode').value; done(); };
+  $('#sm-up').onclick = () => { [p.segments[si - 1], p.segments[si]] = [p.segments[si], p.segments[si - 1]]; done(); };
+  $('#sm-down').onclick = () => { [p.segments[si + 1], p.segments[si]] = [p.segments[si], p.segments[si + 1]]; done(); };
+  $('#sm-del').onclick = () => { if (confirm('Remove the segment “' + sg.name + '”?')) { p.segments.splice(si, 1); done(); } };
+}
+// the full-screen hymn form: works on a copy, so Cancel leaves the programme as it was
+function itemEditor(sg, ii, isNew) {
+  const orig = sg.items[ii]; const it = clone(orig); let q = '';
+  const draw = () => {
+    const h = it.hymnId && hymnById(it.hymnId); const t = itemTitle(it); const l = h ? getLyrics(h, it.language) : null; const nv = l ? (l.verses || []).length : 0;
+    const one = it.cong && oneVerseSeg(sg, it); const cur = Array.isArray(it.verses) ? it.verses : Array.from({ length: nv }, (_, i) => i + 1);
+    const others = it.cong && h ? Object.keys(h.lyrics || {}).filter(L => L !== (l || {}).lang && (h.lyrics[L].verses || []).length) : [];
+    openModal(`<h2 style="margin-bottom:6px">${esc(sg.name)} · ${ii + 1}</h2>
+      <label class="f">Hymn</label>
+      ${t ? `<div class="ie-pick"><span style="flex:1"><b>${esc(itemRef(it) ? itemRef(it) + ' · ' : '')}${esc(t)}</b>${segcWarn(it) ? `<br><small style="color:#b5531a">${esc(segcWarn(it))}</small>` : ''}</span><button class="btn small" id="ie-chg">Change</button></div>` : ''}
+      <div id="ie-find" ${t ? 'class="hidden"' : ''}><input type="search" id="ie-q" placeholder="Number, title or words of the hymn…" value="${esc(q)}" autocomplete="off" style="width:100%"><div class="ie-res" id="ie-res"></div></div>
+      <div class="row" style="margin-top:10px"><label class="f">Language<input type="text" id="ie-lang" value="${esc(it.language || '')}" list="lang-list"></label><label class="f">Performer<input type="text" id="ie-perf" value="${esc(it.performer || '')}" list="perf-list" placeholder="Choir, soloist…"></label></div>
+      <label class="check" style="margin:8px 0"><input type="checkbox" id="ie-cong" ${it.cong ? 'checked' : ''}> Congregation sings (words printed and projected)</label>
+      ${nv > 1 ? `<label class="f">Verses to sing${one ? ' (one verse in this segment)' : ''}</label><div style="display:flex;flex-wrap:wrap;gap:6px 14px">${Array.from({ length: nv }, (_, i) => `<label class="check"><input type="${one ? 'radio' : 'checkbox'}" name="ie-v" value="${i + 1}" ${cur.includes(i + 1) ? 'checked' : ''}> ${i + 1}</label>`).join('')}</div>` : ''}
+      ${others.length ? `<label class="f">Second language under the words<select id="ie-l2"><option value="">None</option>${others.map(L => `<option ${it.language2 === L ? 'selected' : ''}>${esc(L)}</option>`).join('')}</select></label>` : ''}
+      ${it.cong ? '' : `<label class="f">Projector<select id="ie-slide"><option value="title" ${it.slide === 'title' ? 'selected' : ''}>Title slide</option><option value="full" ${it.slide === 'full' ? 'selected' : ''}>Full lyrics</option><option value="skip" ${it.slide === 'skip' ? 'selected' : ''}>No slide</option></select></label>`}
+      ${isNew ? '' : `<div class="btns" style="margin-top:12px"><button class="btn ico-btn" id="ie-up" ${ii ? '' : 'disabled'}>${ICO.up} Up</button><button class="btn ico-btn" id="ie-down" ${ii < sg.items.length - 1 ? '' : 'disabled'}>${ICO.down} Down</button><button class="btn danger ico-btn" id="ie-del">${ICO.del} Remove</button></div>`}
+      <div class="btns" style="margin-top:14px;position:sticky;bottom:0;background:inherit;padding:8px 0"><button class="btn primary" id="ie-ok" style="flex:1">Save</button><button class="btn" id="ie-x" style="flex:1">Cancel</button></div>`);
+    const box = $('#modal .box'); if (box) box.classList.add('ie-full');
+    const read = () => {
+      const lang = $('#ie-lang').value.trim(), perf = $('#ie-perf').value.trim(), cong = $('#ie-cong').checked;
+      const congCh = cong !== !!it.cong, langCh = lang !== (it.language || '');
+      it.language = lang; it.performer = perf;
+      if (congCh) { it.cong = cong; if (cong) { it.slide = 'full'; if (!it.performer) it.performer = 'Congregation'; } else { it.slide = S.settings.choirDefault; if (it.performer === 'Congregation') it.performer = ''; } }
+      if (/^congregation$/i.test(it.performer) && !it.cong) { it.cong = true; it.slide = 'full'; }
+      const vs = $$('#modal input[name=ie-v]'); if (vs.length && !congCh && !langCh) { const sel = vs.filter(x => x.checked).map(x => +x.value); it.verses = sel.length === vs.length && !(it.cong && oneVerseSeg(sg, it)) ? null : (sel.length ? sel : it.verses); }
+      if (congCh || langCh) it.verses = defaultVerses(sg, it);
+      const l2 = $('#ie-l2'); if (l2) it.language2 = l2.value; const sl = $('#ie-slide'); if (sl && !congCh) it.slide = sl.value;
+    };
+    const pick = hh => { read(); if (hh === 'text') { it.hymnId = ''; it.title = q.trim(); it.ref = ''; } else { it.hymnId = hh.id; it.title = ''; it.ref = ''; } it.verses = defaultVerses(sg, it); q = ''; draw(); };
+    const find = () => {
+      const res = $('#ie-res'); if (!res) return; const th = segThemes(curProg(), sg);
+      const list = q.trim() ? rankByThemes(searchHymns(q, '', 40), th).slice(0, 25) : rankByThemes(S.hymns.filter(x => (x.tags || []).some(tg => th.includes(tg))), th).slice(0, 12);
+      res.innerHTML = list.map((x, i) => `<div data-r="${i}"><b>${esc(hymnRef(x))}</b> ${esc(x.title)}${(x.tags || []).some(tg => th.includes(tg)) ? ' <small title="Suits this segment">★</small>' : ''}</div>`).join('')
+        + (q.trim() ? `<div data-r="new" style="color:var(--nac,#1f4e9c);font-weight:600">＋ Add “${esc(q.trim())}” as a Leaflet song…</div><div data-r="text" class="muted">Use as typed (not saved in the library)</div>` : (list.length ? '' : '<div class="muted" style="cursor:default">Type a number, title or words</div>'));
+      $$('[data-r]', res).forEach(d => d.onclick = () => { const r = d.dataset.r; if (r === 'new') { read(); const keep = clone(it); newHymnDialog({ title: q.trim() }, nh => { Object.assign(it, keep, { hymnId: nh.id, title: '', ref: '' }); it.verses = defaultVerses(sg, it); q = ''; draw(); }); return; } pick(r === 'text' ? 'text' : list[+r]); });
+    };
+    const qi = $('#ie-q'); if (qi) { qi.oninput = () => { q = qi.value; find(); }; find(); if (!t) setTimeout(() => qi.focus(), 60); }
+    const chg = $('#ie-chg'); if (chg) chg.onclick = () => { $('#ie-find').classList.remove('hidden'); chg.closest('.ie-pick').classList.add('hidden'); $('#ie-q').focus(); };
+    $('#ie-cong').onchange = () => { read(); draw(); }; $('#ie-lang').onchange = () => { read(); draw(); };
+    const finish = () => { save('programs'); closeModal(); drawSegments(); };
+    $('#ie-ok').onclick = () => { read(); if (it.performer && !S.performers.includes(it.performer)) { S.performers.push(it.performer); save('performers'); } sg.items[ii] = it; finish(); };
+    $('#ie-x').onclick = () => { if (isNew && !itemTitle(orig)) sg.items.splice(ii, 1); finish(); };
+    const up = $('#ie-up'); if (up) up.onclick = () => { read(); sg.items[ii] = it; [sg.items[ii - 1], sg.items[ii]] = [sg.items[ii], sg.items[ii - 1]]; finish(); };
+    const dn = $('#ie-down'); if (dn) dn.onclick = () => { read(); sg.items[ii] = it; [sg.items[ii + 1], sg.items[ii]] = [sg.items[ii], sg.items[ii + 1]]; finish(); };
+    const del = $('#ie-del'); if (del) del.onclick = () => { if (confirm('Remove this hymn from the segment?')) { sg.items.splice(ii, 1); finish(); } };
+  };
+  draw();
+}
+// redraw when the phone is turned or the window resized across the phone/PC line
+let _segcWas = null; window.addEventListener('resize', () => { const c = segCompact(); if (_segcWas !== null && c !== _segcWas && CUR_VIEW === 'programs' && $('#segs')) drawSegments(); _segcWas = c; });
 
 /* ===================== Print outputs ===================== */
 const OUT = {};
@@ -7122,9 +7230,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.3.1';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['📱', 'Easier programme hymns on phones and tablets (3.3.1)', 'Programmes → Hymns by segment is now a simple list on phones and tablets: each segment shows its hymns as “1. Choose a hymn”, with “＋ Add hymn” under it. Tap a hymn to open a full-screen form to search the hymn and set the language, performer, congregation, verses, second language and projector slide, or move or remove it. The ⋯ next to a segment renames, moves or removes it. The PC keeps its side-by-side layout. The app themes are now flat: no light highlights and no shadows on cards, buttons and boxes, just a thin outline. Drop-down lists have a clear arrow, and the more, up, down and remove buttons have new icons.'],
   ['🎻', 'Orchestra parts (3.3.0)', 'New Orchestra page in the Music Hub, Programme Studio and Choir Rehearsal. Give any song a full score and a part for each instrument: one PDF with all the parts (the app splits it by the instrument names), a PDF or photos per part, or MusicXML from MuseScore, Sibelius or Finale (every instrument becomes a part, with play-along and note editing). Make a booklet for each instrument for a concert, service or rehearsal, with a cover, contents and page numbers, plus the conductor full score and a check of missing parts. Send each player their booklet on WhatsApp from the orchestra register. Read your part full screen on a tablet, turning pages with a tap, a swipe or a Bluetooth page-turner pedal, with half-page turns and your own pencil marks. Play along with the other instruments, leave out your own part, slow it down and check your notes with the microphone. Built in with full score and parts: Serving and Reigning with Christ, Be Still and Know I Am God, Tumbo Kuyo Yataha, Twalisenu Kalunga Hayamyaka, Father of love (CHC 299), Together, A Song for You, A Little Baby Boy and Christmas in Cape Town.'],
   ['📄', '11 leaflet songs with their scores (3.2.3)', 'Library → Leaflet now has Lilato la Jesu, Lindume za Tumelo, And unto the Lord, Mulena Anietelela, Abalahama, Naitumela Kuwena, Nako nkhutowa, Sunu mbuzuba bwa zipego, Chibinda Wabubumbo, And Can It Be That I Should Gain and Ndeeta Zibi Zyangu. Each has its score for score booklets and Practice, and most have their words for programmes, booklets and the projector. Tumbuka is now in the language list. If you had typed one of these in yourself, it keeps your words and gets the score.'],
   ['🎧', 'Countdown music and monitor headphones on the Live desk (3.2.2)', 'NAC Video Studio: the Countdown card on the Live desk now has Add countdown music, End exactly at zero and Hear it here. A new Monitor headphones card chooses where you hear the sound (for example a USB headset), whether you hear everything that goes out or only videos and music, the volume and a test tone.'],
@@ -11547,7 +11656,7 @@ new MutationObserver(() => { if (nbOn()) nbApply(); }).observe(document.body, { 
 if (window.nacBack) nacBack = (o => function () { const d = document.getElementById('nb-drawer'); if (d && d.classList.contains('open')) { nbDrawerClose(); return true; } return o(); })(nacBack);
 
 (() => { const s = document.createElement('style'); s.textContent = `
-html.nb3d{--nb:#e7ecf4;--nbh:#ffffff;--nbs:#bcc6d6;--nbt:#22304a;--nbm:#6a778c;--raise:6px 6px 14px var(--nbs),-6px -6px 14px var(--nbh);--raise-s:3px 3px 8px var(--nbs),-3px -3px 8px var(--nbh);--press:inset 4px 4px 9px var(--nbs),inset -4px -4px 9px var(--nbh)}
+html.nb3d{--nb:#e7ecf4;--nbh:#ffffff;--nbs:#bcc6d6;--nbt:#22304a;--nbm:#6a778c;--raise:0 4px 14px -2px var(--nbs);--raise-s:0 2px 7px -1px var(--nbs);--press:inset 0 2px 6px var(--nbs)}
 html.nb3d body.night{--nb:#1d2431;--nbh:#283245;--nbs:#11161f;--nbt:#e3e9f4;--nbm:#97a3b8}
 html.nb3d body{background:var(--nb)!important;color:var(--nbt)}
 html.nb3d #topbar{background:var(--nb)!important;box-shadow:0 6px 14px -6px var(--nbs)!important;border:0!important}
@@ -11702,6 +11811,37 @@ html.nb3d.nb-t-forest .nb-hero{background:linear-gradient(145deg,#2f5d3a,#1d3b25
 html.nb3d.nb-t-forest .nb-tab{color:#b9c9b5}html.nb3d.nb-t-forest .nb-tab.on{color:#fff;box-shadow:none;background:rgba(255,255,255,.12)}html.nb3d.nb-t-forest .nb-fab{border-color:#1f3324}
 
 `; document.head.appendChild(s); })();
+/* ===================== Flat look (3.3.1, asked 2026-12-16): no light highlights and no shadows on cards, buttons, tiles
+   and boxes in every theme – a thin outline keeps their shape. Also clear icons: a chevron on drop-down lists and drawn
+   icons for "more", up, down and remove. ===================== */
+const ICO = {
+  more: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2.1" fill="currentColor"/><circle cx="12" cy="12" r="2.1" fill="currentColor"/><circle cx="19" cy="12" r="2.1" fill="currentColor"/></svg>',
+  up: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  down: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  del: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  go: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+};
+(() => {
+  const chev = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%23707a8a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
+  const s = document.createElement('style'); s.id = 'flat-look';
+  s.textContent = `
+select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;background-image:${chev}!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:16px 16px!important;padding-right:32px!important}
+.ico-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px}.ico-btn svg{flex:none}
+.ico-round{width:40px;height:40px;padding:0!important;border-radius:50%!important;display:inline-flex;align-items:center;justify-content:center}
+html.nb3d:not(.nb-t-parchment):not(.nb-t-minimal){--raise:0 0 0 1px var(--nbs)!important;--raise-s:0 0 0 1px var(--nbs)!important;--press:inset 0 0 0 1px var(--nbs)!important}
+html.nb3d.nb-t-parchment,html.nb3d.nb-t-minimal{--raise:none!important;--raise-s:none!important}
+html.nb3d #nb-bar{box-shadow:0 0 0 1px var(--nbs)!important}
+html.nb3d .nb-fab{box-shadow:0 0 0 3px var(--nb)!important}
+html.nb3d #topbar{box-shadow:0 1px 0 var(--nbs)!important;z-index:40}
+html.nb3d:not(.nb-t-glass):not(.nb-t-piano) #topbar,html.nb3d.nb-music:not(.nb-t-glass):not(.nb-t-piano) #topbar{background:var(--nb)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.nb3d .segc,html.nb3d .ie-pick{background:var(--nb)!important}html.nb3d .segc-h{background:color-mix(in srgb,var(--acc,#1f4e9c) 8%,var(--nb))!important}html.nb3d #modal .box .btns[style*=sticky]{background:var(--nb)!important}
+html.nb3d #modal .box{box-shadow:0 0 0 1px var(--nbs)!important}
+html.nb3d .nb-dpanel{box-shadow:1px 0 0 var(--nbs)!important}
+html.nb3d .btn:active,html.nb3d .tile:active{transform:none}
+`;
+  document.head.appendChild(s);
+})();
 /* ===================== 2.8.0 Music School: Theory Grades 1–5 and the Recorder Course =====================
    NAC Music Hub and NAC Choir Rehearsal. Lessons are read like a book on a phone (or presented as slides from Workshops),
    with music examples drawn by the score engine, quizzes, and each learner's progress kept on their own device.

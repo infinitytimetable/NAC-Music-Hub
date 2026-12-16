@@ -4574,9 +4574,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.3.1';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['📱', 'Easier programme hymns on phones and tablets (3.3.1)', 'Programmes → Hymns by segment is now a simple list on phones and tablets: each segment shows its hymns as “1. Choose a hymn”, with “＋ Add hymn” under it. Tap a hymn to open a full-screen form to search the hymn and set the language, performer, congregation, verses, second language and projector slide, or move or remove it. The ⋯ next to a segment renames, moves or removes it. The PC keeps its side-by-side layout. The app themes are now flat: no light highlights and no shadows on cards, buttons and boxes, just a thin outline. Drop-down lists have a clear arrow, and the more, up, down and remove buttons have new icons.'],
   ['🎻', 'Orchestra parts (3.3.0)', 'New Orchestra page in the Music Hub, Programme Studio and Choir Rehearsal. Give any song a full score and a part for each instrument: one PDF with all the parts (the app splits it by the instrument names), a PDF or photos per part, or MusicXML from MuseScore, Sibelius or Finale (every instrument becomes a part, with play-along and note editing). Make a booklet for each instrument for a concert, service or rehearsal, with a cover, contents and page numbers, plus the conductor full score and a check of missing parts. Send each player their booklet on WhatsApp from the orchestra register. Read your part full screen on a tablet, turning pages with a tap, a swipe or a Bluetooth page-turner pedal, with half-page turns and your own pencil marks. Play along with the other instruments, leave out your own part, slow it down and check your notes with the microphone. Built in with full score and parts: Serving and Reigning with Christ, Be Still and Know I Am God, Tumbo Kuyo Yataha, Twalisenu Kalunga Hayamyaka, Father of love (CHC 299), Together, A Song for You, A Little Baby Boy and Christmas in Cape Town.'],
   ['📄', '11 leaflet songs with their scores (3.2.3)', 'Library → Leaflet now has Lilato la Jesu, Lindume za Tumelo, And unto the Lord, Mulena Anietelela, Abalahama, Naitumela Kuwena, Nako nkhutowa, Sunu mbuzuba bwa zipego, Chibinda Wabubumbo, And Can It Be That I Should Gain and Ndeeta Zibi Zyangu. Each has its score for score booklets and Practice, and most have their words for programmes, booklets and the projector. Tumbuka is now in the language list. If you had typed one of these in yourself, it keeps your words and gets the score.'],
   ['🎧', 'Countdown music and monitor headphones on the Live desk (3.2.2)', 'NAC Video Studio: the Countdown card on the Live desk now has Add countdown music, End exactly at zero and Hear it here. A new Monitor headphones card chooses where you hear the sound (for example a USB headset), whether you hear everything that goes out or only videos and music, the volume and a test tone.'],
@@ -8999,7 +9000,7 @@ new MutationObserver(() => { if (nbOn()) nbApply(); }).observe(document.body, { 
 if (window.nacBack) nacBack = (o => function () { const d = document.getElementById('nb-drawer'); if (d && d.classList.contains('open')) { nbDrawerClose(); return true; } return o(); })(nacBack);
 
 (() => { const s = document.createElement('style'); s.textContent = `
-html.nb3d{--nb:#e7ecf4;--nbh:#ffffff;--nbs:#bcc6d6;--nbt:#22304a;--nbm:#6a778c;--raise:6px 6px 14px var(--nbs),-6px -6px 14px var(--nbh);--raise-s:3px 3px 8px var(--nbs),-3px -3px 8px var(--nbh);--press:inset 4px 4px 9px var(--nbs),inset -4px -4px 9px var(--nbh)}
+html.nb3d{--nb:#e7ecf4;--nbh:#ffffff;--nbs:#bcc6d6;--nbt:#22304a;--nbm:#6a778c;--raise:0 4px 14px -2px var(--nbs);--raise-s:0 2px 7px -1px var(--nbs);--press:inset 0 2px 6px var(--nbs)}
 html.nb3d body.night{--nb:#1d2431;--nbh:#283245;--nbs:#11161f;--nbt:#e3e9f4;--nbm:#97a3b8}
 html.nb3d body{background:var(--nb)!important;color:var(--nbt)}
 html.nb3d #topbar{background:var(--nb)!important;box-shadow:0 6px 14px -6px var(--nbs)!important;border:0!important}
@@ -9154,6 +9155,37 @@ html.nb3d.nb-t-forest .nb-hero{background:linear-gradient(145deg,#2f5d3a,#1d3b25
 html.nb3d.nb-t-forest .nb-tab{color:#b9c9b5}html.nb3d.nb-t-forest .nb-tab.on{color:#fff;box-shadow:none;background:rgba(255,255,255,.12)}html.nb3d.nb-t-forest .nb-fab{border-color:#1f3324}
 
 `; document.head.appendChild(s); })();
+/* ===================== Flat look (3.3.1, asked 2026-12-16): no light highlights and no shadows on cards, buttons, tiles
+   and boxes in every theme – a thin outline keeps their shape. Also clear icons: a chevron on drop-down lists and drawn
+   icons for "more", up, down and remove. ===================== */
+const ICO = {
+  more: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2.1" fill="currentColor"/><circle cx="12" cy="12" r="2.1" fill="currentColor"/><circle cx="19" cy="12" r="2.1" fill="currentColor"/></svg>',
+  up: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  down: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  del: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v6M14 11v6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  go: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+};
+(() => {
+  const chev = "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 9l6 6 6-6' fill='none' stroke='%23707a8a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E\")";
+  const s = document.createElement('style'); s.id = 'flat-look';
+  s.textContent = `
+select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;background-image:${chev}!important;background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:16px 16px!important;padding-right:32px!important}
+.ico-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px}.ico-btn svg{flex:none}
+.ico-round{width:40px;height:40px;padding:0!important;border-radius:50%!important;display:inline-flex;align-items:center;justify-content:center}
+html.nb3d:not(.nb-t-parchment):not(.nb-t-minimal){--raise:0 0 0 1px var(--nbs)!important;--raise-s:0 0 0 1px var(--nbs)!important;--press:inset 0 0 0 1px var(--nbs)!important}
+html.nb3d.nb-t-parchment,html.nb3d.nb-t-minimal{--raise:none!important;--raise-s:none!important}
+html.nb3d #nb-bar{box-shadow:0 0 0 1px var(--nbs)!important}
+html.nb3d .nb-fab{box-shadow:0 0 0 3px var(--nb)!important}
+html.nb3d #topbar{box-shadow:0 1px 0 var(--nbs)!important;z-index:40}
+html.nb3d:not(.nb-t-glass):not(.nb-t-piano) #topbar,html.nb3d.nb-music:not(.nb-t-glass):not(.nb-t-piano) #topbar{background:var(--nb)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.nb3d .segc,html.nb3d .ie-pick{background:var(--nb)!important}html.nb3d .segc-h{background:color-mix(in srgb,var(--acc,#1f4e9c) 8%,var(--nb))!important}html.nb3d #modal .box .btns[style*=sticky]{background:var(--nb)!important}
+html.nb3d #modal .box{box-shadow:0 0 0 1px var(--nbs)!important}
+html.nb3d .nb-dpanel{box-shadow:1px 0 0 var(--nbs)!important}
+html.nb3d .btn:active,html.nb3d .tile:active{transform:none}
+`;
+  document.head.appendChild(s);
+})();
 /* ===================== 2.8.0 Music School: Theory Grades 1–5 and the Recorder Course =====================
    NAC Music Hub and NAC Choir Rehearsal. Lessons are read like a book on a phone (or presented as slides from Workshops),
    with music examples drawn by the score engine, quizzes, and each learner's progress kept on their own device.
