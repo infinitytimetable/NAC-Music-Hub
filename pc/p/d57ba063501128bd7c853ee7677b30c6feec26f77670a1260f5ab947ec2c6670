@@ -1,9 +1,9 @@
-﻿# NAC Music Hub - installer and updater (version 3.3.3)
+﻿# NAC Service Projector - installer and updater (version 3.3.4)
 param([string]$Browser = '', [switch]$NoOpen, [switch]$AutoUpdate, [switch]$Silent)
 $ErrorActionPreference = 'Stop'
-$AppName = 'NAC Music Hub'
-$Version = '3.3.3'
-$HtmlName = 'NAC_Music_Hub.html'
+$AppName = 'NAC Service Projector'
+$Version = '3.3.4'
+$HtmlName = 'NAC_Service_Projector.html'
 $Src     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dest    = Join-Path $env:LOCALAPPDATA $AppName
 $Html    = Join-Path $Dest $HtmlName
