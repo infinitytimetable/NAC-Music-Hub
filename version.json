@@ -1,8 +1,8 @@
 {
- "version": "3.3.4",
+ "version": "3.3.5",
  "date": "2026-12-16",
  "notes": [
-  "NEH hymn sounds corrected \u2013 The sounds of the NEH hymns were read again from the score book with four reading mistakes fixed: sharps, flats and naturals printed tight against the note were missed (for example 22 O God, our help, which played F instead of F sharp), notes sung by two voices in unison were played twice and out of time (199 Lord, Thou camest in compassion), a sharp on the first note of a line was taken as a key signature, and sharps or naturals carried by a tie into the next bar were lost. About 530 hymns had at least one note corrected. Every hymn was also compared with the original recordings note by note to check the result."
+  "NEH singing parts checked \u2013 The Soprano, Alto, Tenor and Bass parts of the NEH hymns were checked again against the score book. In about 90 hymns a part was playing the wrong music: piano introductions and endings were played as singing parts (for example 67 To God be the glory and 46 Lord, how can I ever praise You), and in songs printed as tune plus piano (Unison) the Alto, Tenor and Bass parts played piano notes (for example 302 Shine, Jesus, shine and 405 Beyond the sunset). Now introductions and endings play only on the instruments, and in Unison songs every part sings the tune, men an octave lower. 126 Give me courage, Lord now has its descant in the right part, 181 God of our fathers no longer sings the trumpet calls and leaves out the optional fourth verse setting, and the men and women lines of 119, 240 and similar songs are both sung. Note lengths were also corrected in 13, 24, 47, 67, 105 and 139."
  ],
  "trial": {
   "days": 30,
