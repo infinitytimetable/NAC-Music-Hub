@@ -1,8 +1,8 @@
 {
- "version": "3.3.5",
- "date": "2026-12-16",
+ "version": "3.3.6",
+ "date": "2026-12-20",
  "notes": [
-  "NEH singing parts checked \u2013 The Soprano, Alto, Tenor and Bass parts of the NEH hymns were checked again against the score book. In about 90 hymns a part was playing the wrong music: piano introductions and endings were played as singing parts (for example 67 To God be the glory and 46 Lord, how can I ever praise You), and in songs printed as tune plus piano (Unison) the Alto, Tenor and Bass parts played piano notes (for example 302 Shine, Jesus, shine and 405 Beyond the sunset). Now introductions and endings play only on the instruments, and in Unison songs every part sings the tune, men an octave lower. 126 Give me courage, Lord now has its descant in the right part, 181 God of our fathers no longer sings the trumpet calls and leaves out the optional fourth verse setting, and the men and women lines of 119, 240 and similar songs are both sung. Note lengths were also corrected in 13, 24, 47, 67, 105 and 139."
+  "More NEH hymn rhythms checked \u2013 The doubtful bars in about 60 NEH hymns were checked one by one against the score book. Triplets (three notes in one beat, marked 3) were often played as ordinary short notes, which made the voices run early or late, for example in 117 Word of Life, 281 God is offring, 372, 388 Deep love of Jesus and 480. Rests at the start of Unison verses were too short (224, 264, 317, 432, 570), last notes were cut short (222, 269, 482, 507, 520, 543), and some lost notes were put back (190 This Rock is Jesus, 346 echo of than snow). In total about 45 hymns had a Soprano, Alto, Tenor or Bass part corrected."
  ],
  "trial": {
   "days": 30,
