@@ -1,9 +1,9 @@
-﻿# NAC Music Hub - installer and updater (version 3.3.6)
+﻿# NAC Choir Rehearsal - installer and updater (version 3.3.7)
 param([string]$Browser = '', [switch]$NoOpen, [switch]$AutoUpdate, [switch]$Silent)
 $ErrorActionPreference = 'Stop'
-$AppName = 'NAC Music Hub'
-$Version = '3.3.6'
-$HtmlName = 'NAC_Music_Hub.html'
+$AppName = 'NAC Choir Rehearsal'
+$Version = '3.3.7'
+$HtmlName = 'NAC_Choir_Rehearsal.html'
 $Src     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dest    = Join-Path $env:LOCALAPPDATA $AppName
 $Html    = Join-Path $Dest $HtmlName

@@ -1,8 +1,8 @@
 {
- "version": "3.3.6",
+ "version": "3.3.7",
  "date": "2026-12-20",
  "notes": [
-  "More NEH hymn rhythms checked \u2013 The doubtful bars in about 60 NEH hymns were checked one by one against the score book. Triplets (three notes in one beat, marked 3) were often played as ordinary short notes, which made the voices run early or late, for example in 117 Word of Life, 281 God is offring, 372, 388 Deep love of Jesus and 480. Rests at the start of Unison verses were too short (224, 264, 317, 432, 570), last notes were cut short (222, 269, 482, 507, 520, 543), and some lost notes were put back (190 This Rock is Jesus, 346 echo of than snow). In total about 45 hymns had a Soprano, Alto, Tenor or Bass part corrected."
+  "View a score without downloading \u2013 In the Hymn Library every hymn with music now has two buttons: View score opens the score in a full-screen window inside the app, and Score PDF downloads it as before. In the window you can make the music bigger or smaller (the minus, Fit and plus buttons, or pinch on a phone), scroll down for more pages, download it with the PDF button, and close it with Close, the Back button or Esc."
  ],
  "trial": {
   "days": 30,

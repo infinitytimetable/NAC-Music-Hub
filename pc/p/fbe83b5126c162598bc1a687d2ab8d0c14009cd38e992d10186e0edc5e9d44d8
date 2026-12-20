@@ -473,12 +473,13 @@ function drawLibView(h, box, langs, l) {
       <div class="shrink" style="display:flex;gap:6px;align-items:center">${h.status === 'checked' ? '<span class="pill ok">Proofread</span>' : '<span class="pill warn">Unchecked</span>'}<button class="btn primary" id="hv-edit">✏ Edit</button></div></div>
     ${tags.length || (h.topics || []).length ? `<div class="btns" style="margin:8px 0 2px">${tags.map(t => `<span class="pill">${esc(t)}</span>`).join('')}${(h.topics || []).map(t => `<span class="pill" style="background:#eef3fb;color:#1f4e9c">📖 ${esc(t)}</span>`).join('')}</div>` : ''}
     ${libUsageHTML(h)}
-    <div class="btns" style="margin-top:10px">${h.score ? '<button class="btn" id="hv-score">🎼 Score PDF</button>' : ''}${(S.settings.organBooks || []).some(o => o.book === h.source && organPages(o, h.number)) ? '<button class="btn" id="hv-organ">🎹 Organ score</button>' : ''}<button class="btn" id="hv-slides">📽 Slides</button><button class="btn" id="hv-words">⬇ Words (PDF)</button><button class="btn" id="hv-copy">📋 Copy words</button>${hasPractice ? '<button class="btn" id="hv-prac">🎧 Practise</button>' : ''}<button class="btn" id="hv-audio">🎵 Practice audio</button>${typeof orchBtn === 'function' ? orchBtn(h) : ''}</div>
+    <div class="btns" style="margin-top:10px">${h.score ? '<button class="btn primary" id="hv-view">🎼 View score</button><button class="btn" id="hv-score">⬇ Score PDF</button>' : ''}${(S.settings.organBooks || []).some(o => o.book === h.source && organPages(o, h.number)) ? '<button class="btn" id="hv-organ">🎹 Organ score</button>' : ''}<button class="btn" id="hv-slides">📽 Slides</button><button class="btn" id="hv-words">⬇ Words (PDF)</button><button class="btn" id="hv-copy">📋 Copy words</button>${hasPractice ? '<button class="btn" id="hv-prac">🎧 Practise</button>' : ''}<button class="btn" id="hv-audio">🎵 Practice audio</button>${typeof orchBtn === 'function' ? orchBtn(h) : ''}</div>
     ${langs.length > 1 ? `<div class="lang-tabs" style="margin-top:10px">${langs.map(x => `<button data-l="${esc(x)}" class="${x === LIB.lang ? 'active' : ''}">${esc(x)}</button>`).join('')}</div>` : ''}
     <div class="lib-words">${vs.map((v, i) => `<div class="lv"><span class="lvn">${vs.length > 1 ? i + 1 : ''}</span><div>${esc(v).replace(/\n/g, '<br>')}</div></div>`).join('')}${l && l.chorus ? `<div class="lv ch"><span class="lvn">Ch.</span><div>${esc(l.chorus).replace(/\n/g, '<br>')}</div></div>` : ''}${!vs.length && !(l && l.chorus) ? '<p class="muted small">No words yet – press Edit to add them.</p>' : ''}</div></div>`;
   $('#hv-edit').onclick = () => { LIB.edit = true; drawLibEditor(); };
   $$('.lang-tabs button[data-l]', box).forEach(b => b.onclick = () => { LIB.lang = b.dataset.l; drawLibEditor(); });
   const hs = $('#hv-score'); if (hs) hs.onclick = () => singleScore(h);
+  const hw = $('#hv-view'); if (hw) hw.onclick = () => viewScore(h);
   const ho = $('#hv-organ'); if (ho) ho.onclick = async () => { const ob = S.settings.organBooks.find(o => o.book === h.source && organPages(o, h.number)); try { const b = await organPDF([{ ob, n: h.number }]); downloadBlob(new Blob([b], { type: 'application/pdf' }), `${hymnRef(h)} ${h.title} (organ).pdf`); } catch (e) { toast(e.message); } };
   $('#hv-slides').onclick = () => previewHymnSlides(h, LIB.lang);
   const words = () => [h.title, cred, '', ...vs.map((v, i) => (vs.length > 1 ? (i + 1) + '. ' : '') + v), ...(l && l.chorus ? ['', 'Chorus:', l.chorus] : [])].join('\n');
@@ -528,7 +529,7 @@ function drawLibEditor() {
       <button class="btn primary" id="he-save">Save</button>
       <button class="btn" id="he-check">${h.status === 'checked' ? 'Mark unchecked' : 'Save & mark proofread ✓'}</button>
       <button class="btn" id="he-slides">Preview slides</button>
-      ${h.score ? '<button class="btn" id="he-score">Score PDF</button>' : ''}${(S.settings.organBooks || []).some(o => o.book === h.source && organPages(o, h.number)) ? '<button class="btn" id="he-organ">🎹 Organ score</button>' : ''}<button class="btn" id="he-audio">🎧 Practice audio${h.audio && Object.keys(h.audio).length ? ' (' + Object.keys(h.audio).length + ')' : ''}</button>
+      ${h.score ? '<button class="btn" id="he-view">🎼 View score</button><button class="btn" id="he-score">⬇ Score PDF</button>' : ''}${(S.settings.organBooks || []).some(o => o.book === h.source && organPages(o, h.number)) ? '<button class="btn" id="he-organ">🎹 Organ score</button>' : ''}<button class="btn" id="he-audio">🎧 Practice audio${h.audio && Object.keys(h.audio).length ? ' (' + Object.keys(h.audio).length + ')' : ''}</button>
       ${LIB.lang !== 'English' ? '<button class="btn danger" id="he-dellang">Remove this language</button>' : ''}
       ${h.source !== 'NEH' ? '<button class="btn danger" id="he-del">Delete hymn</button>' : ''}
     </div></div>`;
@@ -569,6 +570,7 @@ function drawLibEditor() {
   $('#he-check').onclick = () => { if (collect()) { h.status = h.status === 'checked' ? 'unchecked' : 'checked'; save('hymns'); toast(h.status === 'checked' ? 'Marked as proofread' : 'Marked unchecked'); drawLibList(); drawLibEditor(); } };
   $('#he-slides').onclick = () => { collect(); previewHymnSlides(h, LIB.lang); };
   const hs = $('#he-score'); if (hs) hs.onclick = () => singleScore(h);
+  const hw = $('#he-view'); if (hw) hw.onclick = () => viewScore(h);
   const ho = $('#he-organ'); if (ho) ho.onclick = async () => { const ob = S.settings.organBooks.find(o => o.book === h.source && organPages(o, h.number)); try { const b = await organPDF([{ ob, n: h.number }]); window.open(URL.createObjectURL(new Blob([b], { type: 'application/pdf' })), '_blank'); } catch (e) { toast(e.message); } };
   $('#he-audio').onclick = () => { CH.hymn = h.id; CH.tab = 'practice'; showView('choir'); };
   $('#he-sheet').onchange = async e => { const files = [...e.target.files]; if (!files.length) return; try { await attachScoreSheet(h, files); drawLibEditor(); } catch (er) { toast('Could not attach: ' + er.message, 6000); } };
@@ -1462,8 +1464,12 @@ async function buildScorePDF(entries, cover) {
   return out.save();
 }
 async function singleScore(h) {
+  try { toast('Preparing score…'); downloadBlob(new Blob([await singleScoreBytes(h)], { type: 'application/pdf' }), `${hymnRef(h)} - ${h.title}.pdf`); }
+  catch (e) { toast(e.message, 6000); }
+}
+async function singleScoreBytes(h) {
   // the score on its own page size (NEH = A5, others as printed), so it fills the printable area
-  try { toast('Preparing score…'); const { PDFDocument } = PDFLib; const sc = h.score; const src = await scoreSrc({}, sc.file); const out = await PDFDocument.create();
+  { const { PDFDocument } = PDFLib; const sc = h.score; const src = await scoreSrc({}, sc.file); const out = await PDFDocument.create();
     const idx = []; for (let pn = sc.from; pn <= sc.to; pn++) if (pn >= 1 && pn <= src.getPageCount()) idx.push(pn - 1);
     for (const i of idx) { const sp = src.getPage(i); const { width: sw, height: sh } = sp.getSize();
       if (sw >= 400) { const [pg] = await out.copyPages(src, [i]); out.addPage(pg); continue; }
@@ -1472,8 +1478,7 @@ async function singleScore(h) {
       const box = { left: sw * bb[0], right: sw * bb[2], top: sh * (1 - bb[1]), bottom: sh * (1 - bb[3]) }; const cw = box.right - box.left, ch = box.top - box.bottom;
       const k = Math.min((A5[0] - 2 * m) / cw, (A5[1] - 2 * m) / ch); const emb = await out.embedPage(sp, box); const pg = out.addPage(A5);
       pg.drawPage(emb, { x: (A5[0] - cw * k) / 2, y: (A5[1] - ch * k) / 2, width: cw * k, height: ch * k }); }
-    downloadBlob(new Blob([await out.save()], { type: 'application/pdf' }), `${hymnRef(h)} - ${h.title}.pdf`); }
-  catch (e) { toast(e.message, 6000); }
+    return await out.save(); }
 }
 OUT.score = async p => {
   await refreshFiles();
@@ -1526,6 +1531,96 @@ function doPrint(pages, size) {
   imgs.forEach(i => { if (!i.complete) i.onload = i.onerror = () => { if (--pending === 0) go(); }; });
 }
 window.addEventListener('afterprint', () => { $('#print-root').innerHTML = ''; });
+/* ---------- score viewer: look at a hymn's score inside the app, without downloading ---------- */
+const SV = { pdf: null, h: null, zoom: 0, pages: 0, busy: 0 };
+async function viewScore(h) {
+  if (!h || !h.score) return;
+  closeScoreViewer();
+  const ov = document.createElement('div'); ov.id = 'sv-ov';
+  ov.innerHTML = `<div class="sv-bar">
+      <b class="sv-title">${esc(hymnRef(h))} · ${esc(h.title)}</b>
+      <span class="sv-tools">
+        <button class="btn shrink" id="sv-out" title="Smaller">−</button>
+        <button class="btn shrink" id="sv-fit" title="Fit to the screen width">Fit</button>
+        <button class="btn shrink" id="sv-in" title="Bigger">+</button>
+        <button class="btn shrink" id="sv-dl" title="Download the PDF">⬇ PDF</button>
+        <button class="btn shrink primary" id="sv-x" title="Close">✕ Close</button>
+      </span></div>
+    <div class="sv-body" id="sv-body"><div class="sv-wait">Opening the score…</div></div>`;
+  document.body.appendChild(ov); document.body.classList.add('sv-open');
+  SV.h = h; SV.zoom = 0; SV.pdf = null;
+  $('#sv-x').onclick = closeScoreViewer;
+  $('#sv-dl').onclick = () => singleScore(h);
+  $('#sv-in').onclick = () => svZoom(1.25);
+  $('#sv-out').onclick = () => svZoom(0.8);
+  $('#sv-fit').onclick = () => { SV.zoom = 0; svRender(); };
+  ov.addEventListener('keydown', e => e.stopPropagation());
+  document.addEventListener('keydown', svKey);
+  history.pushState && history.pushState({ sv: 1 }, ''); window.addEventListener('popstate', svBack);
+  window.addEventListener('resize', svResize);
+  try {
+    const bytes = await singleScoreBytes(h);
+    const lib = await loadPdfJs();
+    SV.pdf = await (lib.getDocument ? lib : pdfjsLib).getDocument({ data: new Uint8Array(bytes) }).promise;
+    if (SV.h !== h) return;
+    SV.pages = SV.pdf.numPages; svRender();
+  } catch (e) { const b = $('#sv-body'); if (b) b.innerHTML = `<div class="sv-wait">Could not open the score: ${esc(e.message || String(e))}<br><br><button class="btn" onclick="singleScore(SV.h)">⬇ Download the PDF instead</button></div>`; }
+}
+function svKey(e) {
+  if (!$('#sv-ov')) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeScoreViewer(); }
+  else if (e.key === '+' || e.key === '=') svZoom(1.25);
+  else if (e.key === '-') svZoom(0.8);
+  else if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); $('#sv-body').scrollBy({ top: $('#sv-body').clientHeight * .85, behavior: 'smooth' }); }
+  else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); $('#sv-body').scrollBy({ top: -$('#sv-body').clientHeight * .85, behavior: 'smooth' }); }
+}
+function svBack() { if ($('#sv-ov')) closeScoreViewer(true); }
+let _svRT = 0; function svResize() { clearTimeout(_svRT); _svRT = setTimeout(() => { if (!SV.zoom) svRender(); }, 250); }
+function svZoom(k) {
+  if (!SV.pdf) return;
+  const cur = SV.zoom || SV.fitScale || 1; SV.zoom = Math.max(.3, Math.min(6, cur * k)); svRender();
+}
+async function svRender() {
+  const body = $('#sv-body'); if (!body || !SV.pdf) return;
+  const my = ++SV.busy; const keep = body.scrollHeight ? body.scrollTop / body.scrollHeight : 0;
+  const first = await SV.pdf.getPage(1); const vw = first.getViewport({ scale: 1 });
+  const avail = Math.max(200, body.clientWidth - 24);
+  // phones (upright): fit the page width; wide screens: show the whole page at once
+  SV.fitScale = Math.min(avail / vw.width, (body.clientHeight - 16) / vw.height * (body.clientWidth > body.clientHeight ? 1 : 99));
+  const scale = SV.zoom || SV.fitScale; const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const wrap = document.createElement('div'); wrap.className = 'sv-pages';
+  for (let i = 1; i <= SV.pages; i++) {
+    const pg = i === 1 ? first : await SV.pdf.getPage(i); if (my !== SV.busy) return;
+    const v = pg.getViewport({ scale: scale * dpr }); const c = document.createElement('canvas');
+    c.width = Math.floor(v.width); c.height = Math.floor(v.height); c.style.width = Math.floor(v.width / dpr) + 'px'; c.style.height = Math.floor(v.height / dpr) + 'px';
+    c.className = 'sv-page'; wrap.appendChild(c);
+    await pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise; if (my !== SV.busy) return;
+  }
+  if (SV.pages > 1) { const n = document.createElement('div'); n.className = 'sv-note'; n.textContent = SV.pages + ' pages – scroll down for the rest'; wrap.prepend(n); }
+  body.innerHTML = ''; body.appendChild(wrap); body.scrollTop = keep * body.scrollHeight;
+}
+function closeScoreViewer(fromBack) {
+  const ov = $('#sv-ov'); if (!ov) return;
+  ov.remove(); document.body.classList.remove('sv-open'); SV.busy++; SV.h = null;
+  if (SV.pdf) { try { SV.pdf.destroy(); } catch (e) {} SV.pdf = null; }
+  document.removeEventListener('keydown', svKey); window.removeEventListener('popstate', svBack); window.removeEventListener('resize', svResize);
+  if (!fromBack && history.state && history.state.sv) history.back();
+}
+(function () {
+  const st = document.createElement('style');
+  st.textContent = `#sv-ov{position:fixed;inset:0;z-index:9000;background:rgba(20,24,32,.96);display:flex;flex-direction:column}
+#sv-ov .sv-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;background:var(--panel,#fff);color:var(--ink,#111);box-shadow:0 1px 0 rgba(0,0,0,.15)}
+#sv-ov .sv-title{flex:1 1 200px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:1.02em}
+#sv-ov .sv-tools{display:flex;gap:6px;flex-wrap:wrap}
+#sv-ov .sv-tools .btn{min-width:44px;min-height:40px}
+#sv-ov .sv-body{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;padding:12px;touch-action:pan-x pan-y pinch-zoom}
+#sv-ov .sv-pages{display:flex;flex-direction:column;align-items:center;gap:14px;min-width:min-content}
+#sv-ov .sv-page{background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.45);max-width:none}
+#sv-ov .sv-note{color:#dfe6f2;font-size:.9em}
+#sv-ov .sv-wait{color:#fff;text-align:center;margin-top:20vh;font-size:1.05em}
+body.sv-open{overflow:hidden}`;
+  document.head.appendChild(st);
+})();
 
 /* ===================== Exports: PDF, Word, PowerPoint ===================== */
 const MM = 96 / 25.4, PT = 72 / 25.4;

@@ -1,9 +1,9 @@
-﻿# NAC Choir Rehearsal - installer and updater (version 3.3.6)
+﻿# NAC Audio Studio - installer and updater (version 3.3.7)
 param([string]$Browser = '', [switch]$NoOpen, [switch]$AutoUpdate, [switch]$Silent)
 $ErrorActionPreference = 'Stop'
-$AppName = 'NAC Choir Rehearsal'
-$Version = '3.3.6'
-$HtmlName = 'NAC_Choir_Rehearsal.html'
+$AppName = 'NAC Audio Studio'
+$Version = '3.3.7'
+$HtmlName = 'NAC_Audio_Studio.html'
 $Src     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dest    = Join-Path $env:LOCALAPPDATA $AppName
 $Html    = Join-Path $Dest $HtmlName
