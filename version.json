@@ -1,8 +1,9 @@
 {
- "version": "3.3.7",
- "date": "2026-12-20",
+ "version": "3.3.8",
+ "date": "2026-12-25",
  "notes": [
-  "View a score without downloading \u2013 In the Hymn Library every hymn with music now has two buttons: View score opens the score in a full-screen window inside the app, and Score PDF downloads it as before. In the window you can make the music bigger or smaller (the minus, Fit and plus buttons, or pinch on a phone), scroll down for more pages, download it with the PDF button, and close it with Close, the Back button or Esc."
+  "Music School: hymns on the staff \u2013 In every Music School course, the hymn practice now shows the music of your line on a staff \u2013 the hymn number and title, only your line (Soprano, Alto, Tenor or Bass, or the right hand, left hand or pedal on piano and organ), on the clef of your instrument and moved into its range \u2013 and the note you are playing lights up. You can practise just a few bars (Practise bars \u2026 to \u2026), go on with Next bars, tap a note to start from that bar, repeat the bars again and again, make the music bigger or smaller, and open the real Book page. Each instrument course (and Sol-fa) also has a new lesson, Hymn exercises from the hymn book: short NEH passages in levels that use only the notes learned so far, each ready to play with the other voices behind you. Everything that was there before is still there.",
+  "Hymn words checked against the score sheets \u2013 The words of the NEH hymns were checked against the score sheets of the hymn book, and the mistakes were corrected in about 370 hymns: wrong or missing words (for example 544 Hark! the herald angels sing, verse 3 now ends born to give them second birth, and 548 Joy to the world has Let men their songs employ), lines copied from another verse (17, 75, 155), a missing line in 546 and 547 It came upon the midnight clear, 3 All things bright and beautiful now has its refrain as the chorus so the verse numbers match the book, 583 and 584 show the golden-anniversary words in brackets as the book does, and missing apostrophes (I\u2019ll, we\u2019re, God\u2019s). Spellings such as heav\u2019n are still written out in full on slides and in booklets. Words you changed yourself are kept."
  ],
  "trial": {
   "days": 30,

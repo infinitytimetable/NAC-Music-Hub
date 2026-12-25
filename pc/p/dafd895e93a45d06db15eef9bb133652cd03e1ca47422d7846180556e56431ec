@@ -4574,9 +4574,11 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.3.7';
+const APP_VERSION = '3.3.8';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎼', 'Music School: hymns on the staff (3.3.8)', 'In every Music School course, the hymn practice now shows the music of your line on a staff – the hymn number and title, only your line (Soprano, Alto, Tenor or Bass, or the right hand, left hand or pedal on piano and organ), on the clef of your instrument and moved into its range – and the note you are playing lights up. You can practise just a few bars (Practise bars … to …), go on with Next bars, tap a note to start from that bar, repeat the bars again and again, make the music bigger or smaller, and open the real Book page. Each instrument course (and Sol-fa) also has a new lesson, Hymn exercises from the hymn book: short NEH passages in levels that use only the notes learned so far, each ready to play with the other voices behind you. Everything that was there before is still there.'],
+  ['📖', 'Hymn words checked against the score sheets (3.3.8)', 'The words of the NEH hymns were checked against the score sheets of the hymn book, and the mistakes were corrected in about 370 hymns: wrong or missing words (for example 544 Hark! the herald angels sing, verse 3 now ends born to give them second birth, and 548 Joy to the world has Let men their songs employ), lines copied from another verse (17, 75, 155), a missing line in 546 and 547 It came upon the midnight clear, 3 All things bright and beautiful now has its refrain as the chorus so the verse numbers match the book, 583 and 584 show the golden-anniversary words in brackets as the book does, and missing apostrophes (I’ll, we’re, God’s). Spellings such as heav’n are still written out in full on slides and in booklets. Words you changed yourself are kept.'],
   ['🎼', 'View a score without downloading (3.3.7)', 'In the Hymn Library every hymn with music now has two buttons: View score opens the score in a full-screen window inside the app, and Score PDF downloads it as before. In the window you can make the music bigger or smaller (the minus, Fit and plus buttons, or pinch on a phone), scroll down for more pages, download it with the PDF button, and close it with Close, the Back button or Esc.'],
   ['🎶', 'More NEH hymn rhythms checked (3.3.6)', 'The doubtful bars in about 60 NEH hymns were checked one by one against the score book. Triplets (three notes in one beat, marked 3) were often played as ordinary short notes, which made the voices run early or late, for example in 117 Word of Life, 281 God is offring, 372, 388 Deep love of Jesus and 480. Rests at the start of Unison verses were too short (224, 264, 317, 432, 570), last notes were cut short (222, 269, 482, 507, 520, 543), and some lost notes were put back (190 This Rock is Jesus, 346 echo of than snow). In total about 45 hymns had a Soprano, Alto, Tenor or Bass part corrected.'],
   ['🎶', 'NEH singing parts checked (3.3.5)', 'The Soprano, Alto, Tenor and Bass parts of the NEH hymns were checked again against the score book. In about 90 hymns a part was playing the wrong music: piano introductions and endings were played as singing parts (for example 67 To God be the glory and 46 Lord, how can I ever praise You), and in songs printed as tune plus piano (Unison) the Alto, Tenor and Bass parts played piano notes (for example 302 Shine, Jesus, shine and 405 Beyond the sunset). Now introductions and endings play only on the instruments, and in Unison songs every part sings the tune, men an octave lower. 126 Give me courage, Lord now has its descant in the right part, 181 God of our fathers no longer sings the trumpet calls and leaves out the optional fourth verse setting, and the men and women lines of 119, 240 and similar songs are both sung. Note lengths were also corrected in 13, 24, 47, 67, 105 and 139.'],
@@ -9405,6 +9407,8 @@ async function schMountRex(root) {
   }
 }
 
+// key names as hymn books write them (E♭ major, not D♯ major)
+const schKeyName = (pc, minor) => (minor ? ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'B♭', 'B'] : ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'])[((pc % 12) + 12) % 12];
 /* ---------- hymn practice on the recorder: Soprano or Alto line of an NEH or CHC hymn, piano or organ behind you ---------- */
 const RHY = { src: 'NEH', num: '', part: 'S', acc: 'piano', guide: .5, speed: 1, inst: 'rd' };
 // the key of a hymn line, guessed from its notes (for sol-fa names)
@@ -9416,7 +9420,19 @@ function schGuessKey(notes) {
 }
 function schMountRhy(root) {
   $$('.sch-rhy', root).forEach(el => {
-    if (el.dataset.done) return; el.dataset.done = 1; const insts = (el.dataset.insts || el.dataset.inst || 'rd').split(/[ ,]+/).filter(x => REC_INST[x]);
+    if (el.dataset.done) return;
+    // an exercise inside a closed box is set up when it is opened (a lesson can hold many)
+    const d = el.closest('details'); if (d && !d.open) { if (!d.dataset.wait) { d.dataset.wait = 1; d.addEventListener('toggle', () => { if (d.open) schMountRhy(d); else $$('.sch-rhy', d).forEach(x => x._stop && x._stop()); }); } return; }
+    el.dataset.done = 1; schRhyOne(el, el.dataset.hymn ? schRhyPreset(el) : RHY);
+  });
+}
+// a ready-made exercise keeps its own hymn, line and bars (the free practice box keeps yours)
+function schRhyPreset(el) {
+  const [src, num] = (el.dataset.hymn || '').trim().split(/\s+/); const h = (S.hymns || []).find(x => x.source === src && String(x.number) === String(num));
+  return { ...RHY, src, q: num, hid: h ? h.id : null, part: el.dataset.part || RHY.part, ba: null, bb: null, loop: true, preset: { bars: el.dataset.bars || '', title: el.dataset.title || '', ref: el.dataset.hymn || '', set: false } };
+}
+function schRhyOne(el, RHY) {
+    const insts = (el.dataset.insts || el.dataset.inst || 'rd').split(/[ ,]+/).filter(x => REC_INST[x]);
     if (!insts.includes(RHY.inst)) RHY.inst = insts[0];
     const I = () => REC_INST[RHY.inst]; const fixParts = () => { const ps = I().parts || ['S', 'A']; if (!ps.includes(RHY.part)) RHY.part = ps[0]; };
     const draw = () => {
@@ -9443,10 +9459,15 @@ function schMountRhy(root) {
       const ins = $('[data-h=inst]', el); if (ins) ins.onchange = e => { RHY.inst = e.target.value; draw(); };
       $('[data-h=speed]', el).oninput = e => { RHY.speed = +e.target.value / 100; e.target.nextElementSibling.textContent = e.target.value + '%'; };
       $('[data-h=guide]', el).oninput = e => { RHY.guide = +e.target.value / 100; e.target.nextElementSibling.textContent = e.target.value + '%'; };
+      if (RHY.preset) {
+        ['[data-h=src]', '[data-h=q]', '[data-h=part]'].forEach(q => { const x = $(q, el); if (x) x.closest('label').style.display = 'none'; }); const ls = $('[data-h=list]', el); if (ls) ls.style.display = 'none';
+        $('.rhy-form', el).insertAdjacentHTML('afterbegin', `<div class="rhy-ex">🎼 <b>${esc(RHY.preset.title || 'Hymn exercise')}</b> <span class="small muted">${esc(RHY.preset.ref)} · ${esc(SCH_PART_NAME[RHY.part] || '')}${RHY.preset.bars ? ' · ' + esc(/^0-/.test(RHY.preset.bars) ? 'pick-up to bar ' + RHY.preset.bars.split('-')[1] : 'bars ' + RHY.preset.bars.replace('-', '–')) : ''}</span></div>`);
+        if (!RHY.hid) { $('[data-h=stage]', el).innerHTML = `<p class="muted">${esc(RHY.preset.ref)} is not in this app's hymn library.</p>`; return; }
+      }
       list(); if (RHY.hid) load();
     };
     const st = { run: 0 };
-    const stop = () => { st.run++; cancelAnimationFrame(st.raf); clearInterval(st.pump); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } schMicStop(); const p = $('[data-h=play]', el); if (p) p.textContent = '▶ Play'; const m = $('[data-h=mic]', el); if (m) m.textContent = I().voice ? '🎤 Sing and check me' : '🎤 Play and check me'; };
+    const stop = () => { st.run++; cancelAnimationFrame(st.raf); clearInterval(st.pump); clearTimeout(st.again); hl(-1); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } schMicStop(); const p = $('[data-h=play]', el); if (p) p.textContent = '▶ Play'; const m = $('[data-h=mic]', el); if (m) m.textContent = I().voice ? '🎤 Sing and check me' : '🎤 Play and check me'; };
     el._stop = stop;
     const PARTS = { S: ['S'], A: ['A'], T: ['T'], B: ['B'], RH: ['S', 'A'], LH: ['T', 'B'], all: ['S', 'A', 'T', 'B'], PED: ['B'] };
     const load = async () => {
@@ -9462,35 +9483,86 @@ function schMountRhy(root) {
       RHY.song = song; RHY.tgt = tgt; RHY.key = schGuessKey(notes); RHY.want = want; RHY.ref = null;
       if (Ii.voice) { const ps = tgt.map(n => n.n).sort((a, b) => a - b); const med = ps[Math.floor(ps.length / 2)]; const dp = RHY.key.minor ? (RHY.key.pc + 3) % 12 : RHY.key.pc; RHY.ref = med - (((med - dp) % 12) + 12) % 12; }
       const shTxt = sh + Ii.sound ? ` (moved ${sh + Ii.sound > 0 ? 'up' : 'down'} ${Math.abs((sh + Ii.sound) / 12)} octave${Math.abs(sh + Ii.sound) > 12 ? 's' : ''} to fit)` : '';
-      stg.innerHTML = `<div class="rhy-title"><b>${esc(hymnRef(h))} ${esc(h.title)}</b> · ${esc(SCH_PART_NAME[RHY.part])} ${Ii.voice ? 'in sol-fa' : 'on the ' + Ii.name.toLowerCase()}${shTxt}${out ? ` · ${out} notes are outside the range` : ''}${Ii.voice ? ` · key: ${SCH_SHARP[RHY.key.pc]} ${RHY.key.minor ? 'minor' : 'major'}${Ii.fixed ? '' : ` (do = ${SCH_SHARP[RHY.key.minor ? (RHY.key.pc + 3) % 12 : RHY.key.pc]})`}` : ''}</div>
+      RHY.sh = sh; if (!RHY.preset && RHY.barsHid !== h.id) { RHY.ba = RHY.bb = null; RHY.barsHid = h.id; } SS = null; setWin();
+      stg.innerHTML = `<div class="rhy-title"><b>${esc(hymnRef(h))} ${esc(h.title)}</b> · ${esc(SCH_PART_NAME[RHY.part])} ${Ii.voice ? 'in sol-fa' : 'on the ' + Ii.name.toLowerCase()}${shTxt}${out ? ` · ${out} notes are outside the range` : ''}${Ii.voice ? ` · key: ${schKeyName(RHY.key.pc, RHY.key.minor)} ${RHY.key.minor ? 'minor' : 'major'}${Ii.fixed ? '' : ` (do = ${schKeyName(RHY.key.minor ? (RHY.key.pc + 3) % 12 : RHY.key.pc, false)})`}` : ''}</div>
+        <div class="rhy-bars" data-h="bars"></div><div class="rhy-score" data-h="score"><p class="muted small">Drawing the music…</p></div>
         <div class="rhy-now"><div class="rhy-big"><small>Now</small><b data-h="nn">–</b><span data-h="nf"></span></div><div class="rhy-next" data-h="next"></div></div>
         <div class="rhy-prog"><i data-h="bar"></i></div>
         <div class="rex-bar"><button type="button" class="btn primary" data-h="play">▶ Play</button><button type="button" class="btn" data-h="mic">${Ii.voice ? '🎤 Sing and check me' : '🎤 Play and check me'}</button><span class="small muted" data-h="res"></span></div>`;
       $('[data-h=play]', el).onclick = () => go(false); $('[data-h=mic]', el).onclick = () => go(true);
       show(-1);
+      schHymnScore(h).then(x => {
+        if (RHY.hid !== h.id || !el.isConnected) return; SS = x;
+        if (SS && RHY.preset && !RHY.preset.set) { RHY.preset.set = true; const [p1, p2] = RHY.preset.bars.split('-'); const a = p1 ? schBarIdx(SS, p1) : null, b = p2 ? schBarIdx(SS, p2) : a; if (a != null && b != null) { RHY.ba = Math.min(a, b); RHY.bb = Math.max(a, b); } }
+        setWin(); show(-1); barsUI(h); drawScore(h);
+      }).catch(() => { const b = $('[data-h=score]', el); if (b) b.innerHTML = ''; });
+    };
+    /* ---- 3.3.8: the music of the line on a staff, and practising some bars ---- */
+    let SS = null; const ST = { els: {}, notes: [], on: new Set(), tok: 0 };
+    const win = () => SS && RHY.ba != null ? schBarSec(SS, RHY.ba, RHY.bb) : null;
+    const setWin = () => { const w = win(); const t = RHY.tgt || []; RHY.i0 = w ? Math.max(0, t.findIndex(n => n.s >= w[0] - .02)) : 0; };
+    const lineClef = () => { const Ii = I(), p = RHY.part; if (Ii.keys) return p === 'all' ? '' : ['S', 'A', 'RH'].includes(p) ? 'G' : 'F'; if (Ii.voice) return p === 'T' ? 'G8' : p === 'B' ? 'F' : 'G'; return Ii.clef === 'bass' ? 'F' : 'G'; };
+    const setBars = (a, b, h) => { stop(); RHY.ba = a; RHY.bb = b; setWin(); show(-1); barsUI(h); drawScore(h); };
+    const barsUI = h => {
+      const box = $('[data-h=bars]', el); if (!box) return; if (!SS) { box.innerHTML = h.score ? '<button type="button" class="btn small" data-h="book">📄 Book page</button>' : ''; const bk = $('[data-h=book]', box); if (bk) bk.onclick = () => viewScore(h); return; }
+      const B = SS.bars, L = B.length - 1, a = RHY.ba ?? 0, b = RHY.bb ?? L;
+      box.innerHTML = `<div class="rhy-row rhy-barrow"><span class="small"><b>Practise bars</b></span><input type="number" inputmode="numeric" data-h="ba" value="${esc(B[a].n)}" min="${esc(B[0].n)}" max="${esc(B[L].n)}"><span class="small">to</span><input type="number" inputmode="numeric" data-h="bb" value="${esc(B[b].n)}" min="${esc(B[0].n)}" max="${esc(B[L].n)}"><span class="small muted">of ${esc(B[0].n)}–${esc(B[L].n)}</span></div>
+        <div class="rhy-row rhy-barrow"><button type="button" class="btn small ${RHY.ba == null ? 'primary' : ''}" data-h="whole">Whole hymn</button><button type="button" class="btn small" data-h="nb">Next bars ▶</button>
+        <label class="check small"><input type="checkbox" data-h="loop" ${RHY.loop ? 'checked' : ''}> 🔁 Repeat</label>
+        <button type="button" class="btn small" data-h="zo" title="Smaller music">A−</button><button type="button" class="btn small" data-h="zi" title="Bigger music">A+</button>
+        ${h.score ? '<button type="button" class="btn small" data-h="book">📄 Book page</button>' : ''}</div>`;
+      const num = (x, d) => { const i = schBarIdx(SS, String(parseInt(x, 10))); return i == null ? d : i; };
+      const apply = () => { let x = num($('[data-h=ba]', box).value, a), y = num($('[data-h=bb]', box).value, b); if (x > y) [x, y] = [y, x]; setBars(x === 0 && y === L ? null : x, x === 0 && y === L ? null : y, h); };
+      $('[data-h=ba]', box).onchange = apply; $('[data-h=bb]', box).onchange = apply;
+      $('[data-h=whole]', box).onclick = () => setBars(null, null, h);
+      $('[data-h=nb]', box).onclick = () => { const len = RHY.ba == null ? Math.min(4, L + 1) : b - a + 1; let x = RHY.ba == null ? 0 : b + 1; if (x > L) x = 0; setBars(x, Math.min(L, x + len - 1), h); };
+      $('[data-h=loop]', box).onchange = e => { RHY.loop = e.target.checked; };
+      $('[data-h=zo]', box).onclick = () => { RHY.zoom = Math.max(.6, (RHY.zoom || 1) - .15); drawScore(h); };
+      $('[data-h=zi]', box).onclick = () => { RHY.zoom = Math.min(1.8, (RHY.zoom || 1) + .15); drawScore(h); };
+      const bk = $('[data-h=book]', box); if (bk) bk.onclick = () => viewScore(h);
+    };
+    const drawScore = async h => {
+      const box = $('[data-h=score]', el); if (!box) return; ST.els = {}; ST.notes = []; ST.on = new Set();
+      if (!SS) { box.innerHTML = ''; return; }
+      const tok = ++ST.tok; const Ii = I(); const a = RHY.ba ?? 0, b = RHY.bb ?? SS.bars.length - 1;
+      const semis = Ii.keys || Ii.voice ? 0 : RHY.sh || 0; const W = Math.max(260, box.clientWidth - 8);
+      let L, svg; try { const nw = h.source === 'NEH' && DATA.nehWords && DATA.nehWords[h.number] && DATA.nehWords[h.number].v; const words = nw ? [...(nw['1'] || []), ...(nw['0'] || [])] : null; L = schLineXml(SS, RHY.part, lineClef(), a, b, words); svg = await schLineSVG(L.xml, semis, W, RHY.zoom || 1); } catch (e) { if (tok === ST.tok) box.innerHTML = `<p class="muted small">The music for this line could not be drawn (${esc(e.message || '')}). The notes below still guide you.</p>`; return; }
+      if (tok !== ST.tok || !el.isConnected) return;
+      box.innerHTML = svg; box.querySelectorAll('svg').forEach(x => { x.style.width = '100%'; x.style.height = 'auto'; });
+      box.querySelectorAll('g.note').forEach(g => { ST.els[g.id] = g; }); ST.notes = L.notes.filter(n => ST.els[n.id]);
+      box.onclick = e => { const g = e.target.closest('g.note'); if (!g) return; const n = ST.notes.find(x => x.id === g.id); if (!n) return;
+        let i = SS.bars.findIndex(x => n.q >= x.q - 1e-6 && n.q < x.q + x.len - 1e-6); if (i < 0) return; const len = (RHY.bb ?? SS.bars.length - 1) - (RHY.ba ?? 0); setBars(i, Math.min(SS.bars.length - 1, i + (RHY.ba == null ? 3 : len)), h); };
+    };
+    const hl = t => {
+      const on = new Set(); if (t >= 0) ST.notes.forEach(n => { if (n.t <= t + 1e-3 && t < n.e - .02) on.add(n.id); });
+      ST.on.forEach(id => { if (!on.has(id) && ST.els[id]) ST.els[id].classList.remove('on'); }); on.forEach(id => { if (ST.els[id]) ST.els[id].classList.add('on'); });
+      const fresh = [...on].find(id => !ST.on.has(id)); ST.on = on;
+      if (fresh) { const box = $('[data-h=score]', el), e = ST.els[fresh]; if (box && e && box.scrollHeight > box.clientHeight + 4) { const br = box.getBoundingClientRect(), r = e.getBoundingClientRect(); const y = r.top - br.top; if (y < br.height * .1 || y > br.height * .7) box.scrollTo({ top: Math.max(0, box.scrollTop + y - br.height * .3), behavior: 'smooth' }); } }
     };
     const label = n => { const Ii = I(); return Ii.voice ? `${solfa(n, RHY.key, Ii.fixed, RHY.ref)} <small>${recLabel(n)}</small>` : recLabel(n); };
     const pic = (n, w) => fingSVG(RHY.inst, n, { w, key: RHY.key, ref: RHY.ref });
     const show = i => {
       const t = RHY.tgt; if (!t) return; const Ii = I();
-      if (Ii.keys) { const at = i < 0 ? t[0].s : t[i].s; const ch = t.filter(n => n.s <= at + .01 && n.e > at + .01).map(n => n.n); $('[data-h=nn]', el).textContent = i < 0 ? 'Ready' : ch.map(n => SCH_SHARP[n % 12]).join(' '); $('[data-h=nf]', el).innerHTML = pnSVG(ch.length ? ch : [t[0].n], { w: 70, label: false });
+      const i0 = RHY.i0 || 0;
+      if (Ii.keys) { const at = i < 0 ? t[i0].s : t[i].s; const ch = t.filter(n => n.s <= at + .01 && n.e > at + .01).map(n => n.n); $('[data-h=nn]', el).textContent = i < 0 ? 'Ready' : ch.map(n => SCH_SHARP[n % 12]).join(' '); $('[data-h=nf]', el).innerHTML = pnSVG(ch.length ? ch : [t[i0].n], { w: 70, label: false });
         const nxt = []; let last = at; for (const n of t) { if (n.s > last + .01 && nxt.length < 5) { last = n.s; nxt.push(t.filter(x => Math.abs(x.s - n.s) < .01).map(x => SCH_SHARP[x.n % 12]).join(' ')); } } $('[data-h=next]', el).innerHTML = nxt.map(x => `<span><small>${x}</small></span>`).join(''); return; }
-      const cur = t[Math.max(0, i)];
-      $('[data-h=nn]', el).innerHTML = i < 0 ? 'Ready' : label(cur.n); $('[data-h=nf]', el).innerHTML = pic(i < 0 ? t[0].n : cur.n, 54);
-      $('[data-h=next]', el).innerHTML = t.slice(i + 1, i + 7).map(n => `<span><small>${Ii.voice ? solfa(n.n, RHY.key, Ii.fixed, RHY.ref) : recLabel(n.n)}</small>${pic(n.n, 26)}</span>`).join('');
+      const cur = t[i < 0 ? i0 : i];
+      $('[data-h=nn]', el).innerHTML = i < 0 ? 'Ready' : label(cur.n); $('[data-h=nf]', el).innerHTML = pic(cur.n, 54);
+      $('[data-h=next]', el).innerHTML = t.slice((i < 0 ? i0 : i) + 1, (i < 0 ? i0 : i) + 7).map(n => `<span><small>${Ii.voice ? solfa(n.n, RHY.key, Ii.fixed, RHY.ref) : recLabel(n.n)}</small>${pic(n.n, 26)}</span>`).join('');
     };
     const go = async listen => {
-      if (st.ctx) { const was = st.mode; stop(); if (was === (listen ? 'mic' : 'play')) return; }
+      clearTimeout(st.again); if (st.ctx) { const was = st.mode; stop(); if (was === (listen ? 'mic' : 'play')) return; }
       const run = ++st.run; st.mode = listen ? 'mic' : 'play'; let mic = null; const Ii = I(); SCH.range = Ii.hz || [250, 2600]; if (Ii.keys) await schMidi(); const useMidi = Ii.keys && SCHMIDI.on;
       if (listen && !useMidi) { try { mic = await schMic(); } catch (e) { toast('The microphone could not be used: ' + (e.message || e.name || ''), 6000); return; } }
       const accSound = RHY.acc === 'organ' ? 'p:hymn' : 'i:piano'; const mySound = Ii.snd || 'i:recorder'; const ids = [mySound]; if (RHY.acc !== 'none') ids.push(accSound); await sndPrepare(ids); if (run !== st.run) return;
       const ctx = new (window.AudioContext || window.webkitAudioContext)(); st.ctx = ctx; const out = ctx.createGain(); out.gain.value = listen ? .6 : 1; out.connect(ctx.destination);
       const sp = RHY.speed; const beats = RHY.song.beats || []; const bl = beats.length > 1 ? (beats[1].s - beats[0].s) / sp : .6; const nb = beats[0] ? beats[0].num : 4;
-      const t0 = ctx.currentTime + .15 + nb * bl; for (let i = 0; i < nb; i++) prClick(ctx, out, ctx.currentTime + .15 + i * bl, i === 0);
+      const W0 = win(); const F = W0 ? W0[0] : 0;
+      const t0 = ctx.currentTime + .15 + nb * bl - F / sp; for (let i = 0; i < nb; i++) prClick(ctx, out, ctx.currentTime + .15 + i * bl, i === 0);
       const acc = { tracks: RHY.song.tracks.filter(t => !RHY.want.includes(t.part) && t.part !== 'I').map(t => ({ ...t, vol: .8, solo: false, mute: false })) };
       const guide = { tracks: [{ part: 'S', vol: RHY.guide * (listen ? .6 : 1), notes: RHY.tgt.map(n => ({ s: n.s, e: n.e, n: n.n + Ii.sound, v: .8 })) }] };
-      const dur = Math.max(...RHY.tgt.map(n => n.e)); let done = 0; const AHEAD = 3;
-      const pump = () => { if (run !== st.run) return; const now = Math.max(0, ctx.currentTime - t0) * sp; const upTo = Math.min(dur + 1, now + AHEAD * sp); if (upTo <= done) return;
+      const dur = W0 ? W0[1] : Math.max(...RHY.tgt.map(n => n.e)); let done = F; const AHEAD = 3; const inWin = n => !W0 || (n.s >= F - .02 && n.s < dur - .02);
+      const pump = () => { if (run !== st.run) return; const now = Math.max(F, (ctx.currentTime - t0) * sp); const upTo = Math.min(W0 ? dur : dur + 1, now + AHEAD * sp); if (upTo <= done) return;
         if (RHY.acc !== 'none' && acc.tracks.length) sndSchedule(ctx, out, { song: acc, at: t0, sound: accSound, noVoices: true, noRhythm: true, speed: sp, w0: done || -1e9, w1: upTo }, prSynthNote);
         if (RHY.guide > 0) sndSchedule(ctx, out, { song: guide, at: t0, sound: mySound, noVoices: true, noRhythm: true, speed: sp, w0: done || -1e9, w1: upTo }, prSynthNote); done = upTo; };
       pump(); st.pump = setInterval(pump, 500);
@@ -9498,20 +9570,21 @@ function schMountRhy(root) {
       const hits = RHY.tgt.map(() => [0, 0]); let shown = -2; const res = $('[data-h=res]', el); res.textContent = listen ? (useMidi ? 'Listen to the count-in, then play – your MIDI keyboard is checked.' : 'Listen to the count-in, then begin.') : '';
       const tick = () => {
         if (run !== st.run || !st.ctx) return; const t = (ctx.currentTime - t0) * sp; let i = -1; for (let k = 0; k < RHY.tgt.length; k++) { const n = RHY.tgt[k]; if (t >= n.s && t < n.e) { i = k; break; } }
-        const bar = $('[data-h=bar]', el); if (bar) bar.style.width = Math.max(0, Math.min(100, t / dur * 100)) + '%';
-        if (i !== shown && i >= 0) { shown = i; show(i); }
-        if (listen) { const hp = mic ? mic.pitch() : null; RHY.tgt.forEach((n, k) => { if (t > n.s + (n.e - n.s) * .2 && t < n.s + (n.e - n.s) * .85) { if (!useMidi && Ii.keys && !n.top) return; hits[k][1]++; if (useMidi ? SCHMIDI.held.has(n.n) : schSame(hp, n.n + Ii.sound)) hits[k][0]++; } }); }
+        const bar = $('[data-h=bar]', el); if (bar) bar.style.width = Math.max(0, Math.min(100, (t - F) / Math.max(.1, dur - F) * 100)) + '%';
+        if (i !== shown && i >= 0) { shown = i; show(i); } hl(t);
+        if (listen) { const hp = mic ? mic.pitch() : null; RHY.tgt.forEach((n, k) => { if (t > n.s + (n.e - n.s) * .2 && t < n.s + (n.e - n.s) * .85 && inWin(n)) { if (!useMidi && Ii.keys && !n.top) return; hits[k][1]++; if (useMidi ? SCHMIDI.held.has(n.n) : schSame(hp, n.n + Ii.sound)) hits[k][0]++; } }); }
         if (t > dur + .4) {
           if (listen) { const counted = hits.filter(h => h[1]); const ok = counted.filter(h => h[0] / h[1] >= .4).length; const pct = Math.round(ok / Math.max(1, counted.length) * 100);
-            res.innerHTML = `<b>${pct}%</b> of the notes were right. ${pct >= 90 ? '🎉 Excellent!' : pct >= 70 ? '👍 Good.' : 'Try it slower first.'}`; const p = schProg(); const k = 'hymn-' + RHY.hid + '-' + RHY.part + '-' + RHY.inst; if (p.ex[k] == null || pct > p.ex[k]) { p.ex[k] = pct; save('settings'); } }
-          const keep = res.innerHTML; stop(); res.innerHTML = keep; return;
+            res.innerHTML = `<b>${pct}%</b> of the notes were right. ${pct >= 90 ? '🎉 Excellent!' : pct >= 70 ? '👍 Good.' : 'Try it slower first.'}`; const p = schProg(); const k = 'hymn-' + RHY.hid + '-' + RHY.part + '-' + RHY.inst + (W0 ? '-bars-' + SS.bars[RHY.ba].n + '-' + SS.bars[RHY.bb].n : ''); if (p.ex[k] == null || pct > p.ex[k]) { p.ex[k] = pct; save('settings'); } }
+          const keep = res.innerHTML; const again = RHY.loop && W0; stop(); res.innerHTML = keep;
+          if (again) st.again = setTimeout(() => { if (el.isConnected && !st.ctx) go(listen); }, 900);
+          return;
         }
         st.raf = requestAnimationFrame(tick);
       };
       tick();
     };
     draw();
-  });
 }
 
 /* ---------- a tuner: which note you are playing and how far from the centre ---------- */
@@ -9619,7 +9692,7 @@ async function schStatic(html) {
   for (const el of $$('.sch-abc', box)) { try { el.innerHTML = (await schRender(el.dataset.abc)).svg; } catch (e) { el.textContent = '(music example)'; } }
   schMountFing(box);
   for (const el of $$('.sch-rex', box)) { try { const r = await schRender(el.dataset.abc); el.outerHTML = `<div><b>${esc(el.dataset.title || 'Exercise')}</b> <span style="font-size:9pt">(tempo ♩ = ${el.dataset.bpm})</span>${r.svg}</div>`; } catch (e) { el.remove(); } }
-  $$('.sch-rhy', box).forEach(el => el.outerHTML = '<p><i>Hymn practice: use the app to play the Soprano or Alto line of any NEH or CHC hymn with piano or organ.</i></p>');
+  $$('.sch-rhy', box).forEach(el => el.outerHTML = el.dataset.hymn ? `<p>🎼 <b>${esc(el.dataset.title || el.dataset.hymn)}</b> – practise it in the app with the music and the other voices behind you.</p>` : '<p><i>Hymn practice: use the app to play the Soprano or Alto line of any NEH or CHC hymn with piano or organ.</i></p>');
   $$('svg', box).forEach(s => { if (s.parentElement && s.parentElement.closest('svg')) return; const w = parseFloat(s.getAttribute('width')), h = parseFloat(s.getAttribute('height')); if (w && h && !/%|mm/.test(s.getAttribute('width'))) { const mm = Math.min(170, w * .2646); s.setAttribute('width', mm + 'mm'); s.setAttribute('height', mm * h / w + 'mm'); } });
   return box.innerHTML;
 }
@@ -9691,7 +9764,7 @@ if (typeof TILE_GROUPS !== 'undefined') { const g = TILE_GROUPS.find(x => x[0] =
 .rex-res{margin-top:6px}
 .sch-rex g.rx-now,.sch-rex g.rx-now *{fill:#1f6fe0!important;stroke:#1f6fe0!important}.sch-rex g.rx-ok,.sch-rex g.rx-ok *{fill:#1d7a46!important;stroke:#1d7a46!important}.sch-rex g.rx-bad,.sch-rex g.rx-bad *{fill:#c0392b!important;stroke:#c0392b!important}
 .sch-rhy{border:1px solid var(--line,#dde3ee);border-radius:14px;padding:12px;margin:10px 0}.rhy-form{display:flex;flex-direction:column;gap:8px}.rhy-form label{display:flex;flex-direction:column;gap:3px;font-size:14px;font-weight:600}
-.rhy-row{display:flex;flex-wrap:wrap;gap:12px}.rhy-row label{flex:1;min-width:140px}.rhy-list{display:flex;flex-wrap:wrap;gap:6px}
+.rhy-row{display:flex;flex-wrap:wrap;gap:12px}.rhy-row label{flex:1;min-width:140px}.rhy-barrow{align-items:center;gap:6px;margin-top:6px}.rhy-barrow label{flex:0 0 auto;min-width:0}.rhy-barrow input[type=number]{width:70px;padding:4px 6px}.rhy-score{max-height:48vh;overflow:auto;background:#fff;color:#111;border:1px solid var(--line,#dde3ee);border-radius:10px;margin:8px 0;cursor:pointer}.rhy-score:empty{display:none}.rhy-score svg{display:block}.rhy-score g.note.on,.rhy-score g.note.on *{fill:#e0332f!important;stroke:#e0332f!important}.rhy-ex{padding:8px 10px;border-radius:10px;background:rgba(31,78,156,.08);line-height:1.5}.sch-hx{border:1px solid var(--line,#dde3ee);border-radius:12px;margin:10px 0;padding:0 10px}.sch-hx>summary{cursor:pointer;padding:10px 2px;font-weight:700;list-style:none}.sch-hx>summary::before{content:'▶ ';color:#1f4e9c}.sch-hx[open]>summary::before{content:'▼ '}.sch-hx[open]{padding-bottom:6px}.sch-hx .sch-rhy{border:0;padding:0}.sch-hx .rhy-ex{display:none}.rhy-list{display:flex;flex-wrap:wrap;gap:6px}
 .rhy-stage{margin-top:12px}.rhy-now{display:flex;gap:16px;align-items:center;background:#fff;color:#16243d;border-radius:12px;padding:10px;margin:8px 0;overflow:hidden}
 .rhy-big{display:flex;flex-direction:column;align-items:center;min-width:90px}.rhy-big b{font-size:26px}.rhy-big small{color:#667}
 .rhy-next{display:flex;gap:10px;overflow:hidden;opacity:.75}.rhy-next span{display:flex;flex-direction:column;align-items:center;font-size:12px}
@@ -9701,6 +9774,171 @@ body.night .sch-li{background:#1a212d}
 .sch-tuner{border:1px solid var(--line,#dde3ee);border-radius:14px;padding:12px;margin:10px 0}.tun{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.tun-n{font-size:28px;min-width:70px;text-align:center}
 .tun-m{position:relative;flex:1;min-width:160px;height:14px;border-radius:8px;background:linear-gradient(90deg,#c0392b33,#1d7a4633 45%,#1d7a4633 55%,#c0392b33)}.tun-m span{position:absolute;left:50%;top:-4px;bottom:-4px;width:2px;background:#16243d}.tun-m i{position:absolute;top:-3px;width:8px;height:20px;border-radius:4px;transform:translateX(-50%);left:50%;background:#999}
 `; document.head.appendChild(s); })();
+/* ===================== 3.3.8 Music School: the hymn line on a staff, part of a hymn, ready-made hymn exercises =====================
+   Hymn practice (all instruments and voices) now shows the music of the line being played – only that line, on the clef of the
+   instrument and moved into its range – with the note being played lit up. Learners can practise a few bars instead of the
+   whole hymn, repeat them, and open the real book page. Lessons can carry ready-made exercises: a hymn, a line and some bars. */
+const SCH_HS = new Map();   // hymn id -> { doc, sec, div, bars: [{ n, q, len }] }
+function schMeasLen(m, divs) {
+  let pos = 0, max = 0;
+  for (const el of m.children) {
+    if (el.tagName === 'attributes') { const d = el.querySelector('divisions'); if (d) divs = +d.textContent; }
+    else if (el.tagName === 'backup') pos -= +el.querySelector('duration').textContent / divs;
+    else if (el.tagName === 'forward') pos += +el.querySelector('duration').textContent / divs;
+    else if (el.tagName === 'note' && !el.querySelector('chord') && !el.querySelector('grace')) pos += +((el.querySelector('duration') || {}).textContent || 0) / divs;
+    max = Math.max(max, pos);
+  }
+  return { len: max, divs };
+}
+async function schHymnScore(h) {
+  if (SCH_HS.has(h.id)) return SCH_HS.get(h.id);
+  if (typeof scXml !== 'function' || typeof scHasEngine !== 'function' || !scHasEngine()) return null;
+  let r = null; try { r = await scXml(h); } catch (e) { r = null; } if (!r || !r.xml) return null;
+  const doc = new DOMParser().parseFromString(r.xml, 'application/xml'); if (doc.querySelector('parsererror') || !doc.querySelector('part')) return null;
+  let sec = t => t / 480 * .6, div = 480;
+  try { const buf = await prBuffer(h); if (buf) { const M = MXC.parse(new Uint8Array(buf)); sec = scSecFn(M); div = M.div; } } catch (e) { }
+  const mf = doc.querySelector('miscellaneous-field[name="nac-start"]'); let q = mf ? +mf.textContent : 0, divs = 4;
+  const bars = [...doc.querySelector('part').querySelectorAll(':scope > measure')].map((m, i) => { const x = schMeasLen(m, divs); divs = x.divs; const b = { i, n: m.getAttribute('number') || String(i + 1), q, len: x.len }; q += x.len; return b; });
+  const o = { doc, sec, div, bars }; SCH_HS.set(h.id, o); return o;
+}
+// seconds in the music file for the start of bar a and the end of bar b
+const schBarSec = (S0, a, b) => [S0.sec(S0.bars[a].q * S0.div), S0.sec((S0.bars[b].q + S0.bars[b].len) * S0.div)];
+// a bar number as printed ("0" is the pick-up bar) -> index
+const schBarIdx = (S0, n) => { const i = S0.bars.findIndex(b => b.n === String(n)); return i < 0 ? null : i; };
+const SCH_VNO = { S: 1, A: 2, T: 3, B: 4, PED: 4 };
+const SCH_STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function schPitch(n) { const p = n.querySelector('pitch'); if (!p) return null; return (+p.querySelector('octave').textContent + 1) * 12 + SCH_STEP[p.querySelector('step').textContent] + +((p.querySelector('alter') || {}).textContent || 0); }
+/** The music of one line (or one staff, or both staves for keyboards), bars a–b, as MusicXML; plus the note ids with their times. */
+function schLineXml(S0, part, clef, a, b, words) {
+  const doc = S0.doc.cloneNode(true);
+  [...doc.querySelectorAll('part')].slice(1).forEach(p => p.remove()); [...doc.querySelectorAll('part-list > score-part')].slice(1).forEach(p => p.remove());
+  doc.querySelectorAll('part-list part-name, part-list part-abbreviation').forEach(x => { x.textContent = ''; x.setAttribute('print-object', 'no'); });
+  const P = doc.querySelector('part'); const ms = [...P.querySelectorAll(':scope > measure')];
+  const v = SCH_VNO[part] || 0, staff = part === 'RH' ? 1 : part === 'LH' ? 2 : v ? (v <= 2 ? 1 : 2) : 0, mate = v ? (v % 2 ? v + 1 : v - 1) : 0;
+  const single = !!v;
+  // carry the key, time and divisions from the bars before a into bar a
+  const carry = {}; ms.slice(0, a + 1).forEach(m => m.querySelectorAll(':scope > attributes').forEach(at => ['divisions', 'key', 'time'].forEach(k => { const x = at.querySelector(k); if (x) carry[k] = x.cloneNode(true); })));
+  ms.forEach((m, i) => { if (i < a || i > b) m.remove(); });
+  const kept = ms.slice(a, b + 1);
+  kept.forEach((m, k) => {
+    // the attributes: one staff (or two for keyboards), the instrument's clef
+    let at = m.querySelector(':scope > attributes');
+    if (k === 0) { if (!at) { at = doc.createElement('attributes'); m.insertBefore(at, m.firstChild); } ['divisions', 'key', 'time'].forEach(t => { if (!at.querySelector(t) && carry[t]) at.appendChild(carry[t].cloneNode(true)); }); }
+    if (at) {
+      at.querySelectorAll('clef').forEach(c => c.remove());
+      if (staff) { const st = at.querySelector('staves'); if (st) st.remove(); }
+      // MusicXML wants divisions, key, time, staves, clef in that order
+      const order = ['divisions', 'key', 'time', 'staves']; order.forEach(t => { const x = at.querySelector(t); if (x) at.appendChild(x); });
+      if (k === 0) {
+        if (staff) at.insertAdjacentHTML('beforeend', clef === 'F' ? '<clef><sign>F</sign><line>4</line></clef>' : clef === 'G8' ? '<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>' : '<clef><sign>G</sign><line>2</line></clef>');
+        else at.insertAdjacentHTML('beforeend', '<clef number="1"><sign>G</sign><line>2</line></clef><clef number="2"><sign>F</sign><line>4</line></clef>');
+      }
+      if (!at.children.length) at.remove();
+    }
+    m.querySelectorAll(':scope > direction').forEach(d => d.remove());
+    if (k === 0) { m.removeAttribute('implicit'); if (m.getAttribute('number') === '0') m.setAttribute('implicit', 'yes'); }
+    if (!staff) return;
+    // the notes of my staff, grouped by voice (a note followed by its chord notes)
+    const groups = {}; const words = new Map(); let pos = 0, divs = +((carry.divisions || {}).textContent || 4);
+    const d0 = m.querySelector('attributes divisions'); if (d0) divs = +d0.textContent;
+    let last = null;
+    [...m.children].forEach(el => {
+      if (el.tagName === 'backup') { pos -= +el.querySelector('duration').textContent / divs; el.remove(); return; }
+      if (el.tagName === 'forward') { pos += +el.querySelector('duration').textContent / divs; el.remove(); return; }
+      if (el.tagName !== 'note') return;
+      const chord = !!el.querySelector('chord'); const st = +((el.querySelector('staff') || {}).textContent || 1); const vo = +((el.querySelector('voice') || {}).textContent || 1);
+      const dur = +((el.querySelector('duration') || {}).textContent || 0) / divs;
+      if (!chord) { last = { at: pos, notes: [el], st, vo }; pos += dur; (groups[st + ':' + vo] = groups[st + ':' + vo] || []).push(last); } else if (last) last.notes.push(el);
+      const ly = el.querySelector('lyric'); if (ly && !words.has(last.at)) words.set(last.at, ly.cloneNode(true));
+      el.remove();
+    });
+    const tail = [...m.children].filter(x => x.tagName === 'barline'); tail.forEach(x => x.remove());
+    let out = [];
+    if (!single) {   // a whole staff (right or left hand): both voices, one after the other
+      const keys = Object.keys(groups).filter(x => +x.split(':')[0] === staff);
+      keys.forEach((kk, gi) => {
+        if (gi) { const len = groups[keys[0]].reduce((s, g) => s + +((g.notes[0].querySelector('duration') || {}).textContent || 0), 0); const bk = doc.createElement('backup'); bk.innerHTML = `<duration>${len}</duration>`; out.push(bk); }
+        groups[kk].forEach(g => g.notes.forEach(n => { const s = n.querySelector('staff'); if (s) s.remove(); out.push(n); }));
+      });
+    } else {
+      const mine = groups[staff + ':' + v] || groups[staff + ':' + mate] || Object.keys(groups).filter(x => +x.split(':')[0] === staff).map(x => groups[x])[0];
+      if (mine) mine.forEach(g => {
+        let n = g.notes[0];
+        if (g.notes.length > 1) {   // two voices sung in the same rhythm: the upper voice takes the top note, the lower voice the bottom one
+          const sorted = g.notes.filter(x => !x.querySelector('rest')).sort((x, y) => schPitch(x) - schPitch(y));
+          n = v % 2 ? sorted[sorted.length - 1] : sorted[0];
+          const ly = g.notes[0].querySelector('lyric'); if (ly && n !== g.notes[0] && !n.querySelector('lyric')) n.appendChild(ly);
+          const ch = n.querySelector('chord'); if (ch) ch.remove();
+          if (n !== g.notes[0]) ['beam'].forEach(t => g.notes[0].querySelectorAll(t).forEach(x => { if (!n.querySelector(t)) n.insertBefore(x, n.querySelector('notations') || null); }));
+        }
+        ['staff', 'stem'].forEach(t => { const x = n.querySelector(t); if (x) x.remove(); });
+        const vx = n.querySelector('voice'); if (vx) vx.textContent = '1';
+        if (!n.querySelector('rest') && !n.querySelector('lyric') && !n.querySelector('tie[type="stop"]') && words.has(g.at)) { const ly = words.get(g.at); const nt = n.querySelector('notations'); if (nt) nt.after(ly); else n.appendChild(ly); }
+        out.push(n);
+      });
+      if (!out.length) { const r = doc.createElement('note'); const len = Math.round((S0.bars[a + k] || { len: 4 }).len * divs); r.innerHTML = `<rest measure="yes"/><duration>${len}</duration><voice>1</voice>`; out.push(r); }
+    }
+    out.forEach(x => m.appendChild(x)); tail.forEach(x => m.appendChild(x));
+  });
+  // one line: the accidentals are worked out again for this line alone
+  if (single) {
+    let fifths = +((carry.key && carry.key.querySelector('fifths') || {}).textContent || 0);
+    kept.forEach(m => {
+      const f = m.querySelector('attributes key fifths'); if (f) fifths = +f.textContent;
+      const ks = {}; 'FCGDAEB'.split('').forEach((s, i) => { if (fifths > i) ks[s] = 1; }); 'BEADGCF'.split('').forEach((s, i) => { if (-fifths > i) ks[s] = -1; });
+      const bar = {};
+      m.querySelectorAll('note').forEach(n => {
+        const p = n.querySelector('pitch'); if (!p) return; const step = p.querySelector('step').textContent, oct = p.querySelector('octave').textContent; const al = +((p.querySelector('alter') || {}).textContent || 0);
+        const k = step + oct; const cur = k in bar ? bar[k] : (ks[step] || 0); let acc = n.querySelector('accidental');
+        const stop = !!n.querySelector('tie[type="stop"]');
+        if (al !== cur && !stop) {
+          const name = { 2: 'double-sharp', 1: 'sharp', 0: 'natural', '-1': 'flat', '-2': 'flat-flat' }[al];
+          if (!acc) { acc = doc.createElement('accidental'); const before = n.querySelector('time-modification, stem, notehead, staff, beam, notations, lyric'); n.insertBefore(acc, before || null); }
+          acc.textContent = name;
+        } else if (acc) acc.remove();
+        bar[k] = al;
+      });
+    });
+  }
+  // the end of the excerpt gets a final barline
+  const lastM = kept[kept.length - 1]; if (lastM && !lastM.querySelector('barline[location="right"]')) lastM.insertAdjacentHTML('beforeend', `<barline location="right"><bar-style>${b === S0.bars.length - 1 ? 'light-heavy' : 'light-light'}</bar-style></barline>`);
+  // times of the notes
+  const notes = []; let divs = +((carry.divisions || {}).textContent || 4);
+  kept.forEach((m, k) => {
+    const d = m.querySelector('attributes divisions'); if (d) divs = +d.textContent; let pos = 0, lastStart = 0; const q0 = S0.bars[a + k].q;
+    for (const el of m.children) {
+      if (el.tagName === 'backup') pos -= +el.querySelector('duration').textContent / divs;
+      else if (el.tagName === 'forward') pos += +el.querySelector('duration').textContent / divs;
+      else if (el.tagName === 'note') { const dq = +((el.querySelector('duration') || {}).textContent || 0) / divs; const chord = !!el.querySelector('chord'); if (!chord) lastStart = pos; const st = chord ? lastStart : pos; if (!chord) pos += dq;
+        if (!el.querySelector('rest') && el.getAttribute('id')) notes.push({ id: el.getAttribute('id'), el, q: q0 + st, t: S0.sec((q0 + st) * S0.div), e: S0.sec((q0 + st + dq) * S0.div) }); }
+    }
+  });
+  // NEH: the words of the first verse (timed words of the book) under the notes, when the music file has none
+  if (single && words && words.length && !notes.some(n => n.el.querySelector('lyric'))) {
+    const used = new Map(); const t0 = notes[0].t - .05, t1 = notes[notes.length - 1].e; const inside = words.filter(([t]) => t >= t0 && t < t1);
+    inside.forEach(([t, x]) => { let best = null, bd = .09; notes.forEach(n => { const d = Math.abs(n.t - t); if (d < bd && !used.has(n.id) && !n.el.querySelector('tie[type="stop"]')) { bd = d; best = n; } }); if (best) used.set(best.id, [best, x]); });
+    // only when most of the words find their note (a line with its own rhythm would show scattered words)
+    if (inside.length && used.size >= inside.length * .7) used.forEach(([n, x]) => n.el.insertAdjacentHTML('beforeend', `<lyric number="1"><syllabic>single</syllabic><text>${esc(x)}</text></lyric>`));
+  }
+  notes.forEach(n => delete n.el);
+  return { xml: new XMLSerializer().serializeToString(doc), notes };
+}
+// the score engine draws it (one job at a time, shared with the other music examples)
+async function schLineSVG(xml, semis, width, zoom) {
+  return schJob(async () => {
+    const tk = await schTk(); const scale = Math.round(Math.max(30, Math.min(44, width / 18)) * (zoom || 1));
+    tk.setOptions({ inputFrom: 'musicxml', pageWidth: Math.round(width * 100 / scale), pageHeight: 60000, scale, adjustPageHeight: true, adjustPageWidth: false, breaks: 'auto', header: 'none', footer: 'none',
+      svgViewBox: true, svgRemoveXlink: true, pageMarginTop: 20, pageMarginBottom: 20, pageMarginLeft: 20, pageMarginRight: 20, lyricSize: 4.2, justifyVertically: false, transpose: semis ? String(semis) : '' });
+    let ok = false; try { ok = tk.loadData(xml); } catch (e) { ok = false; }
+    let svg = ''; if (ok) { const pages = []; for (let i = 1; i <= tk.getPageCount(); i++) pages.push(tk.renderToSVG(i)); svg = pages.join(''); }
+    tk.setOptions({ transpose: '', inputFrom: 'abc', breaks: 'none', adjustPageWidth: true, svgViewBox: false, svgRemoveXlink: false, pageWidth: 2100, pageHeight: 2970 });   // back to the settings the other examples expect
+    if (!svg) throw new Error('the music could not be drawn');
+    return svg;
+  });
+}
+/* ---------- ready-made hymn exercises in the lessons ----------
+   hymnEx(inst, 'NEH 548', 'S', '1-4', 'Joy to the world – the opening', insts)  →  the practice box, set to that hymn, line and bars */
+const hymnEx = (inst, ref, part, bars, title, insts) => `<div class="sch-rhy" data-inst="${inst}" data-insts="${insts || inst}" data-hymn="${esc(ref)}" data-part="${part}" data-bars="${esc(bars || '')}" data-title="${esc(title || '')}"></div>`;
 /* ===================== Music School – Theory Grade 1 (written for the NAC apps; follows the ABRSM Grade 1 topics) ===================== */
 schAdd({ id: 'g1', name: 'Theory Grade 1', icon: '1️⃣', kind: 'theory', blurb: 'Note values, time signatures, the stave and clefs, sharps and flats, the scales of C, G, D and F major, rests, ties, intervals and the Italian words for Grade 1.', lessons: [
 L('g1-01', 'Note values: crotchets, minims and semibreves', [
@@ -11761,6 +11999,31 @@ L('rt-x2', 'Extra practice: sight-reading', [
   ['Advanced', T('rt-x2d', 'G major', { key: 'G', oct: 4, lo: 0, hi: 9, level: 3 }, 6) + T('rt-x2e', 'D minor', { key: 'Dm', oct: 5, lo: -2, hi: 6, level: 3 }, 4)],
 ]),
 ]);
+})();
+/* ===================== 3.3.8 Music School: ready-made hymn exercises =====================
+   Each instrument course (and Sol-fa) gets a lesson of short passages from the NEH, graded in levels that use only the notes
+   learned so far. Each exercise opens the hymn practice box set to that hymn, line and bars, with the music on a staff.
+   The passages were chosen by reading every NEH hymn line: notes, range, leaps and note lengths. */
+const SCH_HX = {"rd": {"before": "rd-21", "inst": "rd", "insts": "rd", "levels": [["Level 1 – B, A, G, C and D", "rd-05", [[49, "Mighty God, we praise Thy name", "S", "5-8"], [304, "There is still room", "S", "5-8"], [133, "Here I am, Lord", "S", "21-24"]]], ["Level 2 – adding low E, D and F♯", "rd-07", [[9, "God is in our presence", "S", "1-4"], [20, "Joyful, joyful we adore Thee", "S", "1-4"], [73, "Ask ye what great things I know", "A", "1-4"]]], ["Level 3 – the whole lower octave, F and B♭", "rd-09", [[503, "When I survey the wondrous cross", "S", "1-8"], [107, "Take my life and let it be", "A", "1-8"], [460, "Breathe on me, breath of God", "A", "1-8"]]], ["Level 4 – the full range", "rd-13", [[94, "Jesus Thou art our salvation", "S", "1-8"], [235, "Be Thou my vision", "A", "1-8"], [536, "Christians, awake", "S", "1-8"]]]]}, "rt": {"before": "rt-15", "inst": "rt", "insts": "rt", "levels": [["Level 1 – E, D, C, high F and G", "rt-03", [[383, "Jesus, the very thought of Thee", "A", "1-4"], [329, "Jesus, what a Friend for sinners", "A", "1-4"], [505, "Alleluia! Sing to Jesus", "A", "1-4"]]], ["Level 2 – adding A, G, low F, B♭ and B", "rt-05", [[94, "Jesus Thou art our salvation", "S", "1-4"], [36, "For the beauty of the earth", "A", "1-4"], [532, "As with gladness men of old", "A", "1-4"]]], ["Level 3 – sharps and the upper register", "rt-07", [[1, "Adoration", "A", "1-8"], [307, "Welcome to the Fount of mercy", "S", "1-8"], [99, "More holiness give me", "A", "1-8"]]], ["Level 4 – the full range", "rt-12", [[219, "Toiling bravely onward", "A", "1-8"], [342, "Host and King of grace", "S", "1-8"], [232, "Abide with me", "A", "1-8"]]]]}, "vn": {"before": "vn-16", "inst": "vn", "insts": "vn", "levels": [["Level 1 – the D major scale on the D and A strings", "vn-04", [[540, "Gentle Mary laid her Child", "S", "1-4"], [9, "God is in our presence", "S", "1-4"], [49, "Mighty God, we praise Thy name", "S", "1-4"]]], ["Level 2 – all four strings, G and D major", "vn-07", [[506, "Alleluia, alleluia! Hearts to heaven", "S", "1-4"], [474, "O Thou Joyful Whitsuntide", "S", "1-4"], [489, "All, Lord, for Thee", "A", "1-4"]]], ["Level 3 – flats and naturals too", "vn-09", [[253, "Nearer, my God, to Thee", "S", "1-8"], [260, "See, I spread my arms in yearning", "A", "1-8"], [555, "O thou joyful Christmastide", "S", "1-8"]]], ["Level 4 – third position", "vn-12", [[587, "God be with you", "S", "1-8"], [56, "Praise our God with joyful singing", "A", "1-8"], [194, "Jesus, Lover of my soul", "S", "1-8"]]]]}, "vc": {"before": "vc-11", "inst": "vc", "insts": "vc", "levels": [["Level 1 – D major on the D and A strings", "vc-04", [[24, "Open our eyes", "B", "1-4"], [60, "Praise, my soul, the King of heaven", "B", "1-4"], [149, "Seek ye first", "B", "1-4"]]], ["Level 2 – all four strings", "vc-05", [[141, "Must I go empty-handed?", "B", "1-4"], [209, "Someday there will be peace", "B", "1-4"], [523, "Come, Thou long expected Jesus", "T", "1-4"]]], ["Level 3 – extensions", "vc-07", [[278, "For you I am praying", "B", "1-8"], [81, "Heavenward still our path ascends", "T", "1-8"], [290, "Jesus is calling", "B", "1-8"]]], ["Level 4 – fourth position", "vc-08", [[136, "Let your hearts be ever joyful", "B", "1-8"], [50, "Mighty the showers of blessing", "T", "1-8"], [537, "Come, gather, ye children", "B", "1-8"]]]]}, "fl": {"before": "fl-12", "inst": "fl", "insts": "fl", "levels": [["Level 1 – B, A, G, C and D", "fl-03", [[304, "There is still room", "S", "5-8"], [133, "Here I am, Lord", "S", "21-24"], [468, "Holy Spirit, faithful guide", "S", "21-24"]]], ["Level 2 – adding F, E, D, F♯ and B♭", "fl-05", [[154, "Take time to be holy", "S", "1-4"], [549, "Lo, how a Rose ever blooming", "S", "1-4"], [199, "Lord, Thou camest in compassion", "A", "1-4"]]], ["Level 3 – low C and the second octave", "fl-08", [[462, "Come down, O love divine", "S", "1-8"], [148, "Rise, my soul, gird thee with power", "A", "1-8"], [168, "Yield not to temptation", "S", "1-8"]]], ["Level 4 – the full range", "fl-09", [[313, "Endless compassion", "S", "1-8"], [110, "Thee will I love", "A", "0-8"], [392, "Peace, O how precious", "S", "1-8"]]]]}, "tp": {"before": "tp-12", "inst": "tp", "insts": "tp", "levels": [["Level 1 – C, D, E, F and G", "tp-03", [[257, "Prayer is the souls sincere desire", "A", "1-4"], [574, "O perfect love", "A", "1-4"], [567, "Jesus, we pray now", "A", "1-4"]]], ["Level 2 – the C major scale", "tp-05", [[183, "Hiding in Thee", "S", "1-4"], [98, "May the mind of Christ, my Saviour", "S", "1-4"], [260, "See, I spread my arms in yearning", "A", "1-4"]]], ["Level 3 – low notes, F and G major", "tp-08", [[503, "When I survey the wondrous cross", "S", "1-8"], [40, "Great is Thy faithfulness", "A", "1-8"], [57, "Praise the Lord who reigns above", "S", "1-8"]]], ["Level 4 – up to high C", "tp-09", [[164, "What shall the harvest be?", "S", "1-8"], [514, "Joy bells ringing", "A", "1-8"], [524, "Comfort now My people", "S", "1-8"]]]]}, "tb": {"before": "tb-10", "inst": "tb", "insts": "tb", "levels": [["Level 1 – B♭, C, D, E♭ and F", "tb-03", [[465, "Holy Ghost of truth and power", "B", "1-4"], [191, "It is no secret", "B", "1-4"], [198, "Light after darkness", "B", "1-4"]]], ["Level 2 – the B♭ major scale", "tb-04", [[104, "Praise, I will praise You, Lord", "B", "1-4"], [47, "Majesty", "B", "1-4"], [294, "Love divine, all loves excelling", "T", "1-4"]]], ["Level 3 – low notes", "tb-06", [[271, "Break Thou the bread of life", "B", "1-8"], [211, "Strong is my Lord Jesus hand", "T", "1-8"], [278, "For you I am praying", "B", "1-8"]]], ["Level 4 – the upper register", "tb-07", [[481, "Jesus, shall our watchword be", "T", "1-8"], [157, "The servant song", "B", "1-8"], [510, "Crown Him with many crowns", "T", "1-8"]]]]}, "sol": {"before": "sol-21", "inst": "sv", "insts": "sv sf", "levels": [["Level 1 – do, re, mi, fa, so", "sol-04", [[503, "When I survey the wondrous cross", "S", "1-4"], [157, "The servant song", "S", "1-4"], [149, "Seek ye first", "S", "13-16"]]], ["Level 2 – the whole scale", "sol-08", [[1, "Adoration", "S", "1-4"], [588, "Hands lets be joining", "A", "1-4"], [337, "Theres a wideness in Gods mercy", "A", "1-4"]]], ["Level 3 – dotted rhythms and ties, all four parts", "sol-14", [[536, "Christians, awake", "S", "1-8"], [526, "Lift up your heads, O mighty gates", "A", "1-8"], [34, "Come, Christians, join to sing", "T", "1-8"]]], ["Level 4 – chromatic notes", "sol-17", [[59, "Praise thou the Lord, O my soul", "S", "1-8"], [529, "Zion's daughter, O be glad", "A", "1-8"], [259, "Saviour, like a shepherd lead us", "T", "1-8"]]]]}, "pn": {"before": "pn-17", "inst": "pn", "insts": "pn og", "levels": [["Level 1 – the tune with the right hand", "pn-02", [[58, "Praise thou the Lord", "S", "9-12"], [540, "Gentle Mary laid her Child", "S", "1-4"], [9, "God is in our presence", "S", "1-4"]]], ["Level 2 – the bass with the left hand", "pn-03", [[29, "Worthy of worship", "B", "1-4"], [200, "Make no plans without the Lord", "B", "17-20"], [460, "Breathe on me, breath of God", "B", "1-4"]]], ["Level 3 – soprano and alto in the right hand", "pn-05", [[130, "God wants in His vineyard", "RH", "1-4"], [277, "Come, for the feast is spread", "RH", "9-12"], [383, "Jesus, the very thought of Thee", "RH", "1-4"]]], ["Level 4 – all four parts", "pn-10", [[519, "Sing all you Christians", "all", "1-4"], [60, "Praise, my soul, the King of heaven", "all", "1-4"], [143, "O Master, let me walk with Thee", "all", "1-4"]]], ["Level 5 – the organ pedal (bass line)", "pn-14", [[280, "Glorious, glorious is the Work of God", "PED", "1-4"], [24, "Open our eyes", "PED", "1-4"], [128, "Give of your best to the Master", "PED", "1-4"]]]]}};
+const hymnExD = (inst, ref, part, bars, title, insts) => `<details class="sch-hx"><summary>${esc(title)}</summary>${hymnEx(inst, ref, part, bars, title, insts)}</details>`;
+(() => {
+  const PN = { S: 'tune (soprano)', A: 'alto line', T: 'tenor line', B: 'bass line', RH: 'right hand (soprano and alto)', all: 'all four parts', PED: 'pedal (bass line)' };
+  const barTxt = b => { const [x, y] = b.split('-'); return x === '0' ? `pick-up to bar ${y}` : `bars ${x}–${y}`; };
+  Object.entries(SCH_HX).forEach(([cid, C]) => {
+    const course = schCourse(cid); if (!course) return;
+    const num = id => course.lessons.findIndex(l => l.id === id) + 1;
+    const slides = [['How to use these exercises', `<p>Each exercise is a short passage from the <b>New Apostolic Church Hymnal (NEH)</b>: the hymn number, the line to play${C.inst === 'sv' ? ' (sing)' : ''} and the bars. Open one to see its music on the staff – just your line${C.inst === 'pn' ? ' (or hands)' : ''}, moved to fit your ${C.inst === 'sv' ? 'voice' : 'instrument'}.</p>
+      <ul><li>Press <b>▶ Play</b> to hear it with the other voices behind you, then <b>🎤 ${C.inst === 'sv' ? 'Sing' : 'Play'} and check me</b>.</li><li><b>🔁 Repeat</b> is on: the bars come round again until you stop. Slow the <b>Speed</b> down at first.</li>
+      <li>Change the bars, press <b>Next bars ▶</b> to go on through the hymn, or tap a note in the music to start from that bar.</li><li><b>📄 Book page</b> shows the hymn as printed in the book.</li></ul>
+      <p>The levels follow the course: each level uses only the notes you have learned by the lesson it names.</p>`]];
+    C.levels.forEach(([title, after, ex]) => {
+      const a = course.lessons.find(l => l.id === after);
+      slides.push([title, `<p class="muted">After lesson ${num(after)}${a ? ': ' + esc(a.title) : ''}.</p>` + ex.map(([n, t, part, bars]) => hymnExD(part === 'PED' ? 'og' : C.inst, 'NEH ' + n, part, bars, `NEH ${n} · ${t} – ${PN[part] || part}, ${barTxt(bars)}`, part === 'PED' ? 'og' : C.insts)).join('')]);
+    });
+    const l = L(cid + '-hx', 'Hymn exercises from the hymn book', slides, []);
+    l.topic = 'sch-' + cid; l.course = cid; LESSONS.push(l);
+    const at = course.lessons.findIndex(x => x.id === C.before); course.lessons.splice(at < 0 ? course.lessons.length : at, 0, l);
+  });
 })();
 /* ===================== 3.0.0 NAC Audio Studio – engine =====================
    Projects of tracks and clips, recording (also on top of other tracks), opening existing music and video files,
