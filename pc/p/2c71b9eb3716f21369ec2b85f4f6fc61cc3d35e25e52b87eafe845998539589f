@@ -863,62 +863,146 @@ function condLine(p) {
 }
 function condPhoto(p) { const m = p.cond.ministerId && S.ministers.find(x => x.id === p.cond.ministerId); return p.showPhoto ? (p.photo || (m && m.photo) || '') : ''; }
 
+/* ---------- 3.4.0 (asked 2026-12-25): Programs opens with four buttons – Create new programme, Ready-made programmes,
+   My programmes, How to create a programme. A programme page has a Service details button (a pop-up with the service type,
+   date, title, place and who conducts), the hymns by segment, and an Export button that opens the export page (booklet
+   options and every print, projector and share output with their previews). ---------- */
+const pgIco = (n, s) => typeof clIcon === 'function' ? clIcon(n, s || 22) : '';
+function pgHead(back, title, extra) { return `<div class="pg-head"><button type="button" class="btn small" id="pg-up">← ${esc(back)}</button><h2>${esc(title)}</h2>${extra || ''}</div>`; }
+function pgGo(screen, sel) { if (sel !== undefined) PG.sel = sel; PG.screen = screen; PG.seen = PG.sel; renderPrograms(); window.scrollTo(0, 0); }
 function renderPrograms() {
   const v = $('#view-programs');
-  if (!PG.sel && S.programs.length) PG.sel = S.programs.slice().sort((a, b) => b.created - a.created)[0].id;
-  const list = S.programs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created - a.created);
-  v.innerHTML = `<div class="split">
-    <div><div class="card"><h2>Programmes</h2>
-      <div class="row" style="margin-bottom:8px">
-        <label class="f">Service<select id="np-type">${Object.entries(SERVICES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}</select></label>
-      </div>
-      <div class="row" style="margin-bottom:10px"><label class="f">Date<input type="date" id="np-date"></label><button class="btn primary shrink" id="np-go">+ New</button></div>
-      <button class="btn small" id="np-tpl" style="margin-bottom:10px">★ Ready-made programmes…</button>
-      <div class="prog-list">${list.map(p => `<div class="p ${p.id === PG.sel ? 'sel' : ''}" data-id="${p.id}"><b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')} · ${esc(p.congregation || '')}</span></div>`).join('') || '<p class="muted small">No programmes yet. Choose a service and date, then press + New.</p>'}</div>
-    </div></div>
-    <div id="pg-editor"></div></div>`;
-  $('#np-go').onclick = () => { const p = newProgram($('#np-type').value, $('#np-date').value); if (p.date) p.day = weekday(p.date); S.programs.push(p); PG.sel = p.id; save('programs'); renderPrograms(); };
-  $('#np-tpl').onclick = progTemplateDialog;
-  $$('.prog-list .p', v).forEach(el => el.onclick = () => { PG.sel = el.dataset.id; renderPrograms(); });
-  drawProgEditor();
+  if (PG.sel && !curProg()) PG.sel = null;
+  if (PG.sel && PG.sel !== PG.seen && !['edit', 'export'].includes(PG.screen)) PG.screen = 'edit';   // a programme opened from elsewhere (calendar, search, ready-made)
+  PG.seen = PG.sel;
+  let scr = PG.screen || 'home'; if ((scr === 'edit' || scr === 'export') && !curProg()) scr = PG.screen = 'home';
+  if (scr === 'edit' || scr === 'export') { v.innerHTML = '<div id="pg-editor" class="pg-wrap"></div>'; drawProgEditor(); return; }
+  if (scr === 'list') return pgDrawList(v);
+  if (scr === 'howto') return pgDrawHowto(v);
+  const n = S.programs.length;
+  v.innerHTML = `<div class="pg-wrap"><div class="card pg-home"><h2>Programmes</h2><p class="muted small" style="margin:0 0 14px">Hymn programmes for divine services – printed on A4, as a folded booklet, on the projector or on WhatsApp.</p>
+    <div class="pg-acts">
+      <button type="button" class="pg-act pg-act1" data-pga="new"><span class="pg-ai">${pgIco('programs', 26)}</span><span><b>Create new programme</b><small>Choose the service, then add the hymns</small></span></button>
+      <button type="button" class="pg-act" data-pga="ready"><span class="pg-ai">${pgIco('cpresent', 26)}</span><span><b>Ready-made programmes</b><small>Thanksgiving, Christmas, Easter, Pentecost… with hymns chosen</small></span></button>
+      <button type="button" class="pg-act" data-pga="list"><span class="pg-ai">${pgIco('library', 26)}</span><span><b>My programmes</b><small>${n ? `${n} programme${n === 1 ? '' : 's'} saved – open, change, copy or delete` : 'No programmes yet'}</small></span></button>
+      <button type="button" class="pg-act" data-pga="howto"><span class="pg-ai">${pgIco('help', 26)}</span><span><b>How to create a programme</b><small>Steps with pictures, and a guided tour</small></span></button>
+    </div></div></div>`;
+  pgBindActs(v);
 }
+function pgBindActs(v) { $$('[data-pga]', v).forEach(b => b.onclick = () => { const k = b.dataset.pga; if (k === 'new') pgDetails(null); else if (k === 'ready') progTemplateDialog(); else pgGo(k); }); }
+function pgDrawList(v) {
+  const q = (PG.q || '').toLowerCase();
+  const list = S.programs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created - a.created).filter(p => !q || [p.serviceTitle, p.congregation, fmtDate(p.date)].join(' ').toLowerCase().includes(q));
+  const cnt = p => p.segments.reduce((a, sg) => a + sg.items.filter(it => it.hymnId || it.title).length, 0);
+  v.innerHTML = `<div class="pg-wrap"><div class="card">${pgHead('Programmes', 'My programmes', '<button type="button" class="btn small primary" data-pga="new">+ New</button>')}
+    ${S.programs.length > 5 ? `<input type="search" id="pg-q" placeholder="Search programmes" value="${esc(PG.q || '')}" style="margin:4px 0 10px">` : ''}
+    <div class="prog-list pg-list">${list.map(p => `<div class="p" data-id="${p.id}"><div class="pg-li"><b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')}${p.congregation ? ' · ' + esc(p.congregation) : ''} · ${cnt(p)} hymn${cnt(p) === 1 ? '' : 's'}</span></div><button type="button" class="btn small ghost pg-more" data-more="${p.id}" aria-label="More">⋯</button></div>`).join('') || `<p class="muted small">${q ? 'No programme matches.' : 'No programmes yet. Tap + New to make one.'}</p>`}</div></div></div>`;
+  $('#pg-up', v).onclick = () => pgGo('home'); pgBindActs(v);
+  const qi = $('#pg-q', v); if (qi) qi.oninput = () => { PG.q = qi.value; const pos = qi.selectionStart; pgDrawList(v); const n = $('#pg-q', v); n.focus(); n.setSelectionRange(pos, pos); };
+  $$('.pg-list .p', v).forEach(el => el.onclick = e => { if (e.target.closest('.pg-more')) return; pgGo('edit', el.dataset.id); });
+  $$('[data-more]', v).forEach(b => b.onclick = () => pgMore(S.programs.find(x => x.id === b.dataset.more), () => pgDrawList(v)));
+}
+function pgMore(p, after) {
+  if (!p) return;
+  openModal(`<h3 style="margin-top:0">${esc(progLabel(p))}</h3><div class="pg-menu"><button type="button" class="btn" id="pm-open">Open</button><button type="button" class="btn" id="pm-dup">Duplicate</button><button type="button" class="btn danger" id="pm-del">Delete</button><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+  $('#pm-open').onclick = () => { closeModal(); pgGo('edit', p.id); };
+  $('#pm-dup').onclick = () => { const c = clone(p); c.id = uid(); c.created = Date.now(); c.serviceTitle += ' (copy)'; S.programs.push(c); save('programs'); closeModal(); toast('Copied – ' + c.serviceTitle); pgGo('edit', c.id); };
+  $('#pm-del').onclick = () => { if (!confirm('Delete ' + progLabel(p) + '?')) return; S.programs = S.programs.filter(x => x !== p); if (PG.sel === p.id) PG.sel = null; save('programs'); closeModal(); toast('Programme deleted'); if (PG.screen === 'edit' || PG.screen === 'export') pgGo('list'); else after && after(); };
+}
+/* the Service details pop-up (also used to create a programme) */
+function pgDetails(p) {
+  const isNew = !p; const st = S.settings; const d = p ? clone(p) : { type: 'sunday', date: '', serviceTitle: SERVICES.sunday.title, day: SERVICES.sunday.day, time: '09:00', country: st.country, apostleArea: st.apostleArea, rectorDistrict: st.rectorDistrict, congregation: st.congregation, cond: { ministerId: '', title: '', name: '' } };
+  let titleTouched = !isNew;
+  const minOpts = S.ministers.map(m => `<option value="${m.id}" ${d.cond.ministerId === m.id ? 'selected' : ''}>${esc(m.title + ' ' + m.name)}</option>`).join('');
+  openModal(`<div class="pg-mhead"><h2 style="margin:0">${isNew ? 'New programme – service details' : 'Service details'}</h2></div>
+    <div class="pg-form">
+      <label class="f">Service type<select id="sd-type">${Object.entries(SERVICES).map(([k, s]) => `<option value="${k}" ${d.type === k ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>
+      <div class="row"><label class="f">Date<input type="date" id="sd-date" value="${esc(d.date || '')}"></label>
+        <label class="f">Day<select id="sd-day">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(x => `<option ${d.day === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+        <label class="f">Time<input type="time" id="sd-time" value="${esc(d.time || '')}"></label></div>
+      <label class="f">Service title (printed)<input type="text" id="sd-title" value="${esc(d.serviceTitle || '')}"></label>
+      <label class="f">Top line<input type="text" id="sd-country" value="${esc(d.country || '')}"></label>
+      <div class="row"><label class="f">Apostle Area<input type="text" id="sd-area" value="${esc(d.apostleArea || '')}"></label><label class="f">Rector District<input type="text" id="sd-district" value="${esc(d.rectorDistrict || '')}"></label></div>
+      <label class="f">Congregation<input type="text" id="sd-cong" value="${esc(d.congregation || '')}"></label>
+      <label class="f">Conducted by (saved minister)<select id="sd-min"><option value="">— type below —</option>${minOpts}</select></label>
+      <div class="row"><label class="f">Ministry title<input type="text" id="sd-mt" list="mt-list2" value="${esc(d.cond.title || '')}"><datalist id="mt-list2">${MIN_TITLES.map(t => `<option>${t}</option>`).join('')}</datalist></label><label class="f">Name<input type="text" id="sd-mn" value="${esc(d.cond.name || '')}"></label></div>
+      <p class="small muted" style="margin:0">The booklet design, notes page, back cover, minister’s photo and seating plan are under <b>Export</b>.</p>
+    </div>
+    <div class="btns pg-mfoot"><button type="button" class="btn primary" id="sd-ok">${isNew ? 'Create programme' : 'Save'}</button><button type="button" class="btn" onclick="closeModal()">Cancel</button></div>`);
+  const M = $('#modal'); const minSync = () => { const on = !!$('#sd-min', M).value; $('#sd-mt', M).disabled = on; $('#sd-mn', M).disabled = on; }; minSync();
+  $('#sd-min', M).onchange = minSync;
+  $('#sd-title', M).oninput = () => { titleTouched = true; };
+  $('#sd-type', M).onchange = e => { const sv = SERVICES[e.target.value]; if (!sv) return; if (!titleTouched) $('#sd-title', M).value = sv.title; if (!$('#sd-date', M).value) $('#sd-day', M).value = sv.day; };
+  $('#sd-date', M).onchange = e => { if (e.target.value) $('#sd-day', M).value = weekday(e.target.value); };
+  $('#sd-ok', M).onclick = () => {
+    const type = $('#sd-type', M).value; const date = $('#sd-date', M).value;
+    let q = p;
+    if (isNew) { q = newProgram(type, date); S.programs.push(q); }
+    else if ((p.type || 'sunday') !== type) {
+      const had = p.segments.some(sg => sg.items.some(it => it.hymnId || it.title));
+      if (!had || confirm(`Change the segments to “${SERVICES[type].label}”? Hymns you already chose stay in the segments with the same name.`)) {
+        const fresh = newProgram(type, date); fresh.segments.forEach(sg => { const old = p.segments.find(o => o.name.toLowerCase() === sg.name.toLowerCase()); if (old) sg.items = old.items; });
+        p.segments = fresh.segments; p.type = type;
+      }
+    }
+    Object.assign(q, { date, serviceTitle: $('#sd-title', M).value.trim() || SERVICES[type].title, day: $('#sd-day', M).value, time: $('#sd-time', M).value, country: $('#sd-country', M).value, apostleArea: $('#sd-area', M).value, rectorDistrict: $('#sd-district', M).value, congregation: $('#sd-cong', M).value });
+    q.cond = { ministerId: $('#sd-min', M).value, title: $('#sd-mt', M).value, name: $('#sd-mn', M).value };
+    save('programs'); closeModal(); if (isNew) toast('Programme created – now add the hymns'); pgGo('edit', q.id);
+  };
+}
+/* How to create a programme: steps with pictures, and a guided tour */
+const pgPic = (rows, hl) => `<div class="pg-pic">${rows.map((r, i) => `<i class="${i === hl ? 'on' : ''}">${r}</i>`).join('')}</div>`;
+function pgDrawHowto(v) {
+  const steps = [
+    ['Tap Create new programme', 'On Programs, tap <b>Create new programme</b>. (Or tap <b>Ready-made programmes</b> for Thanksgiving, Christmas, Easter or Pentecost with the hymns already chosen.)', pgPic(['Create new programme', 'Ready-made programmes', 'My programmes', 'How to create'], 0)],
+    ['Fill in the service details', 'A window opens. Choose the <b>service type</b> first – it sets the segments of the service. Then the date, time, the printed title, the congregation and who conducts. Tap <b>Create programme</b>. You can change these any time with the <b>Service details</b> button.', pgPic(['Service type: Sunday Divine Service', 'Date · Day · Time', 'Title · Congregation', 'Conducted by'], 0)],
+    ['Add the hymns', 'Under <b>Hymns by segment</b>, type a hymn number, the title or a few words of the song in each segment and pick it from the list. Add more hymns with <b>+ Hymn</b>, or a new segment with <b>+ Segment</b>. Choose who sings (congregation or choir) and the language.', pgPic(['Service details ›', 'Opening hymn: NEH 22', 'Before the sermon: …', 'Export ›'], 1)],
+    ['Export', 'When the hymns are in, tap <b>Export</b>. Choose the booklet design, notes page, back cover, minister’s photo and seating plan, then make the <b>A4 programme</b>, the <b>A5 booklet</b>, <b>present on the projector</b>, the <b>conductor’s copy</b>, the <b>score booklet</b>, <b>PowerPoint</b> slides or a <b>phone copy for WhatsApp</b>. Each one shows a preview first.', pgPic(['Booklet design · Back cover', 'A4 hymn programme', 'A5 folded booklet', 'Present on projector'], 1)],
+    ['Find it again', 'All your programmes are under <b>My programmes</b>. Tap one to open it, or tap <b>⋯</b> to duplicate it for next Sunday or delete it.', pgPic(['Christmas Divine Service  ⋯', 'Divine Service  ⋯', 'Thanksgiving  ⋯'], 0)],
+  ];
+  v.innerHTML = `<div class="pg-wrap"><div class="card">${pgHead('Programmes', 'How to create a programme', '<button type="button" class="btn small primary" id="pg-tour">Show me</button>')}
+    <ol class="pg-steps">${steps.map(([t, b, pic]) => `<li><div><b>${t}</b><p>${b}</p></div>${pic}</li>`).join('')}</ol>
+    <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" data-pga="new">Start a new programme</button><button type="button" class="btn" id="pg-tour2">Show me in the app</button></div></div></div>`;
+  $('#pg-up', v).onclick = () => pgGo('home'); pgBindActs(v);
+  $('#pg-tour', v).onclick = $('#pg-tour2', v).onclick = pgTour;
+}
+function pgTour() {
+  const latest = () => S.programs.slice().sort((a, b) => b.created - a.created)[0];
+  const to = scr => () => { const p = latest(); if (scr !== 'home' && !p) return; if (CUR_VIEW !== 'programs') showView('programs'); pgGo(scr, scr === 'home' ? PG.sel : p.id); };
+  startTour([
+    ['programs', '[data-pga=new]', 'Tap <b>Create new programme</b> to start. A window opens for the service details.', to('home')],
+    ['programs', '[data-pga=ready]', 'Or start from a ready-made programme with the hymns already chosen.', to('home')],
+    ['programs', '[data-pga=list]', 'All your programmes are kept here.', to('home')],
+    ['programs', '#pg-sd', 'In a programme, <b>Service details</b> opens the window with the service type, date, title and who conducts.', to('edit')],
+    ['programs', '#segs', 'Add the hymns to each segment here.', to('edit')],
+    ['programs', '#pg-exp', 'When the hymns are in, tap <b>Export</b>…', to('edit')],
+    ['programs', '#pg-bk', '…choose the booklet design, back cover and seating plan…', to('export')],
+    ['programs', '.out-btns', '…and make the A4 programme, the booklet, the projector slides or a WhatsApp copy.', to('export')],
+  ]);
+}
+// tapping the Programs tab always starts at the four buttons; a programme opened from elsewhere (calendar, search) opens directly; Back returns to where you were
+showView = (o => function (name) {
+  try {
+    const prev = typeof CUR_VIEW !== 'undefined' ? CUR_VIEW : '';
+    if (prev === 'programs' && name !== 'programs') { PG.last = { sel: PG.sel, screen: PG.screen }; PG.sel = null; PG.seen = null; PG.screen = 'home'; }
+    else if (name === 'programs' && prev !== 'programs') {
+      if (PG.sel) PG.screen = 'edit';
+      else if (typeof NAV !== 'undefined' && NAV.back && PG.last) { PG.sel = PG.last.sel; PG.seen = PG.sel; PG.screen = PG.last.screen; }
+      else PG.screen = 'home';
+    }
+  } catch (e) { }
+  return o.apply(this, arguments);
+})(showView);
 
 function drawProgEditor() {
-  const box = $('#pg-editor'); const p = curProg();
-  if (!p) { box.innerHTML = `<div class="card"><h2>Welcome</h2><p>Create a programme on the left. Each programme gives you:</p><ul><li>the one-page <b>A4 hymn programme</b></li><li>the folded <b>A5 booklet</b> (cover, programme, congregation lyrics, seating plan)</li><li><b>projector slides</b> in Cooper Black</li><li>a <b>conductor’s copy</b> and a <b>score booklet</b> (Letter)</li></ul><p class="muted small">Tip: set your Apostle Area, Rector District and Congregation once in Settings.</p></div>`; return; }
-  const minOpts = S.ministers.map(m => `<option value="${m.id}" ${p.cond.ministerId === m.id ? 'selected' : ''}>${esc(m.title + ' ' + m.name)}</option>`).join('');
-  box.innerHTML = `
-  <div class="card out-btns"><div class="btns">
-    <button class="btn primary" data-out="a4">A4 hymn programme</button>
-    <button class="btn primary" data-out="a5">A5 folded booklet</button>
-    <button class="btn primary" data-out="present">▶ Present on projector</button>
-    <button class="btn" data-out="cond">Conductor’s copy</button>
-    <button class="btn" data-out="score">Score booklet (Letter)</button>
-    <button class="btn" data-out="pptx">⬇ Slides – PowerPoint</button>
-    <button class="btn" data-out="phone">📱 Phone copy (WhatsApp)</button>
-    <button class="btn" data-out="share">✉ Send…</button>
-    ${(S.settings.organBooks || []).length ? '<button class="btn" data-out="organ">🎹 Organist’s book</button>' : ''}
-  </div></div>
-  <div class="card"><h2>Service details</h2>
-    <div class="row">
-      <label class="f">Service title (printed)<input type="text" data-p="serviceTitle" value="${esc(p.serviceTitle)}"></label>
-      <label class="f" style="flex:0 0 150px">Date<input type="date" data-p="date" value="${esc(p.date)}"></label>
-      <label class="f" style="flex:0 0 130px">Day<select data-p="day">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(d => `<option ${p.day === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
-      <label class="f" style="flex:0 0 110px">Time<input type="time" data-p="time" value="${esc(p.time)}"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label class="f">Top line<input type="text" data-p="country" value="${esc(p.country)}"></label>
-      <label class="f">Apostle Area<input type="text" data-p="apostleArea" value="${esc(p.apostleArea)}"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label class="f">Rector District<input type="text" data-p="rectorDistrict" value="${esc(p.rectorDistrict)}"></label>
-      <label class="f">Congregation<input type="text" data-p="congregation" value="${esc(p.congregation)}"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label class="f">Conducted by (saved minister)<select id="pc-min"><option value="">— type below —</option>${minOpts}</select></label>
-      <label class="f" style="flex:0 0 190px">Ministry title<input type="text" id="pc-title" list="mt-list" value="${esc(p.cond.title)}" ${p.cond.ministerId ? 'disabled' : ''}><datalist id="mt-list">${MIN_TITLES.map(t => `<option>${t}</option>`).join('')}</datalist></label>
-      <label class="f">Name<input type="text" id="pc-name" value="${esc(p.cond.name)}" ${p.cond.ministerId ? 'disabled' : ''}></label>
-    </div>
+  const box = $('#pg-editor'); const p = curProg(); if (!box) return;
+  if (!p) { PG.screen = 'home'; return renderPrograms(); }
+  const exp = PG.screen === 'export';
+  const ml = condLine(p); const sv = SERVICES[p.type] || {};
+  const sum = [sv.label, [p.date ? fmtDate(p.date) : 'No date', p.time ? fmtTime(p.time) : ''].filter(Boolean).join(', '), p.congregation, ml ? 'Conducted by ' + ml : ''].filter(Boolean).map(esc).join(' · ');
+  box.innerHTML = exp ? `
+  <div class="card">${pgHead(p.serviceTitle || 'Programme', 'Export')}<p class="small muted" style="margin:0">${sum}</p></div>
+  <div class="card" id="pg-bk"><h2>Booklet options</h2>
     <div class="row" style="margin-top:10px;align-items:center">
       <label class="check shrink"><input type="checkbox" data-p="showPhoto" ${p.showPhoto ? 'checked' : ''}> Minister’s photo on cover</label>
       ${p.showPhoto ? `<label class="btn small shrink">${p.photo ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/*" id="pc-photo" hidden></label>${p.photo ? '<button class="btn small shrink" id="pc-nophoto">Use saved portrait</button>' : ''}<span class="small muted shrink">${condPhoto(p) ? '✓ photo ready' : 'No photo – it will not be shown'}</span>` : ''}
@@ -930,6 +1014,21 @@ function drawProgEditor() {
       <label class="check shrink"><input type="checkbox" data-p="includeSeating" ${p.includeSeating ? 'checked' : ''}> Include seating plan</label>
     </div>
   </div>
+  <div class="card ${p.includeSeating ? '' : 'hidden'}" id="seat-card"><h2>Seating plan</h2><div id="seat-ed"></div></div>
+  <div class="card out-btns"><h2>Print, show and share</h2><p class="small muted" style="margin:-4px 0 10px">Each one shows a preview first.</p><div class="btns">
+    <button class="btn primary" data-out="a4">A4 hymn programme</button>
+    <button class="btn primary" data-out="a5">A5 folded booklet</button>
+    <button class="btn primary" data-out="present">▶ Present on projector</button>
+    <button class="btn" data-out="cond">Conductor’s copy</button>
+    <button class="btn" data-out="score">Score booklet (Letter)</button>
+    <button class="btn" data-out="pptx">⬇ Slides – PowerPoint</button>
+    <button class="btn" data-out="phone">📱 Phone copy (WhatsApp)</button>
+    <button class="btn" data-out="share">✉ Send…</button>
+    ${(S.settings.organBooks || []).length ? '<button class="btn" data-out="organ">🎹 Organist’s book</button>' : ''}
+  </div></div>
+` : `
+  <div class="card">${pgHead('My programmes', p.serviceTitle || 'Programme', '<button type="button" class="btn small ghost pg-more" id="pg-dots" aria-label="More">⋯</button>')}
+    <button type="button" class="pg-sd" id="pg-sd"><span class="pg-ai">${pgIco('calendar', 24)}</span><span><b>Service details</b><small>${sum}</small></span><span class="pg-go">›</span></button></div>
   <div class="card"><div class="row" style="align-items:center;margin-bottom:10px"><h2 style="margin:0">Hymns by segment</h2>
      <div class="btns shrink"><button class="btn small" id="sg-add">+ Segment</button></div></div>
     <div id="segs"></div>
@@ -937,26 +1036,22 @@ function drawProgEditor() {
     <datalist id="perf-list">${S.performers.map(l => `<option>${esc(l)}</option>`).join('')}</datalist>
   </div>
   ${(p.picks || []).length ? `<div class="card"><h2>Extra projector slides <span class="small muted">(from the Slide Picker)</span></h2><div class="pk-lib" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr))">${p.picks.map(x => `<div><img src="${x.img}" style="aspect-ratio:4/3;object-fit:contain;background:#000"><select data-pkw="${x.id}" style="font-size:12px;padding:3px">${[['start', 'At the start'], ['info', 'With the information'], ['end', 'At the end']].map(([v, n]) => `<option value="${v}" ${x.where === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn small ghost danger" data-pkx="${x.id}">✕</button></div>`).join('')}</div></div>` : ''}
-  <div class="card ${p.includeSeating ? '' : 'hidden'}" id="seat-card"><h2>Seating plan</h2><div id="seat-ed"></div></div>
-  <div class="card"><h2>Programme</h2><div class="btns">
-    <button class="btn" id="pg-dup">Duplicate programme</button>
-    <button class="btn danger" id="pg-del">Delete programme</button></div></div>`;
+  <button type="button" class="btn primary pg-exp" id="pg-exp"><span>Export</span><small>Print, booklet, projector, PowerPoint, WhatsApp</small><span class="pg-go">›</span></button>
+`;
   if (!p.notesAt) { p.notesAt = p.backCover === 'notes' ? 'back' : 'second'; if (p.backCover === 'notes') p.backCover = S.settings.motto ? 'motto' : 'emblem'; }
   $$('[data-p]', box).forEach(el => {
     const k = el.dataset.p; if (el.tagName === 'SELECT') el.value = p[k];
     el.onchange = () => {
       p[k] = el.type === 'checkbox' ? el.checked : el.value;
-      if (k === 'date' && p.date) { p.day = weekday(p.date); $('[data-p=day]', box).value = p.day; }
       save('programs');
-      if (['showPhoto', 'includeSeating', 'serviceTitle', 'date', 'congregation'].includes(k)) { if (k === 'serviceTitle' || k === 'date' || k === 'congregation') refreshProgList(); else drawProgEditor(); }
+      if (['showPhoto', 'includeSeating'].includes(k)) drawProgEditor();
     };
   });
-  $('#pc-min').onchange = e => { p.cond.ministerId = e.target.value; save('programs'); drawProgEditor(); };
-  $('#pc-title').onchange = e => { p.cond.title = e.target.value; save('programs'); };
-  $('#pc-name').onchange = e => { p.cond.name = e.target.value; save('programs'); };
   const ph = $('#pc-photo'); if (ph) ph.onchange = async e => { const f = e.target.files[0]; if (!f) return; p.photo = await fileToDataURL(f, 500, 'image/jpeg', true); save('programs'); drawProgEditor(); };
   const np = $('#pc-nophoto'); if (np) np.onclick = () => { p.photo = ''; save('programs'); drawProgEditor(); };
-  $('#sg-add').onclick = () => {
+  $('#pg-up', box).onclick = () => exp ? (PG.screen = 'edit', drawProgEditor(), window.scrollTo(0, 0)) : pgGo('list');
+  if (!exp) { $('#pg-sd', box).onclick = () => pgDetails(p); $('#pg-exp', box).onclick = () => { PG.screen = 'export'; drawProgEditor(); window.scrollTo(0, 0); }; $('#pg-dots', box).onclick = () => pgMore(p); }
+  const sga = $('#sg-add'); if (sga) sga.onclick = () => {
     const opts = Object.values(SEG).map(s => `<option>${s[0]}</option>`).join('');
     openModal(`<h2>Add segment</h2><div class="row"><label class="f">Segment name<input type="text" id="ns-name" list="ns-l"><datalist id="ns-l">${opts}</datalist></label>
       <label class="f">How it is sung<select id="ns-mode">${Object.entries(SEG_MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
@@ -968,12 +1063,10 @@ function drawProgEditor() {
   box.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { const k = b.dataset.out; EMBED.cur = progPayload(p); if (['a4', 'a5', 'score', 'pptx', 'phone', 'cond'].includes(k)) withPreflight(p, () => OUT[k](p)); else OUT[k](p); });
   $$('[data-pkx]', box).forEach(b => b.onclick = () => { p.picks = p.picks.filter(x => x.id !== b.dataset.pkx); save('programs'); drawProgEditor(); });
   $$('[data-pkw]', box).forEach(el => el.onchange = () => { p.picks.find(x => x.id === el.dataset.pkw).where = el.value; save('programs'); });
-  $('#pg-dup').onclick = () => { const c = clone(p); c.id = uid(); c.created = Date.now(); c.serviceTitle += ' (copy)'; S.programs.push(c); PG.sel = c.id; save('programs'); renderPrograms(); };
-  $('#pg-del').onclick = () => { if (confirm('Delete this programme?')) { S.programs = S.programs.filter(x => x !== p); PG.sel = null; save('programs'); renderPrograms(); } };
-  drawSegments();
-  if (p.includeSeating) drawSeatEditor(p);
+  if (!exp) drawSegments();
+  if (exp && p.includeSeating) drawSeatEditor(p);
 }
-function refreshProgList() { const p = curProg(); const el = $(`.prog-list .p[data-id="${p.id}"]`); if (el) el.innerHTML = `<b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')} · ${esc(p.congregation || '')}</span>`; }
+function refreshProgList() { const p = curProg(); if (!p) return; const el = $(`.prog-list .p[data-id="${p.id}"]`); if (el) el.innerHTML = `<b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')} · ${esc(p.congregation || '')}</span>`; }
 
 function drawSegments() {
   const p = curProg(); const box = $('#segs');
@@ -1156,6 +1249,32 @@ function verseDialog(sg, it) {
   };
   const all = $('#vs-all'); if (all) all.onclick = () => { it.verses = null; save('programs'); closeModal(); drawSegments(); };
 }
+
+(() => { const st = document.createElement('style'); st.textContent = `
+.pg-wrap{max-width:860px;margin:0 auto}#pg-editor.pg-wrap{max-width:none}#segs>.seg{display:block!important}#pg-editor .pg-head,#pg-editor .pg-sd{max-width:none}
+.pg-acts{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:700px){.pg-acts{grid-template-columns:1fr 1fr}}
+.pg-act{display:flex;align-items:center;gap:14px;text-align:left;padding:16px;border-radius:14px;border:1px solid var(--line,#dde3ee);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;min-height:84px}
+.pg-act:hover{border-color:var(--nac,#1f4e9c)}.pg-act b{display:block;font-size:16px}.pg-act small{display:block;color:var(--muted,#667);margin-top:2px;font-size:13px}
+.pg-ai{width:48px;height:48px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--nac-soft,#e8eef8);color:var(--nac,#1f4e9c);font-size:22px}
+.pg-act1{background:var(--nac,#1f4e9c);border-color:var(--nac,#1f4e9c);color:#fff}.pg-act1 small{color:rgba(255,255,255,.85)}.pg-act1 .pg-ai{background:rgba(255,255,255,.18);color:#fff}
+.pg-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.pg-head h2{margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pg-list .p{display:flex;align-items:center;gap:8px}.pg-li{flex:1;min-width:0;display:flex;flex-direction:column}.pg-more{font-size:20px;line-height:1;min-width:40px}
+.pg-sd{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--line,#dde3ee);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer}
+.pg-sd:hover{border-color:var(--nac,#1f4e9c)}.pg-sd b{display:block;font-size:16px}.pg-sd small{display:block;color:var(--muted,#667);margin-top:2px}.pg-sd>span:nth-child(2){flex:1;min-width:0}
+.pg-go{font-size:26px;line-height:1;color:var(--muted,#889);flex:none}
+.pg-exp{display:grid!important;grid-template-columns:1fr auto;align-items:center;width:100%;text-align:left;padding:14px 18px!important;min-height:64px;margin:4px 0 14px;border-radius:14px!important}
+.pg-exp>span:first-child{font-size:17px;font-weight:700}.pg-exp small{grid-column:1;font-size:12.5px;opacity:.85;font-weight:500}.pg-exp .pg-go{grid-column:2;grid-row:1/3;color:#fff}
+.pg-menu{display:flex;flex-direction:column;gap:8px}.pg-menu .btn{justify-content:center;min-height:44px}
+.pg-form{display:flex;flex-direction:column;gap:10px;margin:12px 0}.pg-mfoot{position:sticky;bottom:0;background:inherit;padding:10px 0 2px}
+.pg-steps{padding-left:22px;margin:8px 0}.pg-steps li{margin:0 0 18px}.pg-steps li>div b{font-size:16px}.pg-steps p{margin:4px 0 8px}
+.pg-pic{display:flex;flex-direction:column;gap:5px;max-width:320px;padding:10px;border-radius:12px;background:rgba(127,140,160,.12)}
+.pg-pic i{font-style:normal;font-size:12.5px;padding:7px 10px;border-radius:8px;background:var(--card,#fff);border:1px solid var(--line,#dde3ee)}
+.pg-pic i.on{background:var(--nac,#1f4e9c);color:#fff;border-color:var(--nac,#1f4e9c);font-weight:700}
+html.cl .pg-act,html.cl .pg-sd{background:var(--c-sf2)!important;border:0!important}html.cl .pg-act:hover,html.cl .pg-sd:hover{background:var(--c-sf3)!important}
+html.cl .pg-act1{background:var(--c-acc)!important;color:#fff!important}html.cl .pg-act1 small,html.cl .pg-act1 b{color:#fff!important}html.cl .pg-act1 small{opacity:.85}html.cl .pg-ai{background:var(--c-accs);color:var(--c-acct)}html.cl .pg-act1 .pg-ai{background:rgba(255,255,255,.18);color:#fff}
+html.cl .pg-pic{background:var(--c-sf2)}html.cl .pg-pic i{background:var(--c-sf);border-color:var(--c-line)}html.cl .pg-pic i.on{background:var(--c-acc);color:#fff}
+@media(max-width:700px){.pg-head h2{font-size:17px}}
+`; document.head.appendChild(st); })();
 /* ===================== Programme segments on phones and tablets (3.3.1): each segment is a heading with its hymns
    listed under it ("1. Choose a hymn", "+ Add hymn"); tapping a hymn opens a full-screen form with every detail.
    PC keeps the side-by-side layout. Nothing about the programme data changes. ===================== */

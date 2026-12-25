@@ -1415,62 +1415,146 @@ function condLine(p) {
 }
 function condPhoto(p) { const m = p.cond.ministerId && S.ministers.find(x => x.id === p.cond.ministerId); return p.showPhoto ? (p.photo || (m && m.photo) || '') : ''; }
 
+/* ---------- 3.4.0 (asked 2026-12-25): Programs opens with four buttons – Create new programme, Ready-made programmes,
+   My programmes, How to create a programme. A programme page has a Service details button (a pop-up with the service type,
+   date, title, place and who conducts), the hymns by segment, and an Export button that opens the export page (booklet
+   options and every print, projector and share output with their previews). ---------- */
+const pgIco = (n, s) => typeof clIcon === 'function' ? clIcon(n, s || 22) : '';
+function pgHead(back, title, extra) { return `<div class="pg-head"><button type="button" class="btn small" id="pg-up">← ${esc(back)}</button><h2>${esc(title)}</h2>${extra || ''}</div>`; }
+function pgGo(screen, sel) { if (sel !== undefined) PG.sel = sel; PG.screen = screen; PG.seen = PG.sel; renderPrograms(); window.scrollTo(0, 0); }
 function renderPrograms() {
   const v = $('#view-programs');
-  if (!PG.sel && S.programs.length) PG.sel = S.programs.slice().sort((a, b) => b.created - a.created)[0].id;
-  const list = S.programs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created - a.created);
-  v.innerHTML = `<div class="split">
-    <div><div class="card"><h2>Programmes</h2>
-      <div class="row" style="margin-bottom:8px">
-        <label class="f">Service<select id="np-type">${Object.entries(SERVICES).map(([k, s]) => `<option value="${k}">${s.label}</option>`).join('')}</select></label>
-      </div>
-      <div class="row" style="margin-bottom:10px"><label class="f">Date<input type="date" id="np-date"></label><button class="btn primary shrink" id="np-go">+ New</button></div>
-      <button class="btn small" id="np-tpl" style="margin-bottom:10px">★ Ready-made programmes…</button>
-      <div class="prog-list">${list.map(p => `<div class="p ${p.id === PG.sel ? 'sel' : ''}" data-id="${p.id}"><b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')} · ${esc(p.congregation || '')}</span></div>`).join('') || '<p class="muted small">No programmes yet. Choose a service and date, then press + New.</p>'}</div>
-    </div></div>
-    <div id="pg-editor"></div></div>`;
-  $('#np-go').onclick = () => { const p = newProgram($('#np-type').value, $('#np-date').value); if (p.date) p.day = weekday(p.date); S.programs.push(p); PG.sel = p.id; save('programs'); renderPrograms(); };
-  $('#np-tpl').onclick = progTemplateDialog;
-  $$('.prog-list .p', v).forEach(el => el.onclick = () => { PG.sel = el.dataset.id; renderPrograms(); });
-  drawProgEditor();
+  if (PG.sel && !curProg()) PG.sel = null;
+  if (PG.sel && PG.sel !== PG.seen && !['edit', 'export'].includes(PG.screen)) PG.screen = 'edit';   // a programme opened from elsewhere (calendar, search, ready-made)
+  PG.seen = PG.sel;
+  let scr = PG.screen || 'home'; if ((scr === 'edit' || scr === 'export') && !curProg()) scr = PG.screen = 'home';
+  if (scr === 'edit' || scr === 'export') { v.innerHTML = '<div id="pg-editor" class="pg-wrap"></div>'; drawProgEditor(); return; }
+  if (scr === 'list') return pgDrawList(v);
+  if (scr === 'howto') return pgDrawHowto(v);
+  const n = S.programs.length;
+  v.innerHTML = `<div class="pg-wrap"><div class="card pg-home"><h2>Programmes</h2><p class="muted small" style="margin:0 0 14px">Hymn programmes for divine services – printed on A4, as a folded booklet, on the projector or on WhatsApp.</p>
+    <div class="pg-acts">
+      <button type="button" class="pg-act pg-act1" data-pga="new"><span class="pg-ai">${pgIco('programs', 26)}</span><span><b>Create new programme</b><small>Choose the service, then add the hymns</small></span></button>
+      <button type="button" class="pg-act" data-pga="ready"><span class="pg-ai">${pgIco('cpresent', 26)}</span><span><b>Ready-made programmes</b><small>Thanksgiving, Christmas, Easter, Pentecost… with hymns chosen</small></span></button>
+      <button type="button" class="pg-act" data-pga="list"><span class="pg-ai">${pgIco('library', 26)}</span><span><b>My programmes</b><small>${n ? `${n} programme${n === 1 ? '' : 's'} saved – open, change, copy or delete` : 'No programmes yet'}</small></span></button>
+      <button type="button" class="pg-act" data-pga="howto"><span class="pg-ai">${pgIco('help', 26)}</span><span><b>How to create a programme</b><small>Steps with pictures, and a guided tour</small></span></button>
+    </div></div></div>`;
+  pgBindActs(v);
 }
+function pgBindActs(v) { $$('[data-pga]', v).forEach(b => b.onclick = () => { const k = b.dataset.pga; if (k === 'new') pgDetails(null); else if (k === 'ready') progTemplateDialog(); else pgGo(k); }); }
+function pgDrawList(v) {
+  const q = (PG.q || '').toLowerCase();
+  const list = S.programs.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.created - a.created).filter(p => !q || [p.serviceTitle, p.congregation, fmtDate(p.date)].join(' ').toLowerCase().includes(q));
+  const cnt = p => p.segments.reduce((a, sg) => a + sg.items.filter(it => it.hymnId || it.title).length, 0);
+  v.innerHTML = `<div class="pg-wrap"><div class="card">${pgHead('Programmes', 'My programmes', '<button type="button" class="btn small primary" data-pga="new">+ New</button>')}
+    ${S.programs.length > 5 ? `<input type="search" id="pg-q" placeholder="Search programmes" value="${esc(PG.q || '')}" style="margin:4px 0 10px">` : ''}
+    <div class="prog-list pg-list">${list.map(p => `<div class="p" data-id="${p.id}"><div class="pg-li"><b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')}${p.congregation ? ' · ' + esc(p.congregation) : ''} · ${cnt(p)} hymn${cnt(p) === 1 ? '' : 's'}</span></div><button type="button" class="btn small ghost pg-more" data-more="${p.id}" aria-label="More">⋯</button></div>`).join('') || `<p class="muted small">${q ? 'No programme matches.' : 'No programmes yet. Tap + New to make one.'}</p>`}</div></div></div>`;
+  $('#pg-up', v).onclick = () => pgGo('home'); pgBindActs(v);
+  const qi = $('#pg-q', v); if (qi) qi.oninput = () => { PG.q = qi.value; const pos = qi.selectionStart; pgDrawList(v); const n = $('#pg-q', v); n.focus(); n.setSelectionRange(pos, pos); };
+  $$('.pg-list .p', v).forEach(el => el.onclick = e => { if (e.target.closest('.pg-more')) return; pgGo('edit', el.dataset.id); });
+  $$('[data-more]', v).forEach(b => b.onclick = () => pgMore(S.programs.find(x => x.id === b.dataset.more), () => pgDrawList(v)));
+}
+function pgMore(p, after) {
+  if (!p) return;
+  openModal(`<h3 style="margin-top:0">${esc(progLabel(p))}</h3><div class="pg-menu"><button type="button" class="btn" id="pm-open">Open</button><button type="button" class="btn" id="pm-dup">Duplicate</button><button type="button" class="btn danger" id="pm-del">Delete</button><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+  $('#pm-open').onclick = () => { closeModal(); pgGo('edit', p.id); };
+  $('#pm-dup').onclick = () => { const c = clone(p); c.id = uid(); c.created = Date.now(); c.serviceTitle += ' (copy)'; S.programs.push(c); save('programs'); closeModal(); toast('Copied – ' + c.serviceTitle); pgGo('edit', c.id); };
+  $('#pm-del').onclick = () => { if (!confirm('Delete ' + progLabel(p) + '?')) return; S.programs = S.programs.filter(x => x !== p); if (PG.sel === p.id) PG.sel = null; save('programs'); closeModal(); toast('Programme deleted'); if (PG.screen === 'edit' || PG.screen === 'export') pgGo('list'); else after && after(); };
+}
+/* the Service details pop-up (also used to create a programme) */
+function pgDetails(p) {
+  const isNew = !p; const st = S.settings; const d = p ? clone(p) : { type: 'sunday', date: '', serviceTitle: SERVICES.sunday.title, day: SERVICES.sunday.day, time: '09:00', country: st.country, apostleArea: st.apostleArea, rectorDistrict: st.rectorDistrict, congregation: st.congregation, cond: { ministerId: '', title: '', name: '' } };
+  let titleTouched = !isNew;
+  const minOpts = S.ministers.map(m => `<option value="${m.id}" ${d.cond.ministerId === m.id ? 'selected' : ''}>${esc(m.title + ' ' + m.name)}</option>`).join('');
+  openModal(`<div class="pg-mhead"><h2 style="margin:0">${isNew ? 'New programme – service details' : 'Service details'}</h2></div>
+    <div class="pg-form">
+      <label class="f">Service type<select id="sd-type">${Object.entries(SERVICES).map(([k, s]) => `<option value="${k}" ${d.type === k ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}</select></label>
+      <div class="row"><label class="f">Date<input type="date" id="sd-date" value="${esc(d.date || '')}"></label>
+        <label class="f">Day<select id="sd-day">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(x => `<option ${d.day === x ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
+        <label class="f">Time<input type="time" id="sd-time" value="${esc(d.time || '')}"></label></div>
+      <label class="f">Service title (printed)<input type="text" id="sd-title" value="${esc(d.serviceTitle || '')}"></label>
+      <label class="f">Top line<input type="text" id="sd-country" value="${esc(d.country || '')}"></label>
+      <div class="row"><label class="f">Apostle Area<input type="text" id="sd-area" value="${esc(d.apostleArea || '')}"></label><label class="f">Rector District<input type="text" id="sd-district" value="${esc(d.rectorDistrict || '')}"></label></div>
+      <label class="f">Congregation<input type="text" id="sd-cong" value="${esc(d.congregation || '')}"></label>
+      <label class="f">Conducted by (saved minister)<select id="sd-min"><option value="">— type below —</option>${minOpts}</select></label>
+      <div class="row"><label class="f">Ministry title<input type="text" id="sd-mt" list="mt-list2" value="${esc(d.cond.title || '')}"><datalist id="mt-list2">${MIN_TITLES.map(t => `<option>${t}</option>`).join('')}</datalist></label><label class="f">Name<input type="text" id="sd-mn" value="${esc(d.cond.name || '')}"></label></div>
+      <p class="small muted" style="margin:0">The booklet design, notes page, back cover, minister’s photo and seating plan are under <b>Export</b>.</p>
+    </div>
+    <div class="btns pg-mfoot"><button type="button" class="btn primary" id="sd-ok">${isNew ? 'Create programme' : 'Save'}</button><button type="button" class="btn" onclick="closeModal()">Cancel</button></div>`);
+  const M = $('#modal'); const minSync = () => { const on = !!$('#sd-min', M).value; $('#sd-mt', M).disabled = on; $('#sd-mn', M).disabled = on; }; minSync();
+  $('#sd-min', M).onchange = minSync;
+  $('#sd-title', M).oninput = () => { titleTouched = true; };
+  $('#sd-type', M).onchange = e => { const sv = SERVICES[e.target.value]; if (!sv) return; if (!titleTouched) $('#sd-title', M).value = sv.title; if (!$('#sd-date', M).value) $('#sd-day', M).value = sv.day; };
+  $('#sd-date', M).onchange = e => { if (e.target.value) $('#sd-day', M).value = weekday(e.target.value); };
+  $('#sd-ok', M).onclick = () => {
+    const type = $('#sd-type', M).value; const date = $('#sd-date', M).value;
+    let q = p;
+    if (isNew) { q = newProgram(type, date); S.programs.push(q); }
+    else if ((p.type || 'sunday') !== type) {
+      const had = p.segments.some(sg => sg.items.some(it => it.hymnId || it.title));
+      if (!had || confirm(`Change the segments to “${SERVICES[type].label}”? Hymns you already chose stay in the segments with the same name.`)) {
+        const fresh = newProgram(type, date); fresh.segments.forEach(sg => { const old = p.segments.find(o => o.name.toLowerCase() === sg.name.toLowerCase()); if (old) sg.items = old.items; });
+        p.segments = fresh.segments; p.type = type;
+      }
+    }
+    Object.assign(q, { date, serviceTitle: $('#sd-title', M).value.trim() || SERVICES[type].title, day: $('#sd-day', M).value, time: $('#sd-time', M).value, country: $('#sd-country', M).value, apostleArea: $('#sd-area', M).value, rectorDistrict: $('#sd-district', M).value, congregation: $('#sd-cong', M).value });
+    q.cond = { ministerId: $('#sd-min', M).value, title: $('#sd-mt', M).value, name: $('#sd-mn', M).value };
+    save('programs'); closeModal(); if (isNew) toast('Programme created – now add the hymns'); pgGo('edit', q.id);
+  };
+}
+/* How to create a programme: steps with pictures, and a guided tour */
+const pgPic = (rows, hl) => `<div class="pg-pic">${rows.map((r, i) => `<i class="${i === hl ? 'on' : ''}">${r}</i>`).join('')}</div>`;
+function pgDrawHowto(v) {
+  const steps = [
+    ['Tap Create new programme', 'On Programs, tap <b>Create new programme</b>. (Or tap <b>Ready-made programmes</b> for Thanksgiving, Christmas, Easter or Pentecost with the hymns already chosen.)', pgPic(['Create new programme', 'Ready-made programmes', 'My programmes', 'How to create'], 0)],
+    ['Fill in the service details', 'A window opens. Choose the <b>service type</b> first – it sets the segments of the service. Then the date, time, the printed title, the congregation and who conducts. Tap <b>Create programme</b>. You can change these any time with the <b>Service details</b> button.', pgPic(['Service type: Sunday Divine Service', 'Date · Day · Time', 'Title · Congregation', 'Conducted by'], 0)],
+    ['Add the hymns', 'Under <b>Hymns by segment</b>, type a hymn number, the title or a few words of the song in each segment and pick it from the list. Add more hymns with <b>+ Hymn</b>, or a new segment with <b>+ Segment</b>. Choose who sings (congregation or choir) and the language.', pgPic(['Service details ›', 'Opening hymn: NEH 22', 'Before the sermon: …', 'Export ›'], 1)],
+    ['Export', 'When the hymns are in, tap <b>Export</b>. Choose the booklet design, notes page, back cover, minister’s photo and seating plan, then make the <b>A4 programme</b>, the <b>A5 booklet</b>, <b>present on the projector</b>, the <b>conductor’s copy</b>, the <b>score booklet</b>, <b>PowerPoint</b> slides or a <b>phone copy for WhatsApp</b>. Each one shows a preview first.', pgPic(['Booklet design · Back cover', 'A4 hymn programme', 'A5 folded booklet', 'Present on projector'], 1)],
+    ['Find it again', 'All your programmes are under <b>My programmes</b>. Tap one to open it, or tap <b>⋯</b> to duplicate it for next Sunday or delete it.', pgPic(['Christmas Divine Service  ⋯', 'Divine Service  ⋯', 'Thanksgiving  ⋯'], 0)],
+  ];
+  v.innerHTML = `<div class="pg-wrap"><div class="card">${pgHead('Programmes', 'How to create a programme', '<button type="button" class="btn small primary" id="pg-tour">Show me</button>')}
+    <ol class="pg-steps">${steps.map(([t, b, pic]) => `<li><div><b>${t}</b><p>${b}</p></div>${pic}</li>`).join('')}</ol>
+    <div class="btns" style="margin-top:12px"><button type="button" class="btn primary" data-pga="new">Start a new programme</button><button type="button" class="btn" id="pg-tour2">Show me in the app</button></div></div></div>`;
+  $('#pg-up', v).onclick = () => pgGo('home'); pgBindActs(v);
+  $('#pg-tour', v).onclick = $('#pg-tour2', v).onclick = pgTour;
+}
+function pgTour() {
+  const latest = () => S.programs.slice().sort((a, b) => b.created - a.created)[0];
+  const to = scr => () => { const p = latest(); if (scr !== 'home' && !p) return; if (CUR_VIEW !== 'programs') showView('programs'); pgGo(scr, scr === 'home' ? PG.sel : p.id); };
+  startTour([
+    ['programs', '[data-pga=new]', 'Tap <b>Create new programme</b> to start. A window opens for the service details.', to('home')],
+    ['programs', '[data-pga=ready]', 'Or start from a ready-made programme with the hymns already chosen.', to('home')],
+    ['programs', '[data-pga=list]', 'All your programmes are kept here.', to('home')],
+    ['programs', '#pg-sd', 'In a programme, <b>Service details</b> opens the window with the service type, date, title and who conducts.', to('edit')],
+    ['programs', '#segs', 'Add the hymns to each segment here.', to('edit')],
+    ['programs', '#pg-exp', 'When the hymns are in, tap <b>Export</b>…', to('edit')],
+    ['programs', '#pg-bk', '…choose the booklet design, back cover and seating plan…', to('export')],
+    ['programs', '.out-btns', '…and make the A4 programme, the booklet, the projector slides or a WhatsApp copy.', to('export')],
+  ]);
+}
+// tapping the Programs tab always starts at the four buttons; a programme opened from elsewhere (calendar, search) opens directly; Back returns to where you were
+showView = (o => function (name) {
+  try {
+    const prev = typeof CUR_VIEW !== 'undefined' ? CUR_VIEW : '';
+    if (prev === 'programs' && name !== 'programs') { PG.last = { sel: PG.sel, screen: PG.screen }; PG.sel = null; PG.seen = null; PG.screen = 'home'; }
+    else if (name === 'programs' && prev !== 'programs') {
+      if (PG.sel) PG.screen = 'edit';
+      else if (typeof NAV !== 'undefined' && NAV.back && PG.last) { PG.sel = PG.last.sel; PG.seen = PG.sel; PG.screen = PG.last.screen; }
+      else PG.screen = 'home';
+    }
+  } catch (e) { }
+  return o.apply(this, arguments);
+})(showView);
 
 function drawProgEditor() {
-  const box = $('#pg-editor'); const p = curProg();
-  if (!p) { box.innerHTML = `<div class="card"><h2>Welcome</h2><p>Create a programme on the left. Each programme gives you:</p><ul><li>the one-page <b>A4 hymn programme</b></li><li>the folded <b>A5 booklet</b> (cover, programme, congregation lyrics, seating plan)</li><li><b>projector slides</b> in Cooper Black</li><li>a <b>conductor’s copy</b> and a <b>score booklet</b> (Letter)</li></ul><p class="muted small">Tip: set your Apostle Area, Rector District and Congregation once in Settings.</p></div>`; return; }
-  const minOpts = S.ministers.map(m => `<option value="${m.id}" ${p.cond.ministerId === m.id ? 'selected' : ''}>${esc(m.title + ' ' + m.name)}</option>`).join('');
-  box.innerHTML = `
-  <div class="card out-btns"><div class="btns">
-    <button class="btn primary" data-out="a4">A4 hymn programme</button>
-    <button class="btn primary" data-out="a5">A5 folded booklet</button>
-    <button class="btn primary" data-out="present">▶ Present on projector</button>
-    <button class="btn" data-out="cond">Conductor’s copy</button>
-    <button class="btn" data-out="score">Score booklet (Letter)</button>
-    <button class="btn" data-out="pptx">⬇ Slides – PowerPoint</button>
-    <button class="btn" data-out="phone">📱 Phone copy (WhatsApp)</button>
-    <button class="btn" data-out="share">✉ Send…</button>
-    ${(S.settings.organBooks || []).length ? '<button class="btn" data-out="organ">🎹 Organist’s book</button>' : ''}
-  </div></div>
-  <div class="card"><h2>Service details</h2>
-    <div class="row">
-      <label class="f">Service title (printed)<input type="text" data-p="serviceTitle" value="${esc(p.serviceTitle)}"></label>
-      <label class="f" style="flex:0 0 150px">Date<input type="date" data-p="date" value="${esc(p.date)}"></label>
-      <label class="f" style="flex:0 0 130px">Day<select data-p="day">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(d => `<option ${p.day === d ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
-      <label class="f" style="flex:0 0 110px">Time<input type="time" data-p="time" value="${esc(p.time)}"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label class="f">Top line<input type="text" data-p="country" value="${esc(p.country)}"></label>
-      <label class="f">Apostle Area<input type="text" data-p="apostleArea" value="${esc(p.apostleArea)}"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label class="f">Rector District<input type="text" data-p="rectorDistrict" value="${esc(p.rectorDistrict)}"></label>
-      <label class="f">Congregation<input type="text" data-p="congregation" value="${esc(p.congregation)}"></label>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <label class="f">Conducted by (saved minister)<select id="pc-min"><option value="">— type below —</option>${minOpts}</select></label>
-      <label class="f" style="flex:0 0 190px">Ministry title<input type="text" id="pc-title" list="mt-list" value="${esc(p.cond.title)}" ${p.cond.ministerId ? 'disabled' : ''}><datalist id="mt-list">${MIN_TITLES.map(t => `<option>${t}</option>`).join('')}</datalist></label>
-      <label class="f">Name<input type="text" id="pc-name" value="${esc(p.cond.name)}" ${p.cond.ministerId ? 'disabled' : ''}></label>
-    </div>
+  const box = $('#pg-editor'); const p = curProg(); if (!box) return;
+  if (!p) { PG.screen = 'home'; return renderPrograms(); }
+  const exp = PG.screen === 'export';
+  const ml = condLine(p); const sv = SERVICES[p.type] || {};
+  const sum = [sv.label, [p.date ? fmtDate(p.date) : 'No date', p.time ? fmtTime(p.time) : ''].filter(Boolean).join(', '), p.congregation, ml ? 'Conducted by ' + ml : ''].filter(Boolean).map(esc).join(' · ');
+  box.innerHTML = exp ? `
+  <div class="card">${pgHead(p.serviceTitle || 'Programme', 'Export')}<p class="small muted" style="margin:0">${sum}</p></div>
+  <div class="card" id="pg-bk"><h2>Booklet options</h2>
     <div class="row" style="margin-top:10px;align-items:center">
       <label class="check shrink"><input type="checkbox" data-p="showPhoto" ${p.showPhoto ? 'checked' : ''}> Minister’s photo on cover</label>
       ${p.showPhoto ? `<label class="btn small shrink">${p.photo ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/*" id="pc-photo" hidden></label>${p.photo ? '<button class="btn small shrink" id="pc-nophoto">Use saved portrait</button>' : ''}<span class="small muted shrink">${condPhoto(p) ? '✓ photo ready' : 'No photo – it will not be shown'}</span>` : ''}
@@ -1482,6 +1566,21 @@ function drawProgEditor() {
       <label class="check shrink"><input type="checkbox" data-p="includeSeating" ${p.includeSeating ? 'checked' : ''}> Include seating plan</label>
     </div>
   </div>
+  <div class="card ${p.includeSeating ? '' : 'hidden'}" id="seat-card"><h2>Seating plan</h2><div id="seat-ed"></div></div>
+  <div class="card out-btns"><h2>Print, show and share</h2><p class="small muted" style="margin:-4px 0 10px">Each one shows a preview first.</p><div class="btns">
+    <button class="btn primary" data-out="a4">A4 hymn programme</button>
+    <button class="btn primary" data-out="a5">A5 folded booklet</button>
+    <button class="btn primary" data-out="present">▶ Present on projector</button>
+    <button class="btn" data-out="cond">Conductor’s copy</button>
+    <button class="btn" data-out="score">Score booklet (Letter)</button>
+    <button class="btn" data-out="pptx">⬇ Slides – PowerPoint</button>
+    <button class="btn" data-out="phone">📱 Phone copy (WhatsApp)</button>
+    <button class="btn" data-out="share">✉ Send…</button>
+    ${(S.settings.organBooks || []).length ? '<button class="btn" data-out="organ">🎹 Organist’s book</button>' : ''}
+  </div></div>
+` : `
+  <div class="card">${pgHead('My programmes', p.serviceTitle || 'Programme', '<button type="button" class="btn small ghost pg-more" id="pg-dots" aria-label="More">⋯</button>')}
+    <button type="button" class="pg-sd" id="pg-sd"><span class="pg-ai">${pgIco('calendar', 24)}</span><span><b>Service details</b><small>${sum}</small></span><span class="pg-go">›</span></button></div>
   <div class="card"><div class="row" style="align-items:center;margin-bottom:10px"><h2 style="margin:0">Hymns by segment</h2>
      <div class="btns shrink"><button class="btn small" id="sg-add">+ Segment</button></div></div>
     <div id="segs"></div>
@@ -1489,26 +1588,22 @@ function drawProgEditor() {
     <datalist id="perf-list">${S.performers.map(l => `<option>${esc(l)}</option>`).join('')}</datalist>
   </div>
   ${(p.picks || []).length ? `<div class="card"><h2>Extra projector slides <span class="small muted">(from the Slide Picker)</span></h2><div class="pk-lib" style="grid-template-columns:repeat(auto-fill,minmax(110px,1fr))">${p.picks.map(x => `<div><img src="${x.img}" style="aspect-ratio:4/3;object-fit:contain;background:#000"><select data-pkw="${x.id}" style="font-size:12px;padding:3px">${[['start', 'At the start'], ['info', 'With the information'], ['end', 'At the end']].map(([v, n]) => `<option value="${v}" ${x.where === v ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="btn small ghost danger" data-pkx="${x.id}">✕</button></div>`).join('')}</div></div>` : ''}
-  <div class="card ${p.includeSeating ? '' : 'hidden'}" id="seat-card"><h2>Seating plan</h2><div id="seat-ed"></div></div>
-  <div class="card"><h2>Programme</h2><div class="btns">
-    <button class="btn" id="pg-dup">Duplicate programme</button>
-    <button class="btn danger" id="pg-del">Delete programme</button></div></div>`;
+  <button type="button" class="btn primary pg-exp" id="pg-exp"><span>Export</span><small>Print, booklet, projector, PowerPoint, WhatsApp</small><span class="pg-go">›</span></button>
+`;
   if (!p.notesAt) { p.notesAt = p.backCover === 'notes' ? 'back' : 'second'; if (p.backCover === 'notes') p.backCover = S.settings.motto ? 'motto' : 'emblem'; }
   $$('[data-p]', box).forEach(el => {
     const k = el.dataset.p; if (el.tagName === 'SELECT') el.value = p[k];
     el.onchange = () => {
       p[k] = el.type === 'checkbox' ? el.checked : el.value;
-      if (k === 'date' && p.date) { p.day = weekday(p.date); $('[data-p=day]', box).value = p.day; }
       save('programs');
-      if (['showPhoto', 'includeSeating', 'serviceTitle', 'date', 'congregation'].includes(k)) { if (k === 'serviceTitle' || k === 'date' || k === 'congregation') refreshProgList(); else drawProgEditor(); }
+      if (['showPhoto', 'includeSeating'].includes(k)) drawProgEditor();
     };
   });
-  $('#pc-min').onchange = e => { p.cond.ministerId = e.target.value; save('programs'); drawProgEditor(); };
-  $('#pc-title').onchange = e => { p.cond.title = e.target.value; save('programs'); };
-  $('#pc-name').onchange = e => { p.cond.name = e.target.value; save('programs'); };
   const ph = $('#pc-photo'); if (ph) ph.onchange = async e => { const f = e.target.files[0]; if (!f) return; p.photo = await fileToDataURL(f, 500, 'image/jpeg', true); save('programs'); drawProgEditor(); };
   const np = $('#pc-nophoto'); if (np) np.onclick = () => { p.photo = ''; save('programs'); drawProgEditor(); };
-  $('#sg-add').onclick = () => {
+  $('#pg-up', box).onclick = () => exp ? (PG.screen = 'edit', drawProgEditor(), window.scrollTo(0, 0)) : pgGo('list');
+  if (!exp) { $('#pg-sd', box).onclick = () => pgDetails(p); $('#pg-exp', box).onclick = () => { PG.screen = 'export'; drawProgEditor(); window.scrollTo(0, 0); }; $('#pg-dots', box).onclick = () => pgMore(p); }
+  const sga = $('#sg-add'); if (sga) sga.onclick = () => {
     const opts = Object.values(SEG).map(s => `<option>${s[0]}</option>`).join('');
     openModal(`<h2>Add segment</h2><div class="row"><label class="f">Segment name<input type="text" id="ns-name" list="ns-l"><datalist id="ns-l">${opts}</datalist></label>
       <label class="f">How it is sung<select id="ns-mode">${Object.entries(SEG_MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label></div>
@@ -1520,12 +1615,10 @@ function drawProgEditor() {
   box.querySelectorAll('[data-out]').forEach(b => b.onclick = () => { const k = b.dataset.out; EMBED.cur = progPayload(p); if (['a4', 'a5', 'score', 'pptx', 'phone', 'cond'].includes(k)) withPreflight(p, () => OUT[k](p)); else OUT[k](p); });
   $$('[data-pkx]', box).forEach(b => b.onclick = () => { p.picks = p.picks.filter(x => x.id !== b.dataset.pkx); save('programs'); drawProgEditor(); });
   $$('[data-pkw]', box).forEach(el => el.onchange = () => { p.picks.find(x => x.id === el.dataset.pkw).where = el.value; save('programs'); });
-  $('#pg-dup').onclick = () => { const c = clone(p); c.id = uid(); c.created = Date.now(); c.serviceTitle += ' (copy)'; S.programs.push(c); PG.sel = c.id; save('programs'); renderPrograms(); };
-  $('#pg-del').onclick = () => { if (confirm('Delete this programme?')) { S.programs = S.programs.filter(x => x !== p); PG.sel = null; save('programs'); renderPrograms(); } };
-  drawSegments();
-  if (p.includeSeating) drawSeatEditor(p);
+  if (!exp) drawSegments();
+  if (exp && p.includeSeating) drawSeatEditor(p);
 }
-function refreshProgList() { const p = curProg(); const el = $(`.prog-list .p[data-id="${p.id}"]`); if (el) el.innerHTML = `<b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')} · ${esc(p.congregation || '')}</span>`; }
+function refreshProgList() { const p = curProg(); if (!p) return; const el = $(`.prog-list .p[data-id="${p.id}"]`); if (el) el.innerHTML = `<b>${esc(p.serviceTitle)}</b><span class="small muted">${esc(fmtDate(p.date) || 'No date')} · ${esc(p.congregation || '')}</span>`; }
 
 function drawSegments() {
   const p = curProg(); const box = $('#segs');
@@ -1708,6 +1801,32 @@ function verseDialog(sg, it) {
   };
   const all = $('#vs-all'); if (all) all.onclick = () => { it.verses = null; save('programs'); closeModal(); drawSegments(); };
 }
+
+(() => { const st = document.createElement('style'); st.textContent = `
+.pg-wrap{max-width:860px;margin:0 auto}#pg-editor.pg-wrap{max-width:none}#segs>.seg{display:block!important}#pg-editor .pg-head,#pg-editor .pg-sd{max-width:none}
+.pg-acts{display:grid;grid-template-columns:1fr;gap:10px}@media(min-width:700px){.pg-acts{grid-template-columns:1fr 1fr}}
+.pg-act{display:flex;align-items:center;gap:14px;text-align:left;padding:16px;border-radius:14px;border:1px solid var(--line,#dde3ee);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;min-height:84px}
+.pg-act:hover{border-color:var(--nac,#1f4e9c)}.pg-act b{display:block;font-size:16px}.pg-act small{display:block;color:var(--muted,#667);margin-top:2px;font-size:13px}
+.pg-ai{width:48px;height:48px;flex:none;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--nac-soft,#e8eef8);color:var(--nac,#1f4e9c);font-size:22px}
+.pg-act1{background:var(--nac,#1f4e9c);border-color:var(--nac,#1f4e9c);color:#fff}.pg-act1 small{color:rgba(255,255,255,.85)}.pg-act1 .pg-ai{background:rgba(255,255,255,.18);color:#fff}
+.pg-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}.pg-head h2{margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pg-list .p{display:flex;align-items:center;gap:8px}.pg-li{flex:1;min-width:0;display:flex;flex-direction:column}.pg-more{font-size:20px;line-height:1;min-width:40px}
+.pg-sd{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--line,#dde3ee);background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer}
+.pg-sd:hover{border-color:var(--nac,#1f4e9c)}.pg-sd b{display:block;font-size:16px}.pg-sd small{display:block;color:var(--muted,#667);margin-top:2px}.pg-sd>span:nth-child(2){flex:1;min-width:0}
+.pg-go{font-size:26px;line-height:1;color:var(--muted,#889);flex:none}
+.pg-exp{display:grid!important;grid-template-columns:1fr auto;align-items:center;width:100%;text-align:left;padding:14px 18px!important;min-height:64px;margin:4px 0 14px;border-radius:14px!important}
+.pg-exp>span:first-child{font-size:17px;font-weight:700}.pg-exp small{grid-column:1;font-size:12.5px;opacity:.85;font-weight:500}.pg-exp .pg-go{grid-column:2;grid-row:1/3;color:#fff}
+.pg-menu{display:flex;flex-direction:column;gap:8px}.pg-menu .btn{justify-content:center;min-height:44px}
+.pg-form{display:flex;flex-direction:column;gap:10px;margin:12px 0}.pg-mfoot{position:sticky;bottom:0;background:inherit;padding:10px 0 2px}
+.pg-steps{padding-left:22px;margin:8px 0}.pg-steps li{margin:0 0 18px}.pg-steps li>div b{font-size:16px}.pg-steps p{margin:4px 0 8px}
+.pg-pic{display:flex;flex-direction:column;gap:5px;max-width:320px;padding:10px;border-radius:12px;background:rgba(127,140,160,.12)}
+.pg-pic i{font-style:normal;font-size:12.5px;padding:7px 10px;border-radius:8px;background:var(--card,#fff);border:1px solid var(--line,#dde3ee)}
+.pg-pic i.on{background:var(--nac,#1f4e9c);color:#fff;border-color:var(--nac,#1f4e9c);font-weight:700}
+html.cl .pg-act,html.cl .pg-sd{background:var(--c-sf2)!important;border:0!important}html.cl .pg-act:hover,html.cl .pg-sd:hover{background:var(--c-sf3)!important}
+html.cl .pg-act1{background:var(--c-acc)!important;color:#fff!important}html.cl .pg-act1 small,html.cl .pg-act1 b{color:#fff!important}html.cl .pg-act1 small{opacity:.85}html.cl .pg-ai{background:var(--c-accs);color:var(--c-acct)}html.cl .pg-act1 .pg-ai{background:rgba(255,255,255,.18);color:#fff}
+html.cl .pg-pic{background:var(--c-sf2)}html.cl .pg-pic i{background:var(--c-sf);border-color:var(--c-line)}html.cl .pg-pic i.on{background:var(--c-acc);color:#fff}
+@media(max-width:700px){.pg-head h2{font-size:17px}}
+`; document.head.appendChild(st); })();
 /* ===================== Programme segments on phones and tablets (3.3.1): each segment is a heading with its hymns
    listed under it ("1. Choose a hymn", "+ Add hymn"); tapping a hymn opens a full-screen form with every detail.
    PC keeps the side-by-side layout. Nothing about the programme data changes. ===================== */
@@ -4878,7 +4997,7 @@ const CH_CSS = `
 
 /* ===================== Home, Help & tour, Search everything, Night mode, Backup reminders ===================== */
 const TILES = [
-  ['📝', 'New service programme', 'Hymns for a divine service – booklet, A4, slides', () => { showView('programs'); setTimeout(() => $('#np-type') && $('#np-type').focus(), 50); }],
+  ['📝', 'New service programme', 'Hymns for a divine service – booklet, A4, slides', () => { showView('programs'); setTimeout(() => pgDetails(null), 50); }],
   ['★', 'Ready-made programme', 'Thanksgiving, Christmas, Easter, Pentecost', () => { showView('programs'); progTemplateDialog(); }],
   ['▶', 'Present on projector', 'Show the hymns on the screen', () => showView('present')],
   ['🔎', 'Find a hymn', 'By number, title or words', () => { showView('library'); setTimeout(() => $('#lib-q') && $('#lib-q').focus(), 50); }],
@@ -4925,8 +5044,8 @@ const HELP = [
     tour: [['home', '.tiles', 'These buttons take you straight to the most common jobs.'], ['home', '#tabs', 'Every part of the hub has a tab here.'], ['home', '#gsearch', 'Type here to find anything in the hub.'], ['home', '#nightbtn', 'Switch between day and night colours.']] },
   { id: 'programs', icon: '📝', title: 'Making a service programme', view: 'programs',
     pic: hSk(`${hBox(8, 24, 86, 88, '')}${hBox(14, 30, 74, 14, 'Service type', true)}${hBox(14, 48, 74, 14, '+ New')}${hBox(102, 24, 190, 18, 'A5 booklet · A4 · Present · Score', true)}${hBox(102, 46, 190, 24, 'Service details')}${hBox(102, 74, 190, 38, 'Hymns by segment')}${hNum(14, 30, 1)}${hNum(108, 26, 3)}${hNum(108, 78, 2)}`),
-    steps: ['On <b>Programs</b>, choose the service type and date, then tap <b>+ New</b>. Or tap <b>★ Ready-made programmes</b> for Thanksgiving, Christmas, Easter or Pentecost with hymns already chosen.', 'Fill in the service details: who conducts, the booklet design, back cover and seating plan.', 'Under <b>Hymns by segment</b>, type a hymn number, title or a few words of the song in each segment. Choose the language, the performer, and which verses are sung.', 'Use the buttons at the top for the <b>A5 folded booklet</b>, the one-page <b>A4 programme</b>, the <b>conductor’s copy</b>, the <b>score booklet</b> and the <b>slides</b>.', 'Every output can be downloaded as a PDF (and Word for booklets) or printed.'],
-    tour: [['programs', '#np-type', 'Choose the type of service here…'], ['programs', '#np-go', '…then tap New to make the programme.'], ['programs', '#np-tpl', 'Or start from a ready-made programme.'], ['programs', '.out-btns', 'When the hymns are in, make the booklet, A4 page, slides or score booklet here.']] },
+    steps: ['On <b>Programs</b>, tap <b>Create new programme</b>. Or tap <b>Ready-made programmes</b> for Thanksgiving, Christmas, Easter or Pentecost with hymns already chosen.', 'A window opens for the <b>service details</b>: choose the service type first, then the date, time, printed title, congregation and who conducts. Change them later with the <b>Service details</b> button.', 'Under <b>Hymns by segment</b>, type a hymn number, title or a few words of the song in each segment and pick it from the list.', 'Tap <b>Export</b> for the booklet options (design, notes page, back cover, minister’s photo, seating plan) and to make the A4 programme, A5 booklet, projector slides, conductor’s copy, score booklet, PowerPoint or WhatsApp copy – each with a preview.', 'Find all your programmes under <b>My programmes</b>; tap <b>⋯</b> on one to duplicate or delete it.'],
+    tour: [['programs', '[data-pga=new]', 'Tap Create new programme to start.', () => pgGo('home')], ['programs', '[data-pga=ready]', 'Or start from a ready-made programme.', () => pgGo('home')], ['programs', '[data-pga=list]', 'Your programmes are kept here.', () => pgGo('home')], ['programs', '[data-pga=howto]', 'Steps with pictures and a guided tour of a programme.', () => pgGo('home')]] },
   { id: 'library', icon: '🔎', title: 'Hymn Library', view: 'library',
     pic: hSk(`${hBox(8, 24, 100, 16, 'Search…', true)}${hBox(8, 44, 100, 68, 'list of hymns')}${hBox(116, 24, 176, 88, 'Title · book · languages · words · score sheet')}${hNum(14, 26, 1)}${hNum(122, 28, 2)}`),
     steps: ['Search by number (e.g. <i>124</i> or <i>CHC 10</i>), title or any words you remember.', 'Tap a hymn to see and correct its words. Add a translation with <b>+ Language</b> (Bemba, Chewa, Nyanja, Lozi…).', 'Leave a blank line between verses. Start a block with <b>Chorus</b> to make it the chorus.', 'Attach the music with <b>📎 Attach score sheet</b> (PDF or phone photos) so it appears in score booklets.', 'Add practice recordings for each voice part in the <b>Choir → Practice audio</b> tab.', 'Use <b>Books…</b> to add your own hymn book and paste many hymn titles at once.'],
@@ -4997,7 +5116,7 @@ function tourEnd() { $$('.tour-hl,.tour-tip').forEach(x => x.remove()); TOUR.ste
 function tourShow() {
   $$('.tour-hl,.tour-tip').forEach(x => x.remove());
   const st = TOUR.steps[TOUR.i]; if (!st) return tourEnd();
-  const [view, sel, text] = st; if (CUR_VIEW !== view && view) showView(view);
+  const [view, sel, text, pre] = st; if (CUR_VIEW !== view && view) showView(view); if (typeof pre === 'function') { try { pre(); } catch (e) { } }
   setTimeout(() => {
     const el = document.querySelector(sel); if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } }
     const tip = document.createElement('div'); tip.className = 'tour-tip';
@@ -7428,9 +7547,11 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.4.1';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🧭', 'Every tab works the same, simple way (3.4.1)', 'Like Programs, each tab now opens with a page of big buttons for its main jobs, and Back takes you back one step at a time. Concerts, Flyers, Tickets, T-shirts & Caps, Lyric Booklets and Workshops: Create new (the details in a pop-up window), My … (open, duplicate or delete), How to (steps and a Show me tour), and an Export button that opens the print, save and share options with their previews. Choir opens with a button for each part (Planner, Members, Attendance report, Practice audio, Duty roster, Inventory, Messages), and so do the Video desk and Congregation. Projection, Concert Projection and the Slide Picker open with their main jobs. Settings is a short list – Your app and Appearance at the top, then each group on its own page. The Viewing/Edit switch is gone from Concerts, Tickets and the Choir pages.'],
+  ['📝', 'Programs, step by step (3.4.1)', 'Programs now opens with four buttons: Create new programme, Ready-made programmes, My programmes and How to create a programme. Create new programme opens a window for the service details – the service type first, then the date, time, printed title, place and who conducts. The programme page then has a Service details button (to change them any time), the hymns by segment as before, and an Export button at the bottom. Export opens a page with the booklet options (design, notes page, back cover, minister’s photo, seating plan) and every output with its preview: A4 programme, A5 booklet, projector, conductor’s copy, score booklet, PowerPoint, WhatsApp copy, Send and Listen. My programmes lists everything you made; tap ⋯ to duplicate or delete. How to create a programme shows the steps with pictures and a Show me tour. The Back button goes back one step through these pages.'],
   ['✨', 'A new, clean look (3.4.0)', 'All the apps have a calmer, more professional look, on phones and computers: flat surfaces, drawn icons instead of emoji in the menus and headings, tidier text sizes, one slim bar at the top with the search, and a solid bar at the bottom that no longer covers the page. Buttons and highlights are in NAC blue. Dark or light now follows your phone or computer – or choose Light or Dark in Settings → Appearance; the moon button at the top still switches. Home is laid out like a music app: a greeting, six shortcuts, and rows you swipe sideways – recently played hymns, what is coming up (programmes, concerts, rehearsals) and your Music School courses – with all the tools below. In Music School each course box is filled with a picture of its instrument (or a coloured cover with the grade number), and the course description is now under Introduction when you open the course. The backup reminder and the trial notice are now at the top of Settings (a red dot on Menu tells you when one needs you). Prefer the old look? Settings → Appearance → Classic (or Other looks… in the phone app).'],
   ['↩', 'The Back button goes back one step (3.4.0)', 'The phone’s Back button – and the browser’s Back button on the website – now goes back the way you came, like other apps: it closes an open window or the menu first, then goes up inside a page (a lesson to its course to Music School, a playlist to the playlists, a chosen hymn to the list), then back to the page you were on before, and only then to Home. On Home, Back leaves the app as before.'],
   ['🎼', 'Music School: three new courses in the Music Hub (3.3.9)', 'Under Leading and organising there are three new courses. Conducting goes from beginner to advanced: posture, the beat patterns for every time signature in the hymn books (4/4, 3/4, 2/4, 2/2, 3/2, 4/2, 6/8, 6/4, 9/8, 12/8, 9/4, 12/4, 5/4 and 5/8, and hymns that change time), starting and stopping, upbeats, holds, cues, the left hand, hymn introductions and the Amen. It has a moving baton with a metronome, a tap-along tempo test, hymns from the book to conduct with the music and the score, and a camera check of your beat. Choir Preparation covers managing the choir, placing voices (with a microphone voice test that can save each singer’s range to the choir register), planning rehearsals, teaching and polishing hymns, concert etiquette and stage management. Event Management covers planning and running concerts and music events: the team, timeline, budget, venue and safety, programme and run sheet, publicity and tickets, the day itself and the review. Both have planners you can fill in, save, print and send on WhatsApp, real-life situations with suggested answers, and buttons that open the app’s own tools.'],
@@ -7934,13 +8055,13 @@ function vfWrap(name, sel, keyFn, keep) {
   const orig = window[name]; if (typeof orig !== 'function') return;
   window[name] = function (...a) { const r = orig.apply(this, a); const go = () => { try { viewFirst($(sel), keyFn(...a), () => window[name](...a), keep); } catch (e) { console.warn('view-first', e); } }; if (r && r.then) r.then(go); else go(); return r; };
 }
-vfWrap('drawConcert', '#cn-ed', c => 'cn:' + (c && c.id));
-vfWrap('tkSetup', '#tk-tab', E => 'tk:' + (E && E.code));
-vfWrap('drawMembers', '#ch-body', () => 'cm', '#cm-q,#cm-g');
-vfWrap('drawRoster', '#ch-body', () => 'ro', '#ro-all');
-vfWrap('drawInventory', '#ch-body', () => 'iv');
-vfWrap('drawEvent', '#pl-ev', () => 'ev:' + CH.ev, '#ev-q');
-vfWrap('drawProgEditor', '#pg-editor', () => 'pg:' + ((typeof curProg === 'function' && curProg()) || {}).id);
+// 3.4.1: no Viewing/Edit switch here any more (details change in the Details pop-up) – drawConcert
+// 3.4.1: no Viewing/Edit switch here any more (details change in the Details pop-up) – tkSetup
+// 3.4.1: no Viewing/Edit switch – drawMembers
+// 3.4.1: no Viewing/Edit switch – drawRoster
+// 3.4.1: no Viewing/Edit switch – drawInventory
+// 3.4.1: no Viewing/Edit switch – drawEvent
+// 3.4.0: the programme page no longer has the Viewing/Edit switch (details change through the Service details pop-up)
 vfWrap('cgMembers', '#cg-ed', () => 'cg:' + CG.sel);
 const VF_CSS = `
 .vf-bar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 8px}
@@ -11487,6 +11608,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal
    files are saved to Downloads, printing uses Android printing, the Back button closes windows,
    and "Update now" downloads the new app from the website. Nothing changes in the browser or PC versions. */
 const AND = window.NACAndroid || null;
+// 3.4.1: two Android apps – the Music Hub and the Choir Rehearsal
+const AND_APK = () => (typeof EDITION_ID !== 'undefined' && EDITION_ID === 'rehearsal') ? 'downloads/NAC_Choir_Rehearsal.apk' : 'downloads/NAC_Music_Hub.apk';
+const AND_NAME = () => (typeof EDITION_ID !== 'undefined' && EDITION_ID === 'rehearsal') ? 'NAC Choir Rehearsal' : 'NAC Music Hub';
 const isAndroidApp = () => !!AND;
 if (AND) {
   const toB64 = async blob => { const ab = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < ab.length; i += 32768) s += String.fromCharCode.apply(null, ab.subarray(i, i + 32768)); return btoa(s); };
@@ -11505,7 +11629,7 @@ if (AND) {
     return false;
   };
   // a new version: download the new app from the website (it installs over this one and keeps everything)
-  upNow = async function () { toast('Downloading the new NAC Music Hub app… open it when it has downloaded to install.', 7000); AND.openUrl(GH.site + 'downloads/NAC_Music_Hub.apk'); };
+  upNow = async function () { toast('Downloading the new ' + AND_NAME() + ' app… open it when it has downloaded to install.', 7000); AND.openUrl(GH.site + AND_APK()); };
   // links that open other apps (WhatsApp, e-mail, maps, websites)
   document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href]'); if (!a) return; const h = a.getAttribute('href') || '';
     if (/^(https?:|mailto:|tel:|whatsapp:|intent:)/i.test(h) && !h.startsWith(location.origin)) { e.preventDefault(); AND.openUrl(a.href); } }, true);
@@ -11551,7 +11675,7 @@ if (AND && typeof AND.updStart === 'function') {
     else if (ev === 'error') {
       bar(`<span>⚠ The update could not download: ${esc(a)}</span><button class="btn small primary" id="up-again">Try again</button><button class="btn small" id="up-apk">Download the app instead</button><button class="btn small ghost" id="up-x">✕</button>`);
       document.getElementById('up-again').onclick = () => { UP.manual = true; AND.updStart(); };
-      document.getElementById('up-apk').onclick = () => AND.openUrl(GH.site + 'downloads/NAC_Music_Hub.apk');
+      document.getElementById('up-apk').onclick = () => AND.openUrl(GH.site + AND_APK());
       document.getElementById('up-x').onclick = unbar;
     }
   };
@@ -12072,7 +12196,7 @@ showView = (o => function (name) {
 })(showView);
 const navVisible = el => !!(el && el.offsetParent !== null && !el.disabled);
 // the "back" buttons the pages already have (inside a page: lesson → course, project → list, playlist → playlists …)
-const NAV_INNER = ['#sch-up', '#sch-back', '#ml-plback', '#mlx-min', '#pr-back', '#as-back', '#ve-back', '#bm-back'];
+const NAV_INNER = ['#pg-up', '#sch-up', '#sch-back', '#ml-plback', '#mlx-min', '#pr-back', '#as-back', '#ve-back', '#bm-back'];
 function navInner() {
   const v = document.querySelector('.view.active'); if (!v) return false;
   for (const sel of NAV_INNER) { const b = v.querySelector(sel); if (navVisible(b)) { b.click(); return true; } }
@@ -12234,6 +12358,7 @@ function clAppearanceCard() {
 }
 function clSettings() {
   const v = $('#view-settings'); if (!v || !document.documentElement.classList.contains('cl')) return;
+  if (typeof TH !== 'undefined' && TH.st.settings && TH.st.settings.screen === 'page') return;
   $$('#cl-status,#cl-look', v).forEach(x => x.remove());
   v.insertAdjacentHTML('afterbegin', clStatusCard() + clAppearanceCard());
   const c = $('#cl-code', v); if (c) c.onclick = () => trialCodeBox();
@@ -20133,6 +20258,408 @@ if (typeof TILES !== 'undefined' && edHas('orch')) TILES.push(['🎻', 'Orchestr
   vsRecBtn = guard(vsRecBtn, 'Recording'); veExportDialog = guard(veExportDialog, 'Exporting videos'); vsProgramWindow = guard(vsProgramWindow, 'The program window'); vsGoLive = guard(vsGoLive, 'Live streaming');
   asMultiDialog = guard(asMultiDialog, 'Multitrack recording'); asVcDialog = guard(asVcDialog, 'Virtual choir');
 })();
+/* ===================== 3.4.1 Every tab works like Programs (asked 2026-12-25) =====================
+   Each tab opens with a start page of big buttons for its main jobs, and the work happens on its own pages with
+   ← Back at the top:
+   · makers (Concerts, Flyers, Tickets, T-shirts & Caps, Lyric Booklets, Workshops): Create new (details in a pop-up),
+     Ready-made where there are templates, My …, How to (steps and a Show me tour); the work page has a Details button,
+     the editor, and an Export button that opens a page with the print/share options and their previews;
+   · sections (Choir, Video desk, Congregation, Settings): a start page with a button for each part;
+   · tools (Projection, Concert Projection, Slide Picker): a start page with a button for each main job.
+   The Hymn Library, Music Player, Practice, Orchestra and Piano Tiles keep their layout (tidied by the clean look).
+   Programs has its own version of this (04-programs-view.js). */
+const TH = { st: {}, force: null, pop: null };
+const thIco = (n, s) => typeof clIcon === 'function' ? clIcon(n, s || 26) : '';
+const thCard = (v, re) => [...v.querySelectorAll('.card')].find(c => { const h = c.querySelector('h2,h3'); return h && re.test(h.textContent.trim()); });
+const thSt = view => TH.st[view] = TH.st[view] || { screen: 'start' };
+const TH_DEF = {};
+
+/* ---------- the makers ---------- */
+TH_DEF.concerts = {
+  kind: 'maker', title: 'Concerts', noun: 'concert', plural: 'concerts', icon: 'concerts', intro: 'Concert programmes: the running order in phases, a printed booklet, a flyer and the projector slides.',
+  items: () => S.concerts || [], getSel: () => CN.sel, setSel: id => CN.sel = id, key: 'concerts',
+  label: x => x.title || 'Concert', sub: x => [fmtDate(x.date) || 'No date', x.venue].filter(Boolean).join(' · '),
+  newBtn: '#cn-new', details: v => thCard(v, /^Concert$/), sum: x => [fmtDate(x.date) || 'No date', x.time ? fmtTime(x.time) : '', x.venue].filter(Boolean).join(' · '),
+  exp: { cards: v => [v.querySelector('.out-btns'), thCard(v, /^Look/)] }, hideWork: ['card:#cn-del'],
+  extra: [{ id: 'proj', icon: 'cpresent', title: 'Project a concert', sub: 'Show a concert on the screen', run: () => showView('cpresent'), when: () => edHas('cpresent') }],
+  howto: [['Create new concert', 'Tap <b>Create new concert</b>. A window opens for the details – the title, date, time and venue. Tap <b>Create</b>.'], ['Plan the running order', 'Add the phases and the items in each phase: songs, choirs, welcome, prayer, speeches, the interval and the vote of thanks.'], ['Export', 'Tap <b>Export</b> to choose the look and make the booklet, the A4 programme, the score booklet for the musicians and other outputs – each with a preview.'], ['Project it', 'On <b>Concert Projection</b>, choose the concert and press <b>Present</b>.']],
+};
+TH_DEF.flyers = {
+  kind: 'maker', title: 'Flyers', noun: 'flyer', plural: 'flyers', icon: 'flyers', intro: 'Flyers, posters and notices for concerts, services and rehearsals – as a picture for WhatsApp or a PDF to print.',
+  items: () => S.flyers || [], getSel: () => FLY.sel, setSel: id => FLY.sel = id, key: 'flyers',
+  label: x => x.headline || 'Flyer', sub: x => [x.headline2, fmtDate(x.date)].filter(Boolean).join(' · '),
+  createRun: () => flyGallery(), createLabel: 'Choose a template, then change the words and pictures',
+  exp: { cards: v => { const p = v.querySelector('#fl-prev'); return [p && p.closest('.card')]; }, keepInWork: true }, hideWork: ['#fl-dup', '#fl-del'],
+  howto: [['Create new flyer', 'Tap <b>Create new flyer</b> and choose a template for the type of event and the occasion.'], ['Change the words and pictures', 'Change the headline, date, time, venue and the other words; add a logo or picture. The preview changes as you type.'], ['Export', 'Tap <b>Export</b> to see the finished flyer and save it as a picture (for WhatsApp) or a PDF (to print), in the size you choose.']],
+};
+TH_DEF.tickets = {
+  kind: 'maker', title: 'Tickets', noun: 'event', plural: 'events', icon: 'tickets', intro: 'Numbered tickets with QR codes for concerts and events, printing, and checking people in at the door.',
+  items: () => S.events || [], getSel: () => TK.sel, setSel: id => TK.sel = id, key: 'events', leave: () => { try { if (typeof stopScan === 'function') stopScan(); } catch (e) { } },
+  label: x => x.name || x.title || 'Event', sub: x => [fmtDate(x.date) || 'No date', x.venue].filter(Boolean).join(' · '),
+  newBtn: '#tk-new', details: v => thCard(v, /^Event$/), sum: x => [fmtDate(x.date) || 'No date', x.time ? fmtTime(x.time) : '', x.venue].filter(Boolean).join(' · '),
+  exp: { run: () => { TK.tab = 'print'; renderTickets(); }, label: 'Print tickets', small: 'Print, check at the door, ticket list' },
+  howto: [['Create new event', 'Tap <b>Create new event</b> and fill in the name, date, time and venue.'], ['Ticket types and look', 'Add the ticket types (e.g. Adult, Child, VIP) with prices and how many, then press <b>Make tickets</b>. Change the ticket look if you like.'], ['Print', 'Tap <b>Print tickets</b> to print them with their numbers and QR codes.'], ['At the door', 'Use <b>Check at the door</b> to scan the QR codes with the camera; the ticket list shows who has come in.']],
+};
+TH_DEF.apparel = {
+  kind: 'maker', title: 'T-shirts & Caps', noun: 'design', plural: 'designs', icon: 'apparel', intro: 'Design choir T-shirts, caps and other items, see a mock-up, and collect the orders with sizes.',
+  items: () => S.apparel || [], getSel: () => AP.sel, setSel: id => { AP.sel = id; AP.view = 'front'; AP.layer = null; }, key: 'apparel',
+  label: x => x.name || 'Design', sub: x => [(AP_ITEMS[x.item] || {}).name || x.item, (x.orders || []).length ? x.orders.length + ' orders' : ''].filter(Boolean).join(' · '),
+  createChoose: () => Object.entries(AP_ITEMS).map(([k, it]) => [k, it.name || k]), createDo: k => { const x = newApparel(k); S.apparel.push(x); AP.sel = x.id; AP.view = 'front'; AP.layer = null; save('apparel'); return x; },
+  exp: { cards: v => { const m = v.querySelector('#ap-mock'); return [m && m.closest('.card')]; }, keepInWork: true }, hideWork: ['#ap-dup', '#ap-del'],
+  howto: [['Create new design', 'Tap <b>Create new design</b> and choose the item: T-shirt, cap and so on.'], ['Design it', 'Choose the colour, then add text, the church logo, pictures or a badge on the front and back. Drag to move, use the handles to resize.'], ['Orders', 'Add each member’s order with the size and number, or import a list. Export the list for the supplier.'], ['Export', 'Tap <b>Export</b> for the mock-up picture and the print-ready artwork.']],
+};
+TH_DEF.lyricbooks = {
+  kind: 'maker', title: 'Lyric Booklets', noun: 'booklet', plural: 'booklets', icon: 'lyricbooks', intro: 'Booklets with the words of hymns in two columns – in English or local languages – to print and fold.',
+  items: () => S.lyricbooks || [], getSel: () => LB.sel, setSel: id => LB.sel = id, key: 'lyricbooks',
+  label: x => x.title || 'Booklet', sub: x => `${(x.items || []).length} hymns · ${x.format === 'a5' ? 'A5 folded' : 'A4'}`,
+  newBtn: '#lb-new', details: v => thCard(v, /^Booklet$/), sum: x => [x.subtitle, x.cong, x.year].filter(Boolean).join(' · '),
+  exp: { cards: v => [v.querySelector('.out-btns')] }, hideWork: ['card:#lb-del'],
+  howto: [['Create new booklet', 'Tap <b>Create new booklet</b> and fill in the title, subtitle, congregation and year, and choose A5 folded or A4.'], ['Add the hymns', 'Search for hymns by number, title or words and add them; choose the language for each.'], ['Export', 'Tap <b>Export</b> to preview the booklet and download it as a PDF or Word file.']],
+};
+TH_DEF.workshops = {
+  kind: 'maker', title: 'Workshops', noun: 'workshop', plural: 'workshops', icon: 'workshops', intro: 'Plan music workshops with a timetable, lessons, your own slides and a register – and present them.',
+  items: () => S.workshops || [], getSel: () => WS.sel, setSel: id => { WS.sel = id; WS.tab = 'programmes'; }, key: 'workshops',
+  label: x => x.title || 'Workshop', sub: x => [fmtDate(x.date) || 'No date', x.venue].filter(Boolean).join(' · '),
+  pre: () => { WS.tab = 'programmes'; }, newBtn: '#wk-new', details: v => thCard(v, /^Details$/), sum: x => [fmtDate(x.date) || 'No date', x.venue, x.facilitator].filter(Boolean).join(' · '),
+  exp: { cards: v => [v.querySelector('.out-btns')] }, hideWork: ['#wk-del', 'card:#ws-school-go'], hideTop: v => { const b = v.querySelector('[data-wt]'); return b && b.closest('.card'); },
+  extra: [{ id: 'lessons', icon: 'school', title: 'Lessons and tools', sub: 'Ready lessons, quizzes and music tools to teach with', run: () => thPage('workshops', 'lessons') }],
+  pageRun: { lessons: () => { WS.tab = 'lessons'; } },
+  howto: [['Create new workshop', 'Tap <b>Create new workshop</b> and fill in the title, date, venue, facilitator and who it is for.'], ['Timetable and slides', 'Plan the sessions with times and lessons, and add your own slides (PDF, PowerPoint or pictures).'], ['Participants', 'Register the participants with their voice parts and mark who is present.'], ['Export', 'Tap <b>Export</b> to present the workshop, or download the outline (PDF or Word), the slides, the register or certificates.']],
+};
+/* ---------- tabs made of sections ---------- */
+TH_DEF.choir = {
+  kind: 'sections', title: 'Choir', icon: 'choir', intro: 'Everything for the choir: rehearsals, members, attendance, practice audio, the duty roster, inventory and messages.',
+  btns: '[data-ct]', bkey: 'ct', leave: () => { CH.tab = null; }, ext: () => !!CH.tab, startPre: () => { if (!CH.tab) CH.tab = 'planner'; }, startPost: () => { CH.tab = null; },
+  ico: { planner: 'calendar', members: 'choir', report: 'newsletter', practice: 'practice', roster: 'roster', inventory: 'library', messages: 'newsletter' },
+  subs: { planner: () => { const n = (S.rehearsals || []).filter(e => e.date >= todayIso()).sort((a, b) => a.date.localeCompare(b.date))[0]; return n ? 'Next: ' + fmtDate(n.date) : 'Plan rehearsals on a calendar'; }, members: () => `${(S.members || []).filter(m => m.active !== false).length} members`, report: () => 'Who came, and how often', practice: () => 'Voice-part audio to send', roster: () => 'Who does what, and when', inventory: () => 'Robes, books, instruments', messages: () => 'WhatsApp messages to the choir' },
+};
+if (typeof CH !== 'undefined') CH.tab = null;
+TH_DEF.vstudio = {
+  kind: 'sections', title: 'Video desk', icon: 'vstudio', intro: 'Live video for services and concerts: cameras, hymn words, recording and streaming.',
+  btns: '.vs-tabs [data-t]', bkey: 't', ext: () => false,
+  ico: { desk: 'vstudio', cam: 'astudio', edit: 'flyers', recs: 'player', look: 'palette' },
+  subs: { desk: () => 'Cameras, scenes, hymn words, record and go live', cam: () => 'Use this phone as a camera for the desk', edit: () => 'Trim, join, titles, words, music', recs: () => 'Play, save, share and edit', look: () => 'Themes, logo, countdown, pictures' },
+};
+TH_DEF.cong = {
+  kind: 'sections', title: 'Congregation', icon: 'cong', intro: 'Members, sections, attendance, pastoral visits, the sick and needy, offerings, the newsletter and reports.',
+  btns: '[data-cgt]', bkey: 'cgt', ext: () => false,
+  ico: { members: 'choir', sections: 'picker', attendance: 'check', visits: 'home', needs: 'help', offerings: 'tickets', newsletter: 'newsletter', reports: 'programs', users: 'settings' },
+  extraStart: [{ id: 'signout', icon: 'key', title: 'Sign out', sub: () => CG.user ? 'Signed in as ' + (CG.user.name || CG.user.email || '') : '', run: () => { CG.user = null; try { clearInterval(CG.timer); } catch (e) { } renderCong(); } }],
+};
+TH_DEF.settings = { kind: 'settings', title: 'Settings', icon: 'settings' };
+/* ---------- tools ---------- */
+TH_DEF.present = {
+  kind: 'tool', title: 'Projection', icon: 'present', intro: 'Show the hymns of a programme on the projector or a TV, with the words the congregation sings.',
+  acts: [
+    { id: 'show', icon: 'present', title: 'Present a programme', sub: 'Choose a programme and show it', go: v => { const s = v.querySelector('#pr-prog'); if (s) s.focus(); } },
+    { id: 'file', icon: 'programs', title: 'Open a programme file', sub: 'A file from the Music Hub or Programme Studio, a PDF, PowerPoint or Word', go: v => { const b = v.querySelector('#pr-imp'); if (b) b.click(); } },
+    { id: 'media', icon: 'vstudio', title: 'Videos and music', sub: 'Play a video or audio on the projector', go: v => thScroll(v, '#md-wrap') },
+    { id: 'look', icon: 'palette', title: 'Slide look', sub: 'Fonts, colours and backgrounds of the slides', go: v => thScroll(v, '#sv-look') },
+    { id: 'info', icon: 'newsletter', title: 'Service information slides', sub: 'Notices and information before the service', go: v => thScroll(v, '#info-ed') },
+  ],
+  howto: [['Choose the programme', 'Tap <b>Present a programme</b> and choose it from the list (or open a programme file someone sent you).'], ['Present', 'Press <b>Present on this screen</b> on a smart board or TV, or <b>Open projector window</b> when a projector is connected as a second screen.'], ['During the service', 'Use → and ← (or a clicker) to move, the number keys for the hymn the officiant announces, B for a black screen and H to hold.']],
+};
+TH_DEF.cpresent = {
+  kind: 'tool', title: 'Concert Projection', icon: 'cpresent', intro: 'Show a concert on the screen: phase titles, song titles, the congregation’s words and what comes next.',
+  acts: [
+    { id: 'show', icon: 'cpresent', title: 'Present a concert', sub: 'Choose a concert and show it', go: v => { const s = v.querySelector('#cp-c'); if (s) s.focus(); } },
+    { id: 'look', icon: 'palette', title: 'Slide look', sub: 'Fonts, colours and backgrounds', go: v => thScroll(v, '#cp-look') },
+    { id: 'media', icon: 'vstudio', title: 'Videos and music', sub: 'Play a video or audio during the concert', go: v => thScroll(v, '#md-wrap') },
+    { id: 'info', icon: 'newsletter', title: 'Information slides', sub: 'Notices before and during the concert', go: v => thScroll(v, '#info-ed') },
+  ],
+  howto: [['Choose the concert', 'Tap <b>Present a concert</b> and choose it (make it first on the Concerts tab, or open a concert file).'], ['Present', 'Press <b>Present on this screen</b>, or <b>Open projector window</b> with a projector as a second screen.'], ['During the concert', '→ and ← move, B black, H hold, Esc ends. “＋ Hymn” adds a special request.']],
+};
+TH_DEF.picker = {
+  kind: 'tool', title: 'Slide Picker', icon: 'picker', intro: 'Take pages from a hymn-book PDF, a PowerPoint saved as PDF or photos, and send them to a hymn, a service, a workshop or the picture library.',
+  ext: () => typeof PK !== 'undefined' && PK.pages.length > 0,
+  acts: [
+    { id: 'pdf', icon: 'programs', title: 'Open a PDF', sub: 'A hymn book, or a PowerPoint saved as PDF', go: v => { const i = v.querySelector('#pk-pdf'); if (i) i.click(); } },
+    { id: 'img', icon: 'flyers', title: 'Add pictures', sub: 'Photos or slides saved as pictures', go: v => { const i = v.querySelector('#pk-img'); if (i) i.click(); } },
+    { id: 'lib', icon: 'library', title: 'Picture library', sub: 'Pictures you kept for later', go: () => { } },
+  ],
+  howto: [['Open pages', 'Tap <b>Open a PDF</b> or <b>Add pictures</b>.'], ['Tick the pages', 'Tick the pages you want – hold Shift to tick a range.'], ['Send them', 'Send the ticked pages to a hymn, a workshop, a service programme or the picture library.']],
+};
+const thScroll = (v, sel) => setTimeout(() => { const e = v.querySelector(sel); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+
+/* ---------- start pages, lists, how-to ---------- */
+function thHeadHTML(back, title, extra) { return `<div class="pg-head"><button type="button" class="btn small" id="th-up">← ${esc(back)}</button><h2>${esc(title)}</h2>${extra || ''}</div>`; }
+function thStart(view) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); const acts = [];
+  if (D.kind === 'maker') {
+    acts.push({ id: 'create', icon: D.icon, title: `Create new ${D.noun}`, sub: D.createLabel || 'Fill in the details, then build it', main: true });
+    if (D.ready) acts.push({ id: 'ready', icon: 'cpresent', title: `Ready-made ${D.plural}`, sub: 'Start from a ready design' });
+    const n = D.items().length; acts.push({ id: 'list', icon: 'library', title: `My ${D.plural}`, sub: n ? `${n} saved – open, change, copy or delete` : `No ${D.plural} yet` });
+    (D.extra || []).filter(x => !x.when || x.when()).forEach(x => acts.push(x));
+    acts.push({ id: 'howto', icon: 'help', title: `How to make a ${D.noun}`, sub: 'Steps, and a guided tour' });
+  } else if (D.kind === 'tool') { D.acts.forEach(x => acts.push(x)); acts.push({ id: 'howto', icon: 'help', title: `How to use ${D.title}`, sub: 'Steps, and a guided tour' }); }
+  else { acts.push(...D._secs); (D.extraStart || []).forEach(x => acts.push(x)); }
+  const html = `<div class="pg-wrap th-start"><div class="card pg-home"><h2>${esc(D.title)}</h2>${D.intro ? `<p class="muted small" style="margin:0 0 14px">${D.intro}</p>` : ''}
+    <div class="pg-acts">${acts.map((a, i) => `<button type="button" class="pg-act ${a.main || (i === 0 && D.kind !== 'maker') ? 'pg-act1' : ''}" data-tha="${esc(a.id)}"><span class="pg-ai">${thIco(a.icon || D.icon)}</span><span><b>${esc(a.title)}</b>${a.sub ? `<small>${esc(typeof a.sub === 'function' ? a.sub() : a.sub)}</small>` : ''}</span></button>`).join('')}</div></div></div>`;
+  v.innerHTML = html; v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  $$('[data-tha]', v).forEach(b => b.onclick = () => thAct(view, b.dataset.tha, acts.find(a => a.id === b.dataset.tha)));
+}
+function thAct(view, id, a) {
+  const D = TH_DEF[view];
+  if (id === 'list') return thGo(view, 'list');
+  if (id === 'howto') return thGo(view, 'howto');
+  if (id === 'create') return thCreate(view);
+  if (id === 'ready' && D.ready) return D.ready();
+  if (a && a.run) return a.run();
+  if (D.kind === 'tool') return thPage(view, id);
+  if (D.kind === 'sections' || D.kind === 'settings') return thPage(view, id);
+}
+function thGo(view, screen, extra) { Object.assign(thSt(view), { screen }, extra || {}); thRender(view); window.scrollTo(0, 0); }
+function thPage(view, key) { thGo(view, 'page', { key, go: true }); }
+function thList(view) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); const st = thSt(view); const q = (st.q || '').toLowerCase();
+  const list = D.items().slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0)).filter(x => !q || (D.label(x) + ' ' + D.sub(x)).toLowerCase().includes(q));
+  v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  v.innerHTML = `<div class="pg-wrap"><div class="card">${thHeadHTML(D.title, 'My ' + D.plural, `<button type="button" class="btn small primary" id="th-new">+ New</button>`)}
+    ${D.items().length > 5 ? `<input type="search" id="th-q" placeholder="Search" value="${esc(st.q || '')}" style="margin:4px 0 10px">` : ''}
+    <div class="prog-list pg-list">${list.map(x => `<div class="p" data-thid="${esc(x.id)}"><div class="pg-li"><b>${esc(D.label(x))}</b><span class="small muted">${esc(D.sub(x))}</span></div><button type="button" class="btn small ghost pg-more" data-thmore="${esc(x.id)}" aria-label="More">⋯</button></div>`).join('') || `<p class="muted small">${q ? 'Nothing matches.' : `No ${D.plural} yet. Tap + New.`}</p>`}</div></div></div>`;
+  $('#th-up', v).onclick = () => thGo(view, 'start'); $('#th-new', v).onclick = () => thCreate(view);
+  const qi = $('#th-q', v); if (qi) qi.oninput = () => { st.q = qi.value; const p = qi.selectionStart; thList(view); const n = $('#th-q', v); n.focus(); n.setSelectionRange(p, p); };
+  $$('[data-thid]', v).forEach(el => el.onclick = e => { if (e.target.closest('.pg-more')) return; thOpenItem(view, el.dataset.thid); });
+  $$('[data-thmore]', v).forEach(b => b.onclick = () => thMore(view, D.items().find(x => x.id === b.dataset.thmore)));
+}
+function thOpenItem(view, id) { const D = TH_DEF[view]; D.setSel(id); thGo(view, 'work'); }
+function thMore(view, x) {
+  const D = TH_DEF[view]; if (!x) return;
+  openModal(`<h3 style="margin-top:0">${esc(D.label(x))}</h3><div class="pg-menu"><button type="button" class="btn" id="tm-open">Open</button><button type="button" class="btn" id="tm-dup">Duplicate</button><button type="button" class="btn danger" id="tm-del">Delete</button><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+  $('#tm-open').onclick = () => { closeModal(); thOpenItem(view, x.id); };
+  $('#tm-dup').onclick = () => { const c = { ...clone(x), id: uid(), created: Date.now() }; ['title', 'headline', 'name'].forEach(k => { if (typeof c[k] === 'string' && x[k] === D.label(x)) c[k] += ' (copy)'; }); if (Array.isArray(c.orders)) c.orders = []; D.items().push(c); save(D.key); closeModal(); toast('Copied'); thOpenItem(view, c.id); };
+  $('#tm-del').onclick = () => { if (!confirm('Delete ' + D.label(x) + '?')) return; const arr = D.items(); const i = arr.indexOf(x); if (i >= 0) arr.splice(i, 1); if (D.getSel() === x.id) D.setSel(null); save(D.key); closeModal(); toast('Deleted'); thGo(view, 'list'); };
+}
+function thCreate(view) {
+  const D = TH_DEF[view];
+  if (D.createRun) { thSt(view).expectNew = D.getSel(); return D.createRun(); }
+  if (D.createChoose) {
+    openModal(`<h2 style="margin-top:0">Create new ${esc(D.noun)}</h2><p class="small muted">What would you like to make?</p><div class="pg-menu">${D.createChoose().map(([k, n]) => `<button type="button" class="btn" data-thc="${esc(k)}">${esc(n)}</button>`).join('')}<button type="button" class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+    $$('[data-thc]').forEach(b => b.onclick = () => { closeModal(); D.createDo(b.dataset.thc); thGo(view, 'work'); });
+    return;
+  }
+  // use the tab's own "+ New" button, then open the details pop-up (Cancel removes the new item again)
+  if (D.pre) D.pre(); thSt(view).screen = 'work'; thSt(view).creating = true; D.setSel(null);
+  const orig = TH.orig[view]; orig();
+  const b = $('#view-' + view).querySelector(D.newBtn); if (b) b.click();
+  thSt(view).creating = false; const x = D.items().find(i => i.id === D.getSel());
+  if (!x) { thGo(view, 'start'); return; }
+  thDecorate(view); window.scrollTo(0, 0);
+  if (D.details) { TH.popNewFlag = true; thPopOpen(view, x.id); } else toast(`New ${D.noun} made`);
+}
+function thHowto(view) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  v.innerHTML = `<div class="pg-wrap"><div class="card">${thHeadHTML(D.title, D.kind === 'maker' ? `How to make a ${D.noun}` : `How to use ${D.title}`, '<button type="button" class="btn small primary" id="th-tour">Show me</button>')}
+    <ol class="pg-steps">${(D.howto || []).map(([t, b]) => `<li><div><b>${t}</b><p>${b}</p></div></li>`).join('')}</ol>
+    <div class="btns" style="margin-top:12px">${D.kind === 'maker' ? `<button type="button" class="btn primary" id="th-new">Create new ${esc(D.noun)}</button>` : `<button type="button" class="btn primary" id="th-begin">Start</button>`}<button type="button" class="btn" id="th-tour2">Show me in the app</button></div></div></div>`;
+  $('#th-up', v).onclick = () => thGo(view, 'start');
+  const n = $('#th-new', v); if (n) n.onclick = () => thCreate(view);
+  const s = $('#th-begin', v); if (s) s.onclick = () => thGo(view, 'start');
+  $('#th-tour', v).onclick = $('#th-tour2', v).onclick = () => thTour(view);
+}
+function thTour(view) {
+  const D = TH_DEF[view]; const to = (scr) => () => { if (CUR_VIEW !== view) showView(view); if (scr === 'start') return thGo(view, 'start'); const x = D.items && D.items().slice().sort((a, b) => (b.created || 0) - (a.created || 0))[0]; if (!x) return; D.setSel(x.id); thGo(view, scr); };
+  const steps = D.kind === 'maker' ? [
+    [view, '[data-tha=create]', `Tap <b>Create new ${D.noun}</b> to start.`, to('start')],
+    [view, '[data-tha=list]', `Your ${D.plural} are kept here.`, to('start')],
+    ...(D.details ? [[view, '#th-det', 'In a ' + D.noun + ', <b>Details</b> opens the window with its details.', to('work')]] : []),
+    [view, '.th-main', 'Build it here.', to('work')],
+    ...(D.exp ? [[view, '#th-exp', 'When it is ready, tap <b>' + (D.exp.label || 'Export') + '</b>.', to('work')]] : []),
+    ...(D.exp && D.exp.cards ? [[view, '.th-expc', '…and print, save or share it here – each with a preview.', to('export')]] : []),
+  ] : (D._secs || D.acts || []).map(a => [view, `[data-tha="${a.id}"]`, `<b>${esc(a.title)}</b>${a.sub ? ' – ' + esc(typeof a.sub === 'function' ? a.sub() : a.sub) : ''}`, to('start')]);
+  startTour(steps);
+}
+
+/* ---------- decorating the tab's own pages ---------- */
+const thHide = el => { if (el) el.classList.add('th-hide'); };
+function thDecorate(view) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); const st = thSt(view); if (!v) return;
+  if (st.screen === 'start' || st.screen === 'list' || st.screen === 'howto') return;
+  TH.deco = true;
+  try {
+    v.classList.add('th-on'); v.classList.toggle('th-exp', st.screen === 'export');
+    let title = D.title, back = D.title, extra = '';
+    if (D.kind === 'maker' && st.screen !== 'page') {
+      const x = D.items().find(i => i.id === D.getSel()); if (!x) return;
+      const sp = v.querySelector('.split'); const lc = sp && sp.querySelector(':scope > div:first-child > .card:first-child'); if (lc && (lc.querySelector('.prog-list') || lc.querySelector(D.newBtn || '#__'))) thHide(lc);
+      if (D.hideTop) thHide(D.hideTop(v));
+      (D.hideWork || []).forEach(s => { const card = s.startsWith('card:'); const el = v.querySelector(card ? s.slice(5) : s); if (el) thHide(card ? el.closest('.card') : el); });
+      const det = D.details && D.details(v); if (det && TH.pop !== det) { thHide(det); det.classList.add('th-det-card'); }
+      const ecs = (D.exp && D.exp.cards ? D.exp.cards(v) : []).filter(Boolean); ecs.forEach(c => c.classList.add('th-expc'));
+      $$('.split', v).forEach(sp2 => { const l = sp2.querySelector(':scope > div:first-child'); if (l && sp2.parentElement && (sp2.parentElement === v || sp2.parentElement.id === 'ws-body')) sp2.classList.toggle('th-solo', ![...l.children].some(c => !c.classList.contains('th-hide'))); });
+      const main = [...v.querySelectorAll('.split .card')].find(c => !c.classList.contains('th-hide') && !c.classList.contains('th-expc')); if (main) main.classList.add('th-main');
+      if (st.screen === 'export') { [...v.querySelectorAll('.card')].forEach(c => { if (!c.classList.contains('th-expc') && !c.closest('.th-expc') && !c.classList.contains('th-bar')) thHide(c); }); }
+      else if (!(D.exp && D.exp.keepInWork)) ecs.forEach(thHide);
+      $$('.split', v).forEach(sp2 => { const l = sp2.querySelector(':scope > div:first-child'); if (l && (sp2.parentElement === v || sp2.parentElement.id === 'ws-body')) sp2.classList.toggle('th-solo', ![...l.children].some(c => !c.classList.contains('th-hide'))); });
+      title = st.screen === 'export' ? (D.exp.label || 'Export') : D.label(x); back = st.screen === 'export' ? D.label(x) : 'My ' + D.plural;
+      extra = st.screen === 'export' ? '' : '<button type="button" class="btn small ghost pg-more" id="th-dots" aria-label="More">⋯</button>';
+      let bar = v.querySelector(':scope > .th-bar');
+      const sum = D.sum ? D.sum(x) : '';
+      const html = `${thHeadHTML(back, title, extra)}${st.screen !== 'export' && det ? `<button type="button" class="pg-sd" id="th-det"><span class="pg-ai">${thIco('calendar', 24)}</span><span><b>Details</b><small>${esc(sum)}</small></span><span class="pg-go">›</span></button>` : ''}`;
+      if (!bar) { bar = document.createElement('div'); bar.className = 'card th-bar'; v.prepend(bar); }
+      if (bar.dataset.h !== html) { bar.innerHTML = html; bar.dataset.h = html; }
+      $('#th-up', bar).onclick = () => st.screen === 'export' ? thGo(view, 'work') : thGo(view, 'list');
+      const dd = $('#th-dots', bar); if (dd) dd.onclick = () => thMore(view, x);
+      const db = $('#th-det', bar); if (db) db.onclick = () => thPopOpen(view, x.id);
+      let ex = v.querySelector(':scope > .th-exp-btn');
+      if (D.exp && st.screen === 'work') {
+        if (!ex) { ex = document.createElement('button'); ex.type = 'button'; ex.className = 'btn primary pg-exp th-exp-btn'; ex.id = 'th-exp'; ex.innerHTML = `<span>${esc(D.exp.label || 'Export')}</span><small>${esc(D.exp.small || 'Print, save and share – with previews')}</small><span class="pg-go">›</span>`; v.appendChild(ex); }
+        ex.onclick = () => { if (D.exp.run) { D.exp.run(); } else thGo(view, 'export'); };
+      } else if (ex) ex.remove();
+    } else {
+      // a section or a tool page: hide the old row of tabs, put ← Back on top
+      if (D.btns) { const b = v.querySelector(D.btns); const row = b && (b.closest('.card') || b.parentElement); if (row && !row.classList.contains('th-bar')) thHide(row); }
+      const a = (D._secs || D.acts || []).find(s => s.id === st.key) || (D.pageTitle && D.pageTitle(st.key));
+      title = a ? a.title : D.title;
+      let bar = v.querySelector(':scope > .th-bar'); const html = thHeadHTML(D.title, title);
+      if (!bar) { bar = document.createElement('div'); bar.className = 'card th-bar'; v.prepend(bar); }
+      if (bar.dataset.h !== html) { bar.innerHTML = html; bar.dataset.h = html; }
+      $('#th-up', bar).onclick = () => thGo(view, 'start');
+    }
+  } finally { TH.deco = false; }
+}
+/* the details card as a pop-up (it keeps all its own fields and saving) */
+function thPopOpen(view, id) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); const det = D.details && D.details(v); if (!det) return;
+  const isNew = !!TH.popNewFlag; TH.popNewFlag = false; thPopClose(true); TH.pop = det; TH.popView = view; TH.popId = id; TH.popIsNew = isNew;
+  det.classList.remove('th-hide'); det.classList.add('th-pop');
+  const f = document.createElement('div'); f.className = 'btns th-popf'; f.innerHTML = isNew ? `<button type="button" class="btn primary" id="thp-ok">Create</button><button type="button" class="btn" id="thp-x">Cancel</button>` : `<button type="button" class="btn primary" id="thp-ok">Done</button>`;
+  det.appendChild(f);
+  let sh = document.getElementById('th-shade'); if (!sh) { sh = document.createElement('div'); sh.id = 'th-shade'; document.body.appendChild(sh); }
+  sh.onclick = () => thPopClose(); $('#thp-ok', f).onclick = () => thPopClose();
+  const x = $('#thp-x', f); if (x) x.onclick = () => { const arr = D.items(); const i = arr.findIndex(o => o.id === id); if (i >= 0) arr.splice(i, 1); D.setSel(null); save(D.key); thPopClose(true); thGo(view, 'start'); };
+  const first = det.querySelector('input,select,textarea'); if (first && innerWidth > 700) setTimeout(() => first.focus(), 50);
+}
+function thPopClose(silent) {
+  const det = TH.pop; const sh = document.getElementById('th-shade'); if (sh) sh.remove(); if (!det) return;
+  TH.pop = null; det.classList.remove('th-pop'); $$('.th-popf', det).forEach(x => x.remove());
+  const view = TH.popView; if (!silent && view) { const was = TH.popIsNew; if (TH.orig[view]) { thRender(view); } if (was) toast('Made – now build it'); }
+}
+TH.orig = {};
+function thRender(view) {
+  const D = TH_DEF[view]; const st = thSt(view); const v = $('#view-' + view); if (!v || !TH.orig[view]) return;
+  if (D.kind === 'sections' || D.kind === 'settings' || D.kind === 'tool') return thRenderOther(view);
+  if (st.screen === 'start') return thStart(view);
+  if (st.screen === 'list') return thList(view);
+  if (st.screen === 'howto') return thHowto(view);
+  if (!D.items().find(i => i.id === D.getSel())) { if (st.screen === 'work' || st.screen === 'export') { st.screen = 'start'; return thStart(view); } }
+  if (D.pre) D.pre();
+  v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  const r = TH.orig[view](); thDecorate(view); return r;
+}
+function thRenderOther(view) {
+  const D = TH_DEF[view]; const st = thSt(view); const v = $('#view-' + view);
+  v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  if (st.screen === 'howto') return thHowto(view);
+  if (D.kind === 'tool') {
+    if (st.screen === 'start') return thStart(view);
+    const r = TH.orig[view](); thDecorate(view);
+    const a = D.acts.find(x => x.id === st.key); if (a && a.go && st.go) { st.go = false; a.go(v); }
+    return r;
+  }
+  if (D.kind === 'settings') return thSettings(view);
+  // sections: draw the tab's own page, read its tabs, then show the start page or the chosen part (the page may draw itself a moment later)
+  const later = (r, fn) => (r && typeof r.then === 'function') ? r.then(fn) : fn();
+  if (st.screen === 'start') {
+    if (D.startPre) D.startPre(); let r; try { r = TH.orig[view](); } finally { if (D.startPost) D.startPost(); }
+    return later(r, () => {
+      if (thSt(view).screen !== 'start' || CUR_VIEW !== view) return;
+      const bs = [...v.querySelectorAll(D.btns)]; if (!bs.length) return;   // e.g. the Congregation sign-in
+      D._secs = bs.map(b => { const k = b.dataset[D.bkey]; const t = b.textContent.replace(/^[^\p{L}\p{N}(]+/u, '').trim(); return { id: k, title: t, icon: (D.ico || {})[k] || D.icon, sub: (D.subs || {})[k] }; });
+      thStart(view);
+    });
+  }
+  if (D.bkey === 'ct' && st.key) CH.tab = st.key;
+  const r = TH.orig[view]();
+  return later(r, () => {
+    const cur = v.querySelector(`${D.btns}[data-${D.bkey}="${st.key}"]`);
+    if (cur && !cur.classList.contains('on') && !cur.classList.contains('primary') && !st.clicked) { st.clicked = true; cur.click(); st.clicked = false; return; }
+    if (!D._secs) D._secs = [...v.querySelectorAll(D.btns)].map(b => ({ id: b.dataset[D.bkey], title: b.textContent.replace(/^[^\p{L}\p{N}(]+/u, '').trim() }));
+    thDecorate(view);
+  });
+}
+/* Settings: a grouped list like a phone; each group opens on its own page */
+function thSettings(view) {
+  const r = TH.orig[view](); thSetDeco(view); setTimeout(() => { if (CUR_VIEW === 'settings') thSetDeco(view); }, 450); return r;
+}
+function thSetDeco(view) {
+  const st = thSt(view); const v = $('#view-settings');
+  const folds = [...v.querySelectorAll('details.fold')]; if (!folds.length) return;
+  const name = d => ((d.querySelector('summary') || {}).textContent || '').replace(/^[+−\s]+/, '').trim();
+  const fa = $('#fold-all', v); if (fa) thHide(fa.parentElement);
+  $$('.th-setlist', v).forEach(x => x.remove());
+  if (st.screen === 'page') {
+    const d = folds[+st.key]; if (!d) { st.screen = 'start'; return thSetDeco(view); }
+    [...v.children].forEach(c => { if (c !== d && !c.contains(d) && !c.classList.contains('th-bar')) thHide(c); }); folds.forEach(f => { if (f !== d) thHide(f); });
+    d.open = true; d.classList.add('th-fold-page'); const s = d.querySelector('summary'); if (s) thHide(s);
+    let bar = v.querySelector(':scope > .th-bar'); if (!bar) { bar = document.createElement('div'); bar.className = 'card th-bar'; v.prepend(bar); }
+    bar.innerHTML = thHeadHTML('Settings', name(d)); $('#th-up', bar).onclick = () => thGo(view, 'start');
+    return;
+  }
+  folds.forEach(thHide);
+  const box = document.createElement('div'); box.className = 'card th-setlist';
+  box.innerHTML = `<h3 style="font-size:18px;margin:0 0 10px">All settings</h3><div class="th-rows">${folds.map((d, i) => `<button type="button" class="th-row" data-ths="${i}"><span>${esc(name(d))}</span><span class="pg-go">›</span></button>`).join('')}</div>`;
+  folds[0].parentNode.insertBefore(box, folds[0]);
+  $$('[data-ths]', box).forEach(b => b.onclick = () => thPage(view, b.dataset.ths));
+}
+
+/* ---------- hooking in ---------- */
+const TH_FN = { concerts: 'renderConcerts', flyers: 'renderFlyers', tickets: 'renderTickets', apparel: 'renderApparel', lyricbooks: 'renderLyricBooks', workshops: 'renderWorkshops', choir: 'renderChoir', vstudio: 'renderVStudio', cong: 'renderCong', settings: null, present: 'renderPresent', cpresent: 'renderCPresent', picker: 'renderPicker' };
+Object.entries(TH_FN).forEach(([view, fn]) => {
+  if (typeof edHas === 'function' && !edHas(view)) return;
+  if (view === 'settings') { const o = VIEWS.settings; TH.orig.settings = () => o(); VIEWS.settings = () => thRender('settings'); return; }
+  const o = window[fn]; if (typeof o !== 'function') return;
+  TH.orig[view] = function () { return o.apply(this, arguments); };
+  const w = function () { if (TH.inOrig) return o.apply(this, arguments); TH.inOrig = true; try { return thRender(view); } finally { TH.inOrig = false; } };
+  window[fn] = w; if (VIEWS[view]) VIEWS[view] = () => window[fn]();
+});
+// the original renders call each other (e.g. renderConcerts → drawConcert); while one runs, calls go straight through
+Object.keys(TH.orig).forEach(view => { const o = TH.orig[view]; TH.orig[view] = function () { const was = TH.inOrig; TH.inOrig = true; try { return o.apply(this, arguments); } finally { TH.inOrig = was; } }; });
+// pressing a tab starts at its start page; something opened from elsewhere (calendar, search, a link) opens directly; Back returns to where you were
+showView = (o => function (name) {
+  try {
+    const prev = typeof CUR_VIEW !== 'undefined' ? CUR_VIEW : '';
+    if (prev && prev !== name && TH_DEF[prev]) { const D = TH_DEF[prev]; thPopClose(true); TH.last = TH.last || {}; TH.last[prev] = { ...thSt(prev), sel: D.getSel ? D.getSel() : null }; if (D.kind === 'maker') D.setSel(null); if (D.leave) D.leave(); }
+    if (name !== prev && TH_DEF[name]) {
+      const D = TH_DEF[name]; const st = thSt(name); const back = typeof NAV !== 'undefined' && NAV.back;
+      if (back && TH.last && TH.last[name]) { const L = TH.last[name]; Object.assign(st, L); if (D.setSel && L.sel) D.setSel(L.sel); }
+      else if (D.kind === 'maker' && D.getSel()) st.screen = 'work';
+      else if (D.ext && D.ext()) { st.screen = 'page'; if (D.kind === 'sections') st.key = D.bkey === 'ct' ? CH.tab : st.key; }
+      else if (TH.force === name) st.screen = 'page';
+      else st.screen = 'start';
+      TH.force = null;
+    }
+  } catch (e) { console.warn(e); }
+  return o.apply(this, arguments);
+})(showView);
+// the maker's own list/new buttons (e.g. a flyer template picked) select a new item: show it
+new MutationObserver(muts => {
+  if (TH.deco) return; const v = document.querySelector('.view.active'); if (!v) return; const view = v.id.replace('view-', ''); const st = TH.st[view];
+  if (!TH_DEF[view] || !st || st.screen === 'start' || st.screen === 'list' || st.screen === 'howto') return;
+  if (muts.some(m => v.contains(m.target))) { clearTimeout(TH.dt); TH.dt = setTimeout(() => { const D = TH_DEF[view]; if (D.kind === 'maker' && st.screen !== 'page' && !D.items().find(i => i.id === D.getSel())) return; thDecorate(view); if (TH.pop && !TH.pop.isConnected) thPopClose(true); }, 30); }
+}).observe(document.getElementById('main') || document.querySelector('main') || document.body, { childList: true, subtree: true });
+// a flyer template chosen in the gallery: open the new flyer
+if (typeof flyGallery === 'function') { const og = flyGallery; flyGallery = function () { const r = og.apply(this, arguments); thSt('flyers').screen = 'work'; return r; }; }
+if (typeof NAV_INNER !== 'undefined') NAV_INNER.unshift('#th-up');
+navBack = (o => function () { if (TH.pop) { thPopClose(); return true; } return o.apply(this, arguments); })(navBack);
+if (window.NACAndroid) window.nacBack = navBack;
+// links into a part of Choir (the Music School courses, Home) open that part
+const thOpenChoir = tab => { CH.tab = tab; showView('choir'); };
+(() => { const s = document.createElement('style'); s.textContent = `
+.th-hide{display:none!important}
+.split.th-solo{grid-template-columns:1fr!important}.split.th-solo>div:first-child{display:none!important}
+.th-bar{margin-bottom:14px}.th-bar .pg-sd{margin-top:4px}
+.th-exp-btn{max-width:100%}
+.th-pop{position:fixed!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%);z-index:71;width:min(680px,94vw);max-height:88vh;overflow:auto;margin:0!important;box-shadow:0 20px 60px rgba(0,0,0,.3)!important;display:block!important}
+#th-shade{position:fixed;inset:0;background:rgba(8,12,20,.55);z-index:70}
+.th-popf{position:sticky;bottom:-14px;background:inherit;padding:10px 0 4px;margin-top:10px}
+.th-setlist .th-rows{display:flex;flex-direction:column;gap:6px}
+.th-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--line,#dde3ee);background:var(--card,#fff);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.th-row:hover{border-color:var(--nac,#1f4e9c)}
+html.cl .th-row{background:var(--c-sf2)!important;border:0!important}html.cl .th-row:hover{background:var(--c-sf3)!important}
+details.fold.th-fold-page{border:0!important;background:transparent!important}details.fold.th-fold-page>.fold-body{padding:0!important}
+@media(max-width:820px){.view.th-on>.split{grid-template-columns:1fr!important}}
+`; document.head.appendChild(s); })();
 </script>
 <script>/*!
 

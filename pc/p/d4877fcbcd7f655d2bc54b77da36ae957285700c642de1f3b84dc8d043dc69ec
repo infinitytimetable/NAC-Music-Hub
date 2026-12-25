@@ -2024,7 +2024,7 @@ const CH_CSS = `
 
 /* ===================== Home, Help & tour, Search everything, Night mode, Backup reminders ===================== */
 const TILES = [
-  ['📝', 'New service programme', 'Hymns for a divine service – booklet, A4, slides', () => { showView('programs'); setTimeout(() => $('#np-type') && $('#np-type').focus(), 50); }],
+  ['📝', 'New service programme', 'Hymns for a divine service – booklet, A4, slides', () => { showView('programs'); setTimeout(() => pgDetails(null), 50); }],
   ['★', 'Ready-made programme', 'Thanksgiving, Christmas, Easter, Pentecost', () => { showView('programs'); progTemplateDialog(); }],
   ['▶', 'Present on projector', 'Show the hymns on the screen', () => showView('present')],
   ['🔎', 'Find a hymn', 'By number, title or words', () => { showView('library'); setTimeout(() => $('#lib-q') && $('#lib-q').focus(), 50); }],
@@ -2071,8 +2071,8 @@ const HELP = [
     tour: [['home', '.tiles', 'These buttons take you straight to the most common jobs.'], ['home', '#tabs', 'Every part of the hub has a tab here.'], ['home', '#gsearch', 'Type here to find anything in the hub.'], ['home', '#nightbtn', 'Switch between day and night colours.']] },
   { id: 'programs', icon: '📝', title: 'Making a service programme', view: 'programs',
     pic: hSk(`${hBox(8, 24, 86, 88, '')}${hBox(14, 30, 74, 14, 'Service type', true)}${hBox(14, 48, 74, 14, '+ New')}${hBox(102, 24, 190, 18, 'A5 booklet · A4 · Present · Score', true)}${hBox(102, 46, 190, 24, 'Service details')}${hBox(102, 74, 190, 38, 'Hymns by segment')}${hNum(14, 30, 1)}${hNum(108, 26, 3)}${hNum(108, 78, 2)}`),
-    steps: ['On <b>Programs</b>, choose the service type and date, then tap <b>+ New</b>. Or tap <b>★ Ready-made programmes</b> for Thanksgiving, Christmas, Easter or Pentecost with hymns already chosen.', 'Fill in the service details: who conducts, the booklet design, back cover and seating plan.', 'Under <b>Hymns by segment</b>, type a hymn number, title or a few words of the song in each segment. Choose the language, the performer, and which verses are sung.', 'Use the buttons at the top for the <b>A5 folded booklet</b>, the one-page <b>A4 programme</b>, the <b>conductor’s copy</b>, the <b>score booklet</b> and the <b>slides</b>.', 'Every output can be downloaded as a PDF (and Word for booklets) or printed.'],
-    tour: [['programs', '#np-type', 'Choose the type of service here…'], ['programs', '#np-go', '…then tap New to make the programme.'], ['programs', '#np-tpl', 'Or start from a ready-made programme.'], ['programs', '.out-btns', 'When the hymns are in, make the booklet, A4 page, slides or score booklet here.']] },
+    steps: ['On <b>Programs</b>, tap <b>Create new programme</b>. Or tap <b>Ready-made programmes</b> for Thanksgiving, Christmas, Easter or Pentecost with hymns already chosen.', 'A window opens for the <b>service details</b>: choose the service type first, then the date, time, printed title, congregation and who conducts. Change them later with the <b>Service details</b> button.', 'Under <b>Hymns by segment</b>, type a hymn number, title or a few words of the song in each segment and pick it from the list.', 'Tap <b>Export</b> for the booklet options (design, notes page, back cover, minister’s photo, seating plan) and to make the A4 programme, A5 booklet, projector slides, conductor’s copy, score booklet, PowerPoint or WhatsApp copy – each with a preview.', 'Find all your programmes under <b>My programmes</b>; tap <b>⋯</b> on one to duplicate or delete it.'],
+    tour: [['programs', '[data-pga=new]', 'Tap Create new programme to start.', () => pgGo('home')], ['programs', '[data-pga=ready]', 'Or start from a ready-made programme.', () => pgGo('home')], ['programs', '[data-pga=list]', 'Your programmes are kept here.', () => pgGo('home')], ['programs', '[data-pga=howto]', 'Steps with pictures and a guided tour of a programme.', () => pgGo('home')]] },
   { id: 'library', icon: '🔎', title: 'Hymn Library', view: 'library',
     pic: hSk(`${hBox(8, 24, 100, 16, 'Search…', true)}${hBox(8, 44, 100, 68, 'list of hymns')}${hBox(116, 24, 176, 88, 'Title · book · languages · words · score sheet')}${hNum(14, 26, 1)}${hNum(122, 28, 2)}`),
     steps: ['Search by number (e.g. <i>124</i> or <i>CHC 10</i>), title or any words you remember.', 'Tap a hymn to see and correct its words. Add a translation with <b>+ Language</b> (Bemba, Chewa, Nyanja, Lozi…).', 'Leave a blank line between verses. Start a block with <b>Chorus</b> to make it the chorus.', 'Attach the music with <b>📎 Attach score sheet</b> (PDF or phone photos) so it appears in score booklets.', 'Add practice recordings for each voice part in the <b>Choir → Practice audio</b> tab.', 'Use <b>Books…</b> to add your own hymn book and paste many hymn titles at once.'],
@@ -2143,7 +2143,7 @@ function tourEnd() { $$('.tour-hl,.tour-tip').forEach(x => x.remove()); TOUR.ste
 function tourShow() {
   $$('.tour-hl,.tour-tip').forEach(x => x.remove());
   const st = TOUR.steps[TOUR.i]; if (!st) return tourEnd();
-  const [view, sel, text] = st; if (CUR_VIEW !== view && view) showView(view);
+  const [view, sel, text, pre] = st; if (CUR_VIEW !== view && view) showView(view); if (typeof pre === 'function') { try { pre(); } catch (e) { } }
   setTimeout(() => {
     const el = document.querySelector(sel); if (el) { let d = el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } }
     const tip = document.createElement('div'); tip.className = 'tour-tip';
@@ -4574,9 +4574,11 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.4.1';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🧭', 'Every tab works the same, simple way (3.4.1)', 'Like Programs, each tab now opens with a page of big buttons for its main jobs, and Back takes you back one step at a time. Concerts, Flyers, Tickets, T-shirts & Caps, Lyric Booklets and Workshops: Create new (the details in a pop-up window), My … (open, duplicate or delete), How to (steps and a Show me tour), and an Export button that opens the print, save and share options with their previews. Choir opens with a button for each part (Planner, Members, Attendance report, Practice audio, Duty roster, Inventory, Messages), and so do the Video desk and Congregation. Projection, Concert Projection and the Slide Picker open with their main jobs. Settings is a short list – Your app and Appearance at the top, then each group on its own page. The Viewing/Edit switch is gone from Concerts, Tickets and the Choir pages.'],
+  ['📝', 'Programs, step by step (3.4.1)', 'Programs now opens with four buttons: Create new programme, Ready-made programmes, My programmes and How to create a programme. Create new programme opens a window for the service details – the service type first, then the date, time, printed title, place and who conducts. The programme page then has a Service details button (to change them any time), the hymns by segment as before, and an Export button at the bottom. Export opens a page with the booklet options (design, notes page, back cover, minister’s photo, seating plan) and every output with its preview: A4 programme, A5 booklet, projector, conductor’s copy, score booklet, PowerPoint, WhatsApp copy, Send and Listen. My programmes lists everything you made; tap ⋯ to duplicate or delete. How to create a programme shows the steps with pictures and a Show me tour. The Back button goes back one step through these pages.'],
   ['✨', 'A new, clean look (3.4.0)', 'All the apps have a calmer, more professional look, on phones and computers: flat surfaces, drawn icons instead of emoji in the menus and headings, tidier text sizes, one slim bar at the top with the search, and a solid bar at the bottom that no longer covers the page. Buttons and highlights are in NAC blue. Dark or light now follows your phone or computer – or choose Light or Dark in Settings → Appearance; the moon button at the top still switches. Home is laid out like a music app: a greeting, six shortcuts, and rows you swipe sideways – recently played hymns, what is coming up (programmes, concerts, rehearsals) and your Music School courses – with all the tools below. In Music School each course box is filled with a picture of its instrument (or a coloured cover with the grade number), and the course description is now under Introduction when you open the course. The backup reminder and the trial notice are now at the top of Settings (a red dot on Menu tells you when one needs you). Prefer the old look? Settings → Appearance → Classic (or Other looks… in the phone app).'],
   ['↩', 'The Back button goes back one step (3.4.0)', 'The phone’s Back button – and the browser’s Back button on the website – now goes back the way you came, like other apps: it closes an open window or the menu first, then goes up inside a page (a lesson to its course to Music School, a playlist to the playlists, a chosen hymn to the list), then back to the page you were on before, and only then to Home. On Home, Back leaves the app as before.'],
   ['🎼', 'Music School: three new courses in the Music Hub (3.3.9)', 'Under Leading and organising there are three new courses. Conducting goes from beginner to advanced: posture, the beat patterns for every time signature in the hymn books (4/4, 3/4, 2/4, 2/2, 3/2, 4/2, 6/8, 6/4, 9/8, 12/8, 9/4, 12/4, 5/4 and 5/8, and hymns that change time), starting and stopping, upbeats, holds, cues, the left hand, hymn introductions and the Amen. It has a moving baton with a metronome, a tap-along tempo test, hymns from the book to conduct with the music and the score, and a camera check of your beat. Choir Preparation covers managing the choir, placing voices (with a microphone voice test that can save each singer’s range to the choir register), planning rehearsals, teaching and polishing hymns, concert etiquette and stage management. Event Management covers planning and running concerts and music events: the team, timeline, budget, venue and safety, programme and run sheet, publicity and tickets, the day itself and the review. Both have planners you can fill in, save, print and send on WhatsApp, real-life situations with suggested answers, and buttons that open the app’s own tools.'],
@@ -5080,13 +5082,13 @@ function vfWrap(name, sel, keyFn, keep) {
   const orig = window[name]; if (typeof orig !== 'function') return;
   window[name] = function (...a) { const r = orig.apply(this, a); const go = () => { try { viewFirst($(sel), keyFn(...a), () => window[name](...a), keep); } catch (e) { console.warn('view-first', e); } }; if (r && r.then) r.then(go); else go(); return r; };
 }
-vfWrap('drawConcert', '#cn-ed', c => 'cn:' + (c && c.id));
-vfWrap('tkSetup', '#tk-tab', E => 'tk:' + (E && E.code));
-vfWrap('drawMembers', '#ch-body', () => 'cm', '#cm-q,#cm-g');
-vfWrap('drawRoster', '#ch-body', () => 'ro', '#ro-all');
-vfWrap('drawInventory', '#ch-body', () => 'iv');
-vfWrap('drawEvent', '#pl-ev', () => 'ev:' + CH.ev, '#ev-q');
-vfWrap('drawProgEditor', '#pg-editor', () => 'pg:' + ((typeof curProg === 'function' && curProg()) || {}).id);
+// 3.4.1: no Viewing/Edit switch here any more (details change in the Details pop-up) – drawConcert
+// 3.4.1: no Viewing/Edit switch here any more (details change in the Details pop-up) – tkSetup
+// 3.4.1: no Viewing/Edit switch – drawMembers
+// 3.4.1: no Viewing/Edit switch – drawRoster
+// 3.4.1: no Viewing/Edit switch – drawInventory
+// 3.4.1: no Viewing/Edit switch – drawEvent
+// 3.4.0: the programme page no longer has the Viewing/Edit switch (details change through the Service details pop-up)
 vfWrap('cgMembers', '#cg-ed', () => 'cg:' + CG.sel);
 const VF_CSS = `
 .vf-bar{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 8px}
@@ -8633,6 +8635,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal
    files are saved to Downloads, printing uses Android printing, the Back button closes windows,
    and "Update now" downloads the new app from the website. Nothing changes in the browser or PC versions. */
 const AND = window.NACAndroid || null;
+// 3.4.1: two Android apps – the Music Hub and the Choir Rehearsal
+const AND_APK = () => (typeof EDITION_ID !== 'undefined' && EDITION_ID === 'rehearsal') ? 'downloads/NAC_Choir_Rehearsal.apk' : 'downloads/NAC_Music_Hub.apk';
+const AND_NAME = () => (typeof EDITION_ID !== 'undefined' && EDITION_ID === 'rehearsal') ? 'NAC Choir Rehearsal' : 'NAC Music Hub';
 const isAndroidApp = () => !!AND;
 if (AND) {
   const toB64 = async blob => { const ab = new Uint8Array(await blob.arrayBuffer()); let s = ''; for (let i = 0; i < ab.length; i += 32768) s += String.fromCharCode.apply(null, ab.subarray(i, i + 32768)); return btoa(s); };
@@ -8651,7 +8656,7 @@ if (AND) {
     return false;
   };
   // a new version: download the new app from the website (it installs over this one and keeps everything)
-  upNow = async function () { toast('Downloading the new NAC Music Hub app… open it when it has downloaded to install.', 7000); AND.openUrl(GH.site + 'downloads/NAC_Music_Hub.apk'); };
+  upNow = async function () { toast('Downloading the new ' + AND_NAME() + ' app… open it when it has downloaded to install.', 7000); AND.openUrl(GH.site + AND_APK()); };
   // links that open other apps (WhatsApp, e-mail, maps, websites)
   document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a[href]'); if (!a) return; const h = a.getAttribute('href') || '';
     if (/^(https?:|mailto:|tel:|whatsapp:|intent:)/i.test(h) && !h.startsWith(location.origin)) { e.preventDefault(); AND.openUrl(a.href); } }, true);
@@ -8697,7 +8702,7 @@ if (AND && typeof AND.updStart === 'function') {
     else if (ev === 'error') {
       bar(`<span>⚠ The update could not download: ${esc(a)}</span><button class="btn small primary" id="up-again">Try again</button><button class="btn small" id="up-apk">Download the app instead</button><button class="btn small ghost" id="up-x">✕</button>`);
       document.getElementById('up-again').onclick = () => { UP.manual = true; AND.updStart(); };
-      document.getElementById('up-apk').onclick = () => AND.openUrl(GH.site + 'downloads/NAC_Music_Hub.apk');
+      document.getElementById('up-apk').onclick = () => AND.openUrl(GH.site + AND_APK());
       document.getElementById('up-x').onclick = unbar;
     }
   };
@@ -9218,7 +9223,7 @@ showView = (o => function (name) {
 })(showView);
 const navVisible = el => !!(el && el.offsetParent !== null && !el.disabled);
 // the "back" buttons the pages already have (inside a page: lesson → course, project → list, playlist → playlists …)
-const NAV_INNER = ['#sch-up', '#sch-back', '#ml-plback', '#mlx-min', '#pr-back', '#as-back', '#ve-back', '#bm-back'];
+const NAV_INNER = ['#pg-up', '#sch-up', '#sch-back', '#ml-plback', '#mlx-min', '#pr-back', '#as-back', '#ve-back', '#bm-back'];
 function navInner() {
   const v = document.querySelector('.view.active'); if (!v) return false;
   for (const sel of NAV_INNER) { const b = v.querySelector(sel); if (navVisible(b)) { b.click(); return true; } }
@@ -9380,6 +9385,7 @@ function clAppearanceCard() {
 }
 function clSettings() {
   const v = $('#view-settings'); if (!v || !document.documentElement.classList.contains('cl')) return;
+  if (typeof TH !== 'undefined' && TH.st.settings && TH.st.settings.screen === 'page') return;
   $$('#cl-status,#cl-look', v).forEach(x => x.remove());
   v.insertAdjacentHTML('afterbegin', clStatusCard() + clAppearanceCard());
   const c = $('#cl-code', v); if (c) c.onclick = () => trialCodeBox();

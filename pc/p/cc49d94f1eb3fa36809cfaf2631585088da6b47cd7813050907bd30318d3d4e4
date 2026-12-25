@@ -1129,4 +1129,406 @@ if (typeof TILES !== 'undefined' && edHas('orch')) TILES.push(['🎻', 'Orchestr
   vsRecBtn = guard(vsRecBtn, 'Recording'); veExportDialog = guard(veExportDialog, 'Exporting videos'); vsProgramWindow = guard(vsProgramWindow, 'The program window'); vsGoLive = guard(vsGoLive, 'Live streaming');
   asMultiDialog = guard(asMultiDialog, 'Multitrack recording'); asVcDialog = guard(asVcDialog, 'Virtual choir');
 })();
+/* ===================== 3.4.1 Every tab works like Programs (asked 2026-12-25) =====================
+   Each tab opens with a start page of big buttons for its main jobs, and the work happens on its own pages with
+   ← Back at the top:
+   · makers (Concerts, Flyers, Tickets, T-shirts & Caps, Lyric Booklets, Workshops): Create new (details in a pop-up),
+     Ready-made where there are templates, My …, How to (steps and a Show me tour); the work page has a Details button,
+     the editor, and an Export button that opens a page with the print/share options and their previews;
+   · sections (Choir, Video desk, Congregation, Settings): a start page with a button for each part;
+   · tools (Projection, Concert Projection, Slide Picker): a start page with a button for each main job.
+   The Hymn Library, Music Player, Practice, Orchestra and Piano Tiles keep their layout (tidied by the clean look).
+   Programs has its own version of this (04-programs-view.js). */
+const TH = { st: {}, force: null, pop: null };
+const thIco = (n, s) => typeof clIcon === 'function' ? clIcon(n, s || 26) : '';
+const thCard = (v, re) => [...v.querySelectorAll('.card')].find(c => { const h = c.querySelector('h2,h3'); return h && re.test(h.textContent.trim()); });
+const thSt = view => TH.st[view] = TH.st[view] || { screen: 'start' };
+const TH_DEF = {};
+
+/* ---------- the makers ---------- */
+TH_DEF.concerts = {
+  kind: 'maker', title: 'Concerts', noun: 'concert', plural: 'concerts', icon: 'concerts', intro: 'Concert programmes: the running order in phases, a printed booklet, a flyer and the projector slides.',
+  items: () => S.concerts || [], getSel: () => CN.sel, setSel: id => CN.sel = id, key: 'concerts',
+  label: x => x.title || 'Concert', sub: x => [fmtDate(x.date) || 'No date', x.venue].filter(Boolean).join(' · '),
+  newBtn: '#cn-new', details: v => thCard(v, /^Concert$/), sum: x => [fmtDate(x.date) || 'No date', x.time ? fmtTime(x.time) : '', x.venue].filter(Boolean).join(' · '),
+  exp: { cards: v => [v.querySelector('.out-btns'), thCard(v, /^Look/)] }, hideWork: ['card:#cn-del'],
+  extra: [{ id: 'proj', icon: 'cpresent', title: 'Project a concert', sub: 'Show a concert on the screen', run: () => showView('cpresent'), when: () => edHas('cpresent') }],
+  howto: [['Create new concert', 'Tap <b>Create new concert</b>. A window opens for the details – the title, date, time and venue. Tap <b>Create</b>.'], ['Plan the running order', 'Add the phases and the items in each phase: songs, choirs, welcome, prayer, speeches, the interval and the vote of thanks.'], ['Export', 'Tap <b>Export</b> to choose the look and make the booklet, the A4 programme, the score booklet for the musicians and other outputs – each with a preview.'], ['Project it', 'On <b>Concert Projection</b>, choose the concert and press <b>Present</b>.']],
+};
+TH_DEF.flyers = {
+  kind: 'maker', title: 'Flyers', noun: 'flyer', plural: 'flyers', icon: 'flyers', intro: 'Flyers, posters and notices for concerts, services and rehearsals – as a picture for WhatsApp or a PDF to print.',
+  items: () => S.flyers || [], getSel: () => FLY.sel, setSel: id => FLY.sel = id, key: 'flyers',
+  label: x => x.headline || 'Flyer', sub: x => [x.headline2, fmtDate(x.date)].filter(Boolean).join(' · '),
+  createRun: () => flyGallery(), createLabel: 'Choose a template, then change the words and pictures',
+  exp: { cards: v => { const p = v.querySelector('#fl-prev'); return [p && p.closest('.card')]; }, keepInWork: true }, hideWork: ['#fl-dup', '#fl-del'],
+  howto: [['Create new flyer', 'Tap <b>Create new flyer</b> and choose a template for the type of event and the occasion.'], ['Change the words and pictures', 'Change the headline, date, time, venue and the other words; add a logo or picture. The preview changes as you type.'], ['Export', 'Tap <b>Export</b> to see the finished flyer and save it as a picture (for WhatsApp) or a PDF (to print), in the size you choose.']],
+};
+TH_DEF.tickets = {
+  kind: 'maker', title: 'Tickets', noun: 'event', plural: 'events', icon: 'tickets', intro: 'Numbered tickets with QR codes for concerts and events, printing, and checking people in at the door.',
+  items: () => S.events || [], getSel: () => TK.sel, setSel: id => TK.sel = id, key: 'events', leave: () => { try { if (typeof stopScan === 'function') stopScan(); } catch (e) { } },
+  label: x => x.name || x.title || 'Event', sub: x => [fmtDate(x.date) || 'No date', x.venue].filter(Boolean).join(' · '),
+  newBtn: '#tk-new', details: v => thCard(v, /^Event$/), sum: x => [fmtDate(x.date) || 'No date', x.time ? fmtTime(x.time) : '', x.venue].filter(Boolean).join(' · '),
+  exp: { run: () => { TK.tab = 'print'; renderTickets(); }, label: 'Print tickets', small: 'Print, check at the door, ticket list' },
+  howto: [['Create new event', 'Tap <b>Create new event</b> and fill in the name, date, time and venue.'], ['Ticket types and look', 'Add the ticket types (e.g. Adult, Child, VIP) with prices and how many, then press <b>Make tickets</b>. Change the ticket look if you like.'], ['Print', 'Tap <b>Print tickets</b> to print them with their numbers and QR codes.'], ['At the door', 'Use <b>Check at the door</b> to scan the QR codes with the camera; the ticket list shows who has come in.']],
+};
+TH_DEF.apparel = {
+  kind: 'maker', title: 'T-shirts & Caps', noun: 'design', plural: 'designs', icon: 'apparel', intro: 'Design choir T-shirts, caps and other items, see a mock-up, and collect the orders with sizes.',
+  items: () => S.apparel || [], getSel: () => AP.sel, setSel: id => { AP.sel = id; AP.view = 'front'; AP.layer = null; }, key: 'apparel',
+  label: x => x.name || 'Design', sub: x => [(AP_ITEMS[x.item] || {}).name || x.item, (x.orders || []).length ? x.orders.length + ' orders' : ''].filter(Boolean).join(' · '),
+  createChoose: () => Object.entries(AP_ITEMS).map(([k, it]) => [k, it.name || k]), createDo: k => { const x = newApparel(k); S.apparel.push(x); AP.sel = x.id; AP.view = 'front'; AP.layer = null; save('apparel'); return x; },
+  exp: { cards: v => { const m = v.querySelector('#ap-mock'); return [m && m.closest('.card')]; }, keepInWork: true }, hideWork: ['#ap-dup', '#ap-del'],
+  howto: [['Create new design', 'Tap <b>Create new design</b> and choose the item: T-shirt, cap and so on.'], ['Design it', 'Choose the colour, then add text, the church logo, pictures or a badge on the front and back. Drag to move, use the handles to resize.'], ['Orders', 'Add each member’s order with the size and number, or import a list. Export the list for the supplier.'], ['Export', 'Tap <b>Export</b> for the mock-up picture and the print-ready artwork.']],
+};
+TH_DEF.lyricbooks = {
+  kind: 'maker', title: 'Lyric Booklets', noun: 'booklet', plural: 'booklets', icon: 'lyricbooks', intro: 'Booklets with the words of hymns in two columns – in English or local languages – to print and fold.',
+  items: () => S.lyricbooks || [], getSel: () => LB.sel, setSel: id => LB.sel = id, key: 'lyricbooks',
+  label: x => x.title || 'Booklet', sub: x => `${(x.items || []).length} hymns · ${x.format === 'a5' ? 'A5 folded' : 'A4'}`,
+  newBtn: '#lb-new', details: v => thCard(v, /^Booklet$/), sum: x => [x.subtitle, x.cong, x.year].filter(Boolean).join(' · '),
+  exp: { cards: v => [v.querySelector('.out-btns')] }, hideWork: ['card:#lb-del'],
+  howto: [['Create new booklet', 'Tap <b>Create new booklet</b> and fill in the title, subtitle, congregation and year, and choose A5 folded or A4.'], ['Add the hymns', 'Search for hymns by number, title or words and add them; choose the language for each.'], ['Export', 'Tap <b>Export</b> to preview the booklet and download it as a PDF or Word file.']],
+};
+TH_DEF.workshops = {
+  kind: 'maker', title: 'Workshops', noun: 'workshop', plural: 'workshops', icon: 'workshops', intro: 'Plan music workshops with a timetable, lessons, your own slides and a register – and present them.',
+  items: () => S.workshops || [], getSel: () => WS.sel, setSel: id => { WS.sel = id; WS.tab = 'programmes'; }, key: 'workshops',
+  label: x => x.title || 'Workshop', sub: x => [fmtDate(x.date) || 'No date', x.venue].filter(Boolean).join(' · '),
+  pre: () => { WS.tab = 'programmes'; }, newBtn: '#wk-new', details: v => thCard(v, /^Details$/), sum: x => [fmtDate(x.date) || 'No date', x.venue, x.facilitator].filter(Boolean).join(' · '),
+  exp: { cards: v => [v.querySelector('.out-btns')] }, hideWork: ['#wk-del', 'card:#ws-school-go'], hideTop: v => { const b = v.querySelector('[data-wt]'); return b && b.closest('.card'); },
+  extra: [{ id: 'lessons', icon: 'school', title: 'Lessons and tools', sub: 'Ready lessons, quizzes and music tools to teach with', run: () => thPage('workshops', 'lessons') }],
+  pageRun: { lessons: () => { WS.tab = 'lessons'; } },
+  howto: [['Create new workshop', 'Tap <b>Create new workshop</b> and fill in the title, date, venue, facilitator and who it is for.'], ['Timetable and slides', 'Plan the sessions with times and lessons, and add your own slides (PDF, PowerPoint or pictures).'], ['Participants', 'Register the participants with their voice parts and mark who is present.'], ['Export', 'Tap <b>Export</b> to present the workshop, or download the outline (PDF or Word), the slides, the register or certificates.']],
+};
+/* ---------- tabs made of sections ---------- */
+TH_DEF.choir = {
+  kind: 'sections', title: 'Choir', icon: 'choir', intro: 'Everything for the choir: rehearsals, members, attendance, practice audio, the duty roster, inventory and messages.',
+  btns: '[data-ct]', bkey: 'ct', leave: () => { CH.tab = null; }, ext: () => !!CH.tab, startPre: () => { if (!CH.tab) CH.tab = 'planner'; }, startPost: () => { CH.tab = null; },
+  ico: { planner: 'calendar', members: 'choir', report: 'newsletter', practice: 'practice', roster: 'roster', inventory: 'library', messages: 'newsletter' },
+  subs: { planner: () => { const n = (S.rehearsals || []).filter(e => e.date >= todayIso()).sort((a, b) => a.date.localeCompare(b.date))[0]; return n ? 'Next: ' + fmtDate(n.date) : 'Plan rehearsals on a calendar'; }, members: () => `${(S.members || []).filter(m => m.active !== false).length} members`, report: () => 'Who came, and how often', practice: () => 'Voice-part audio to send', roster: () => 'Who does what, and when', inventory: () => 'Robes, books, instruments', messages: () => 'WhatsApp messages to the choir' },
+};
+if (typeof CH !== 'undefined') CH.tab = null;
+TH_DEF.vstudio = {
+  kind: 'sections', title: 'Video desk', icon: 'vstudio', intro: 'Live video for services and concerts: cameras, hymn words, recording and streaming.',
+  btns: '.vs-tabs [data-t]', bkey: 't', ext: () => false,
+  ico: { desk: 'vstudio', cam: 'astudio', edit: 'flyers', recs: 'player', look: 'palette' },
+  subs: { desk: () => 'Cameras, scenes, hymn words, record and go live', cam: () => 'Use this phone as a camera for the desk', edit: () => 'Trim, join, titles, words, music', recs: () => 'Play, save, share and edit', look: () => 'Themes, logo, countdown, pictures' },
+};
+TH_DEF.cong = {
+  kind: 'sections', title: 'Congregation', icon: 'cong', intro: 'Members, sections, attendance, pastoral visits, the sick and needy, offerings, the newsletter and reports.',
+  btns: '[data-cgt]', bkey: 'cgt', ext: () => false,
+  ico: { members: 'choir', sections: 'picker', attendance: 'check', visits: 'home', needs: 'help', offerings: 'tickets', newsletter: 'newsletter', reports: 'programs', users: 'settings' },
+  extraStart: [{ id: 'signout', icon: 'key', title: 'Sign out', sub: () => CG.user ? 'Signed in as ' + (CG.user.name || CG.user.email || '') : '', run: () => { CG.user = null; try { clearInterval(CG.timer); } catch (e) { } renderCong(); } }],
+};
+TH_DEF.settings = { kind: 'settings', title: 'Settings', icon: 'settings' };
+/* ---------- tools ---------- */
+TH_DEF.present = {
+  kind: 'tool', title: 'Projection', icon: 'present', intro: 'Show the hymns of a programme on the projector or a TV, with the words the congregation sings.',
+  acts: [
+    { id: 'show', icon: 'present', title: 'Present a programme', sub: 'Choose a programme and show it', go: v => { const s = v.querySelector('#pr-prog'); if (s) s.focus(); } },
+    { id: 'file', icon: 'programs', title: 'Open a programme file', sub: 'A file from the Music Hub or Programme Studio, a PDF, PowerPoint or Word', go: v => { const b = v.querySelector('#pr-imp'); if (b) b.click(); } },
+    { id: 'media', icon: 'vstudio', title: 'Videos and music', sub: 'Play a video or audio on the projector', go: v => thScroll(v, '#md-wrap') },
+    { id: 'look', icon: 'palette', title: 'Slide look', sub: 'Fonts, colours and backgrounds of the slides', go: v => thScroll(v, '#sv-look') },
+    { id: 'info', icon: 'newsletter', title: 'Service information slides', sub: 'Notices and information before the service', go: v => thScroll(v, '#info-ed') },
+  ],
+  howto: [['Choose the programme', 'Tap <b>Present a programme</b> and choose it from the list (or open a programme file someone sent you).'], ['Present', 'Press <b>Present on this screen</b> on a smart board or TV, or <b>Open projector window</b> when a projector is connected as a second screen.'], ['During the service', 'Use → and ← (or a clicker) to move, the number keys for the hymn the officiant announces, B for a black screen and H to hold.']],
+};
+TH_DEF.cpresent = {
+  kind: 'tool', title: 'Concert Projection', icon: 'cpresent', intro: 'Show a concert on the screen: phase titles, song titles, the congregation’s words and what comes next.',
+  acts: [
+    { id: 'show', icon: 'cpresent', title: 'Present a concert', sub: 'Choose a concert and show it', go: v => { const s = v.querySelector('#cp-c'); if (s) s.focus(); } },
+    { id: 'look', icon: 'palette', title: 'Slide look', sub: 'Fonts, colours and backgrounds', go: v => thScroll(v, '#cp-look') },
+    { id: 'media', icon: 'vstudio', title: 'Videos and music', sub: 'Play a video or audio during the concert', go: v => thScroll(v, '#md-wrap') },
+    { id: 'info', icon: 'newsletter', title: 'Information slides', sub: 'Notices before and during the concert', go: v => thScroll(v, '#info-ed') },
+  ],
+  howto: [['Choose the concert', 'Tap <b>Present a concert</b> and choose it (make it first on the Concerts tab, or open a concert file).'], ['Present', 'Press <b>Present on this screen</b>, or <b>Open projector window</b> with a projector as a second screen.'], ['During the concert', '→ and ← move, B black, H hold, Esc ends. “＋ Hymn” adds a special request.']],
+};
+TH_DEF.picker = {
+  kind: 'tool', title: 'Slide Picker', icon: 'picker', intro: 'Take pages from a hymn-book PDF, a PowerPoint saved as PDF or photos, and send them to a hymn, a service, a workshop or the picture library.',
+  ext: () => typeof PK !== 'undefined' && PK.pages.length > 0,
+  acts: [
+    { id: 'pdf', icon: 'programs', title: 'Open a PDF', sub: 'A hymn book, or a PowerPoint saved as PDF', go: v => { const i = v.querySelector('#pk-pdf'); if (i) i.click(); } },
+    { id: 'img', icon: 'flyers', title: 'Add pictures', sub: 'Photos or slides saved as pictures', go: v => { const i = v.querySelector('#pk-img'); if (i) i.click(); } },
+    { id: 'lib', icon: 'library', title: 'Picture library', sub: 'Pictures you kept for later', go: () => { } },
+  ],
+  howto: [['Open pages', 'Tap <b>Open a PDF</b> or <b>Add pictures</b>.'], ['Tick the pages', 'Tick the pages you want – hold Shift to tick a range.'], ['Send them', 'Send the ticked pages to a hymn, a workshop, a service programme or the picture library.']],
+};
+const thScroll = (v, sel) => setTimeout(() => { const e = v.querySelector(sel); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 60);
+
+/* ---------- start pages, lists, how-to ---------- */
+function thHeadHTML(back, title, extra) { return `<div class="pg-head"><button type="button" class="btn small" id="th-up">← ${esc(back)}</button><h2>${esc(title)}</h2>${extra || ''}</div>`; }
+function thStart(view) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); const acts = [];
+  if (D.kind === 'maker') {
+    acts.push({ id: 'create', icon: D.icon, title: `Create new ${D.noun}`, sub: D.createLabel || 'Fill in the details, then build it', main: true });
+    if (D.ready) acts.push({ id: 'ready', icon: 'cpresent', title: `Ready-made ${D.plural}`, sub: 'Start from a ready design' });
+    const n = D.items().length; acts.push({ id: 'list', icon: 'library', title: `My ${D.plural}`, sub: n ? `${n} saved – open, change, copy or delete` : `No ${D.plural} yet` });
+    (D.extra || []).filter(x => !x.when || x.when()).forEach(x => acts.push(x));
+    acts.push({ id: 'howto', icon: 'help', title: `How to make a ${D.noun}`, sub: 'Steps, and a guided tour' });
+  } else if (D.kind === 'tool') { D.acts.forEach(x => acts.push(x)); acts.push({ id: 'howto', icon: 'help', title: `How to use ${D.title}`, sub: 'Steps, and a guided tour' }); }
+  else { acts.push(...D._secs); (D.extraStart || []).forEach(x => acts.push(x)); }
+  const html = `<div class="pg-wrap th-start"><div class="card pg-home"><h2>${esc(D.title)}</h2>${D.intro ? `<p class="muted small" style="margin:0 0 14px">${D.intro}</p>` : ''}
+    <div class="pg-acts">${acts.map((a, i) => `<button type="button" class="pg-act ${a.main || (i === 0 && D.kind !== 'maker') ? 'pg-act1' : ''}" data-tha="${esc(a.id)}"><span class="pg-ai">${thIco(a.icon || D.icon)}</span><span><b>${esc(a.title)}</b>${a.sub ? `<small>${esc(typeof a.sub === 'function' ? a.sub() : a.sub)}</small>` : ''}</span></button>`).join('')}</div></div></div>`;
+  v.innerHTML = html; v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  $$('[data-tha]', v).forEach(b => b.onclick = () => thAct(view, b.dataset.tha, acts.find(a => a.id === b.dataset.tha)));
+}
+function thAct(view, id, a) {
+  const D = TH_DEF[view];
+  if (id === 'list') return thGo(view, 'list');
+  if (id === 'howto') return thGo(view, 'howto');
+  if (id === 'create') return thCreate(view);
+  if (id === 'ready' && D.ready) return D.ready();
+  if (a && a.run) return a.run();
+  if (D.kind === 'tool') return thPage(view, id);
+  if (D.kind === 'sections' || D.kind === 'settings') return thPage(view, id);
+}
+function thGo(view, screen, extra) { Object.assign(thSt(view), { screen }, extra || {}); thRender(view); window.scrollTo(0, 0); }
+function thPage(view, key) { thGo(view, 'page', { key, go: true }); }
+function thList(view) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); const st = thSt(view); const q = (st.q || '').toLowerCase();
+  const list = D.items().slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0)).filter(x => !q || (D.label(x) + ' ' + D.sub(x)).toLowerCase().includes(q));
+  v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  v.innerHTML = `<div class="pg-wrap"><div class="card">${thHeadHTML(D.title, 'My ' + D.plural, `<button type="button" class="btn small primary" id="th-new">+ New</button>`)}
+    ${D.items().length > 5 ? `<input type="search" id="th-q" placeholder="Search" value="${esc(st.q || '')}" style="margin:4px 0 10px">` : ''}
+    <div class="prog-list pg-list">${list.map(x => `<div class="p" data-thid="${esc(x.id)}"><div class="pg-li"><b>${esc(D.label(x))}</b><span class="small muted">${esc(D.sub(x))}</span></div><button type="button" class="btn small ghost pg-more" data-thmore="${esc(x.id)}" aria-label="More">⋯</button></div>`).join('') || `<p class="muted small">${q ? 'Nothing matches.' : `No ${D.plural} yet. Tap + New.`}</p>`}</div></div></div>`;
+  $('#th-up', v).onclick = () => thGo(view, 'start'); $('#th-new', v).onclick = () => thCreate(view);
+  const qi = $('#th-q', v); if (qi) qi.oninput = () => { st.q = qi.value; const p = qi.selectionStart; thList(view); const n = $('#th-q', v); n.focus(); n.setSelectionRange(p, p); };
+  $$('[data-thid]', v).forEach(el => el.onclick = e => { if (e.target.closest('.pg-more')) return; thOpenItem(view, el.dataset.thid); });
+  $$('[data-thmore]', v).forEach(b => b.onclick = () => thMore(view, D.items().find(x => x.id === b.dataset.thmore)));
+}
+function thOpenItem(view, id) { const D = TH_DEF[view]; D.setSel(id); thGo(view, 'work'); }
+function thMore(view, x) {
+  const D = TH_DEF[view]; if (!x) return;
+  openModal(`<h3 style="margin-top:0">${esc(D.label(x))}</h3><div class="pg-menu"><button type="button" class="btn" id="tm-open">Open</button><button type="button" class="btn" id="tm-dup">Duplicate</button><button type="button" class="btn danger" id="tm-del">Delete</button><button type="button" class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+  $('#tm-open').onclick = () => { closeModal(); thOpenItem(view, x.id); };
+  $('#tm-dup').onclick = () => { const c = { ...clone(x), id: uid(), created: Date.now() }; ['title', 'headline', 'name'].forEach(k => { if (typeof c[k] === 'string' && x[k] === D.label(x)) c[k] += ' (copy)'; }); if (Array.isArray(c.orders)) c.orders = []; D.items().push(c); save(D.key); closeModal(); toast('Copied'); thOpenItem(view, c.id); };
+  $('#tm-del').onclick = () => { if (!confirm('Delete ' + D.label(x) + '?')) return; const arr = D.items(); const i = arr.indexOf(x); if (i >= 0) arr.splice(i, 1); if (D.getSel() === x.id) D.setSel(null); save(D.key); closeModal(); toast('Deleted'); thGo(view, 'list'); };
+}
+function thCreate(view) {
+  const D = TH_DEF[view];
+  if (D.createRun) { thSt(view).expectNew = D.getSel(); return D.createRun(); }
+  if (D.createChoose) {
+    openModal(`<h2 style="margin-top:0">Create new ${esc(D.noun)}</h2><p class="small muted">What would you like to make?</p><div class="pg-menu">${D.createChoose().map(([k, n]) => `<button type="button" class="btn" data-thc="${esc(k)}">${esc(n)}</button>`).join('')}<button type="button" class="btn ghost" onclick="closeModal()">Cancel</button></div>`);
+    $$('[data-thc]').forEach(b => b.onclick = () => { closeModal(); D.createDo(b.dataset.thc); thGo(view, 'work'); });
+    return;
+  }
+  // use the tab's own "+ New" button, then open the details pop-up (Cancel removes the new item again)
+  if (D.pre) D.pre(); thSt(view).screen = 'work'; thSt(view).creating = true; D.setSel(null);
+  const orig = TH.orig[view]; orig();
+  const b = $('#view-' + view).querySelector(D.newBtn); if (b) b.click();
+  thSt(view).creating = false; const x = D.items().find(i => i.id === D.getSel());
+  if (!x) { thGo(view, 'start'); return; }
+  thDecorate(view); window.scrollTo(0, 0);
+  if (D.details) { TH.popNewFlag = true; thPopOpen(view, x.id); } else toast(`New ${D.noun} made`);
+}
+function thHowto(view) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  v.innerHTML = `<div class="pg-wrap"><div class="card">${thHeadHTML(D.title, D.kind === 'maker' ? `How to make a ${D.noun}` : `How to use ${D.title}`, '<button type="button" class="btn small primary" id="th-tour">Show me</button>')}
+    <ol class="pg-steps">${(D.howto || []).map(([t, b]) => `<li><div><b>${t}</b><p>${b}</p></div></li>`).join('')}</ol>
+    <div class="btns" style="margin-top:12px">${D.kind === 'maker' ? `<button type="button" class="btn primary" id="th-new">Create new ${esc(D.noun)}</button>` : `<button type="button" class="btn primary" id="th-begin">Start</button>`}<button type="button" class="btn" id="th-tour2">Show me in the app</button></div></div></div>`;
+  $('#th-up', v).onclick = () => thGo(view, 'start');
+  const n = $('#th-new', v); if (n) n.onclick = () => thCreate(view);
+  const s = $('#th-begin', v); if (s) s.onclick = () => thGo(view, 'start');
+  $('#th-tour', v).onclick = $('#th-tour2', v).onclick = () => thTour(view);
+}
+function thTour(view) {
+  const D = TH_DEF[view]; const to = (scr) => () => { if (CUR_VIEW !== view) showView(view); if (scr === 'start') return thGo(view, 'start'); const x = D.items && D.items().slice().sort((a, b) => (b.created || 0) - (a.created || 0))[0]; if (!x) return; D.setSel(x.id); thGo(view, scr); };
+  const steps = D.kind === 'maker' ? [
+    [view, '[data-tha=create]', `Tap <b>Create new ${D.noun}</b> to start.`, to('start')],
+    [view, '[data-tha=list]', `Your ${D.plural} are kept here.`, to('start')],
+    ...(D.details ? [[view, '#th-det', 'In a ' + D.noun + ', <b>Details</b> opens the window with its details.', to('work')]] : []),
+    [view, '.th-main', 'Build it here.', to('work')],
+    ...(D.exp ? [[view, '#th-exp', 'When it is ready, tap <b>' + (D.exp.label || 'Export') + '</b>.', to('work')]] : []),
+    ...(D.exp && D.exp.cards ? [[view, '.th-expc', '…and print, save or share it here – each with a preview.', to('export')]] : []),
+  ] : (D._secs || D.acts || []).map(a => [view, `[data-tha="${a.id}"]`, `<b>${esc(a.title)}</b>${a.sub ? ' – ' + esc(typeof a.sub === 'function' ? a.sub() : a.sub) : ''}`, to('start')]);
+  startTour(steps);
+}
+
+/* ---------- decorating the tab's own pages ---------- */
+const thHide = el => { if (el) el.classList.add('th-hide'); };
+function thDecorate(view) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); const st = thSt(view); if (!v) return;
+  if (st.screen === 'start' || st.screen === 'list' || st.screen === 'howto') return;
+  TH.deco = true;
+  try {
+    v.classList.add('th-on'); v.classList.toggle('th-exp', st.screen === 'export');
+    let title = D.title, back = D.title, extra = '';
+    if (D.kind === 'maker' && st.screen !== 'page') {
+      const x = D.items().find(i => i.id === D.getSel()); if (!x) return;
+      const sp = v.querySelector('.split'); const lc = sp && sp.querySelector(':scope > div:first-child > .card:first-child'); if (lc && (lc.querySelector('.prog-list') || lc.querySelector(D.newBtn || '#__'))) thHide(lc);
+      if (D.hideTop) thHide(D.hideTop(v));
+      (D.hideWork || []).forEach(s => { const card = s.startsWith('card:'); const el = v.querySelector(card ? s.slice(5) : s); if (el) thHide(card ? el.closest('.card') : el); });
+      const det = D.details && D.details(v); if (det && TH.pop !== det) { thHide(det); det.classList.add('th-det-card'); }
+      const ecs = (D.exp && D.exp.cards ? D.exp.cards(v) : []).filter(Boolean); ecs.forEach(c => c.classList.add('th-expc'));
+      $$('.split', v).forEach(sp2 => { const l = sp2.querySelector(':scope > div:first-child'); if (l && sp2.parentElement && (sp2.parentElement === v || sp2.parentElement.id === 'ws-body')) sp2.classList.toggle('th-solo', ![...l.children].some(c => !c.classList.contains('th-hide'))); });
+      const main = [...v.querySelectorAll('.split .card')].find(c => !c.classList.contains('th-hide') && !c.classList.contains('th-expc')); if (main) main.classList.add('th-main');
+      if (st.screen === 'export') { [...v.querySelectorAll('.card')].forEach(c => { if (!c.classList.contains('th-expc') && !c.closest('.th-expc') && !c.classList.contains('th-bar')) thHide(c); }); }
+      else if (!(D.exp && D.exp.keepInWork)) ecs.forEach(thHide);
+      $$('.split', v).forEach(sp2 => { const l = sp2.querySelector(':scope > div:first-child'); if (l && (sp2.parentElement === v || sp2.parentElement.id === 'ws-body')) sp2.classList.toggle('th-solo', ![...l.children].some(c => !c.classList.contains('th-hide'))); });
+      title = st.screen === 'export' ? (D.exp.label || 'Export') : D.label(x); back = st.screen === 'export' ? D.label(x) : 'My ' + D.plural;
+      extra = st.screen === 'export' ? '' : '<button type="button" class="btn small ghost pg-more" id="th-dots" aria-label="More">⋯</button>';
+      let bar = v.querySelector(':scope > .th-bar');
+      const sum = D.sum ? D.sum(x) : '';
+      const html = `${thHeadHTML(back, title, extra)}${st.screen !== 'export' && det ? `<button type="button" class="pg-sd" id="th-det"><span class="pg-ai">${thIco('calendar', 24)}</span><span><b>Details</b><small>${esc(sum)}</small></span><span class="pg-go">›</span></button>` : ''}`;
+      if (!bar) { bar = document.createElement('div'); bar.className = 'card th-bar'; v.prepend(bar); }
+      if (bar.dataset.h !== html) { bar.innerHTML = html; bar.dataset.h = html; }
+      $('#th-up', bar).onclick = () => st.screen === 'export' ? thGo(view, 'work') : thGo(view, 'list');
+      const dd = $('#th-dots', bar); if (dd) dd.onclick = () => thMore(view, x);
+      const db = $('#th-det', bar); if (db) db.onclick = () => thPopOpen(view, x.id);
+      let ex = v.querySelector(':scope > .th-exp-btn');
+      if (D.exp && st.screen === 'work') {
+        if (!ex) { ex = document.createElement('button'); ex.type = 'button'; ex.className = 'btn primary pg-exp th-exp-btn'; ex.id = 'th-exp'; ex.innerHTML = `<span>${esc(D.exp.label || 'Export')}</span><small>${esc(D.exp.small || 'Print, save and share – with previews')}</small><span class="pg-go">›</span>`; v.appendChild(ex); }
+        ex.onclick = () => { if (D.exp.run) { D.exp.run(); } else thGo(view, 'export'); };
+      } else if (ex) ex.remove();
+    } else {
+      // a section or a tool page: hide the old row of tabs, put ← Back on top
+      if (D.btns) { const b = v.querySelector(D.btns); const row = b && (b.closest('.card') || b.parentElement); if (row && !row.classList.contains('th-bar')) thHide(row); }
+      const a = (D._secs || D.acts || []).find(s => s.id === st.key) || (D.pageTitle && D.pageTitle(st.key));
+      title = a ? a.title : D.title;
+      let bar = v.querySelector(':scope > .th-bar'); const html = thHeadHTML(D.title, title);
+      if (!bar) { bar = document.createElement('div'); bar.className = 'card th-bar'; v.prepend(bar); }
+      if (bar.dataset.h !== html) { bar.innerHTML = html; bar.dataset.h = html; }
+      $('#th-up', bar).onclick = () => thGo(view, 'start');
+    }
+  } finally { TH.deco = false; }
+}
+/* the details card as a pop-up (it keeps all its own fields and saving) */
+function thPopOpen(view, id) {
+  const D = TH_DEF[view]; const v = $('#view-' + view); const det = D.details && D.details(v); if (!det) return;
+  const isNew = !!TH.popNewFlag; TH.popNewFlag = false; thPopClose(true); TH.pop = det; TH.popView = view; TH.popId = id; TH.popIsNew = isNew;
+  det.classList.remove('th-hide'); det.classList.add('th-pop');
+  const f = document.createElement('div'); f.className = 'btns th-popf'; f.innerHTML = isNew ? `<button type="button" class="btn primary" id="thp-ok">Create</button><button type="button" class="btn" id="thp-x">Cancel</button>` : `<button type="button" class="btn primary" id="thp-ok">Done</button>`;
+  det.appendChild(f);
+  let sh = document.getElementById('th-shade'); if (!sh) { sh = document.createElement('div'); sh.id = 'th-shade'; document.body.appendChild(sh); }
+  sh.onclick = () => thPopClose(); $('#thp-ok', f).onclick = () => thPopClose();
+  const x = $('#thp-x', f); if (x) x.onclick = () => { const arr = D.items(); const i = arr.findIndex(o => o.id === id); if (i >= 0) arr.splice(i, 1); D.setSel(null); save(D.key); thPopClose(true); thGo(view, 'start'); };
+  const first = det.querySelector('input,select,textarea'); if (first && innerWidth > 700) setTimeout(() => first.focus(), 50);
+}
+function thPopClose(silent) {
+  const det = TH.pop; const sh = document.getElementById('th-shade'); if (sh) sh.remove(); if (!det) return;
+  TH.pop = null; det.classList.remove('th-pop'); $$('.th-popf', det).forEach(x => x.remove());
+  const view = TH.popView; if (!silent && view) { const was = TH.popIsNew; if (TH.orig[view]) { thRender(view); } if (was) toast('Made – now build it'); }
+}
+TH.orig = {};
+function thRender(view) {
+  const D = TH_DEF[view]; const st = thSt(view); const v = $('#view-' + view); if (!v || !TH.orig[view]) return;
+  if (D.kind === 'sections' || D.kind === 'settings' || D.kind === 'tool') return thRenderOther(view);
+  if (st.screen === 'start') return thStart(view);
+  if (st.screen === 'list') return thList(view);
+  if (st.screen === 'howto') return thHowto(view);
+  if (!D.items().find(i => i.id === D.getSel())) { if (st.screen === 'work' || st.screen === 'export') { st.screen = 'start'; return thStart(view); } }
+  if (D.pre) D.pre();
+  v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  const r = TH.orig[view](); thDecorate(view); return r;
+}
+function thRenderOther(view) {
+  const D = TH_DEF[view]; const st = thSt(view); const v = $('#view-' + view);
+  v.className = v.className.replace(/\bth-\S+/g, '').trim();
+  if (st.screen === 'howto') return thHowto(view);
+  if (D.kind === 'tool') {
+    if (st.screen === 'start') return thStart(view);
+    const r = TH.orig[view](); thDecorate(view);
+    const a = D.acts.find(x => x.id === st.key); if (a && a.go && st.go) { st.go = false; a.go(v); }
+    return r;
+  }
+  if (D.kind === 'settings') return thSettings(view);
+  // sections: draw the tab's own page, read its tabs, then show the start page or the chosen part (the page may draw itself a moment later)
+  const later = (r, fn) => (r && typeof r.then === 'function') ? r.then(fn) : fn();
+  if (st.screen === 'start') {
+    if (D.startPre) D.startPre(); let r; try { r = TH.orig[view](); } finally { if (D.startPost) D.startPost(); }
+    return later(r, () => {
+      if (thSt(view).screen !== 'start' || CUR_VIEW !== view) return;
+      const bs = [...v.querySelectorAll(D.btns)]; if (!bs.length) return;   // e.g. the Congregation sign-in
+      D._secs = bs.map(b => { const k = b.dataset[D.bkey]; const t = b.textContent.replace(/^[^\p{L}\p{N}(]+/u, '').trim(); return { id: k, title: t, icon: (D.ico || {})[k] || D.icon, sub: (D.subs || {})[k] }; });
+      thStart(view);
+    });
+  }
+  if (D.bkey === 'ct' && st.key) CH.tab = st.key;
+  const r = TH.orig[view]();
+  return later(r, () => {
+    const cur = v.querySelector(`${D.btns}[data-${D.bkey}="${st.key}"]`);
+    if (cur && !cur.classList.contains('on') && !cur.classList.contains('primary') && !st.clicked) { st.clicked = true; cur.click(); st.clicked = false; return; }
+    if (!D._secs) D._secs = [...v.querySelectorAll(D.btns)].map(b => ({ id: b.dataset[D.bkey], title: b.textContent.replace(/^[^\p{L}\p{N}(]+/u, '').trim() }));
+    thDecorate(view);
+  });
+}
+/* Settings: a grouped list like a phone; each group opens on its own page */
+function thSettings(view) {
+  const r = TH.orig[view](); thSetDeco(view); setTimeout(() => { if (CUR_VIEW === 'settings') thSetDeco(view); }, 450); return r;
+}
+function thSetDeco(view) {
+  const st = thSt(view); const v = $('#view-settings');
+  const folds = [...v.querySelectorAll('details.fold')]; if (!folds.length) return;
+  const name = d => ((d.querySelector('summary') || {}).textContent || '').replace(/^[+−\s]+/, '').trim();
+  const fa = $('#fold-all', v); if (fa) thHide(fa.parentElement);
+  $$('.th-setlist', v).forEach(x => x.remove());
+  if (st.screen === 'page') {
+    const d = folds[+st.key]; if (!d) { st.screen = 'start'; return thSetDeco(view); }
+    [...v.children].forEach(c => { if (c !== d && !c.contains(d) && !c.classList.contains('th-bar')) thHide(c); }); folds.forEach(f => { if (f !== d) thHide(f); });
+    d.open = true; d.classList.add('th-fold-page'); const s = d.querySelector('summary'); if (s) thHide(s);
+    let bar = v.querySelector(':scope > .th-bar'); if (!bar) { bar = document.createElement('div'); bar.className = 'card th-bar'; v.prepend(bar); }
+    bar.innerHTML = thHeadHTML('Settings', name(d)); $('#th-up', bar).onclick = () => thGo(view, 'start');
+    return;
+  }
+  folds.forEach(thHide);
+  const box = document.createElement('div'); box.className = 'card th-setlist';
+  box.innerHTML = `<h3 style="font-size:18px;margin:0 0 10px">All settings</h3><div class="th-rows">${folds.map((d, i) => `<button type="button" class="th-row" data-ths="${i}"><span>${esc(name(d))}</span><span class="pg-go">›</span></button>`).join('')}</div>`;
+  folds[0].parentNode.insertBefore(box, folds[0]);
+  $$('[data-ths]', box).forEach(b => b.onclick = () => thPage(view, b.dataset.ths));
+}
+
+/* ---------- hooking in ---------- */
+const TH_FN = { concerts: 'renderConcerts', flyers: 'renderFlyers', tickets: 'renderTickets', apparel: 'renderApparel', lyricbooks: 'renderLyricBooks', workshops: 'renderWorkshops', choir: 'renderChoir', vstudio: 'renderVStudio', cong: 'renderCong', settings: null, present: 'renderPresent', cpresent: 'renderCPresent', picker: 'renderPicker' };
+Object.entries(TH_FN).forEach(([view, fn]) => {
+  if (typeof edHas === 'function' && !edHas(view)) return;
+  if (view === 'settings') { const o = VIEWS.settings; TH.orig.settings = () => o(); VIEWS.settings = () => thRender('settings'); return; }
+  const o = window[fn]; if (typeof o !== 'function') return;
+  TH.orig[view] = function () { return o.apply(this, arguments); };
+  const w = function () { if (TH.inOrig) return o.apply(this, arguments); TH.inOrig = true; try { return thRender(view); } finally { TH.inOrig = false; } };
+  window[fn] = w; if (VIEWS[view]) VIEWS[view] = () => window[fn]();
+});
+// the original renders call each other (e.g. renderConcerts → drawConcert); while one runs, calls go straight through
+Object.keys(TH.orig).forEach(view => { const o = TH.orig[view]; TH.orig[view] = function () { const was = TH.inOrig; TH.inOrig = true; try { return o.apply(this, arguments); } finally { TH.inOrig = was; } }; });
+// pressing a tab starts at its start page; something opened from elsewhere (calendar, search, a link) opens directly; Back returns to where you were
+showView = (o => function (name) {
+  try {
+    const prev = typeof CUR_VIEW !== 'undefined' ? CUR_VIEW : '';
+    if (prev && prev !== name && TH_DEF[prev]) { const D = TH_DEF[prev]; thPopClose(true); TH.last = TH.last || {}; TH.last[prev] = { ...thSt(prev), sel: D.getSel ? D.getSel() : null }; if (D.kind === 'maker') D.setSel(null); if (D.leave) D.leave(); }
+    if (name !== prev && TH_DEF[name]) {
+      const D = TH_DEF[name]; const st = thSt(name); const back = typeof NAV !== 'undefined' && NAV.back;
+      if (back && TH.last && TH.last[name]) { const L = TH.last[name]; Object.assign(st, L); if (D.setSel && L.sel) D.setSel(L.sel); }
+      else if (D.kind === 'maker' && D.getSel()) st.screen = 'work';
+      else if (D.ext && D.ext()) { st.screen = 'page'; if (D.kind === 'sections') st.key = D.bkey === 'ct' ? CH.tab : st.key; }
+      else if (TH.force === name) st.screen = 'page';
+      else st.screen = 'start';
+      TH.force = null;
+    }
+  } catch (e) { console.warn(e); }
+  return o.apply(this, arguments);
+})(showView);
+// the maker's own list/new buttons (e.g. a flyer template picked) select a new item: show it
+new MutationObserver(muts => {
+  if (TH.deco) return; const v = document.querySelector('.view.active'); if (!v) return; const view = v.id.replace('view-', ''); const st = TH.st[view];
+  if (!TH_DEF[view] || !st || st.screen === 'start' || st.screen === 'list' || st.screen === 'howto') return;
+  if (muts.some(m => v.contains(m.target))) { clearTimeout(TH.dt); TH.dt = setTimeout(() => { const D = TH_DEF[view]; if (D.kind === 'maker' && st.screen !== 'page' && !D.items().find(i => i.id === D.getSel())) return; thDecorate(view); if (TH.pop && !TH.pop.isConnected) thPopClose(true); }, 30); }
+}).observe(document.getElementById('main') || document.querySelector('main') || document.body, { childList: true, subtree: true });
+// a flyer template chosen in the gallery: open the new flyer
+if (typeof flyGallery === 'function') { const og = flyGallery; flyGallery = function () { const r = og.apply(this, arguments); thSt('flyers').screen = 'work'; return r; }; }
+if (typeof NAV_INNER !== 'undefined') NAV_INNER.unshift('#th-up');
+navBack = (o => function () { if (TH.pop) { thPopClose(); return true; } return o.apply(this, arguments); })(navBack);
+if (window.NACAndroid) window.nacBack = navBack;
+// links into a part of Choir (the Music School courses, Home) open that part
+const thOpenChoir = tab => { CH.tab = tab; showView('choir'); };
+(() => { const s = document.createElement('style'); s.textContent = `
+.th-hide{display:none!important}
+.split.th-solo{grid-template-columns:1fr!important}.split.th-solo>div:first-child{display:none!important}
+.th-bar{margin-bottom:14px}.th-bar .pg-sd{margin-top:4px}
+.th-exp-btn{max-width:100%}
+.th-pop{position:fixed!important;left:50%!important;top:50%!important;transform:translate(-50%,-50%);z-index:71;width:min(680px,94vw);max-height:88vh;overflow:auto;margin:0!important;box-shadow:0 20px 60px rgba(0,0,0,.3)!important;display:block!important}
+#th-shade{position:fixed;inset:0;background:rgba(8,12,20,.55);z-index:70}
+.th-popf{position:sticky;bottom:-14px;background:inherit;padding:10px 0 4px;margin-top:10px}
+.th-setlist .th-rows{display:flex;flex-direction:column;gap:6px}
+.th-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:14px;border-radius:12px;border:1px solid var(--line,#dde3ee);background:var(--card,#fff);color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.th-row:hover{border-color:var(--nac,#1f4e9c)}
+html.cl .th-row{background:var(--c-sf2)!important;border:0!important}html.cl .th-row:hover{background:var(--c-sf3)!important}
+details.fold.th-fold-page{border:0!important;background:transparent!important}details.fold.th-fold-page>.fold-body{padding:0!important}
+@media(max-width:820px){.view.th-on>.split{grid-template-columns:1fr!important}}
+`; document.head.appendChild(s); })();
 </script>
