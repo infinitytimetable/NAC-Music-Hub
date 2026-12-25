@@ -1,9 +1,9 @@
-﻿# NAC Audio Studio - installer and updater (version 3.3.8)
+﻿# NAC Video Studio - installer and updater (version 3.3.9)
 param([string]$Browser = '', [switch]$NoOpen, [switch]$AutoUpdate, [switch]$Silent)
 $ErrorActionPreference = 'Stop'
-$AppName = 'NAC Audio Studio'
-$Version = '3.3.8'
-$HtmlName = 'NAC_Audio_Studio.html'
+$AppName = 'NAC Video Studio'
+$Version = '3.3.9'
+$HtmlName = 'NAC_Video_Studio.html'
 $Src     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dest    = Join-Path $env:LOCALAPPDATA $AppName
 $Html    = Join-Path $Dest $HtmlName

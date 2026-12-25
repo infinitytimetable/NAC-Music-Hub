@@ -4574,9 +4574,12 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.3.8';
+const APP_VERSION = '3.3.9';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎼', 'Music School: three new courses in the Music Hub (3.3.9)', 'Under Leading and organising there are three new courses. Conducting goes from beginner to advanced: posture, the beat patterns for every time signature in the hymn books (4/4, 3/4, 2/4, 2/2, 3/2, 4/2, 6/8, 6/4, 9/8, 12/8, 9/4, 12/4, 5/4 and 5/8, and hymns that change time), starting and stopping, upbeats, holds, cues, the left hand, hymn introductions and the Amen. It has a moving baton with a metronome, a tap-along tempo test, hymns from the book to conduct with the music and the score, and a camera check of your beat. Choir Preparation covers managing the choir, placing voices (with a microphone voice test that can save each singer’s range to the choir register), planning rehearsals, teaching and polishing hymns, concert etiquette and stage management. Event Management covers planning and running concerts and music events: the team, timeline, budget, venue and safety, programme and run sheet, publicity and tickets, the day itself and the review. Both have planners you can fill in, save, print and send on WhatsApp, real-life situations with suggested answers, and buttons that open the app’s own tools.'],
+  ['📚', 'Music School: more in every lesson, and 10 extra exercises per course (3.3.9)', 'Every lesson in every course now has an extra page of tips and common mistakes, and every grade and instrument course has a new lesson with 10 extra exercises: questions with the music drawn for the theory grades, and play-along exercises that check you with the microphone for sol-fa and each instrument, from easy to harder.'],
+  ['📖', 'Hymn words spelt as in the hymn book (3.3.9)', 'Where the hymn book shortens a word to fit the music, the words now follow the book: heav’n, heav’nly, ev’ry, pow’r, o’er, e’er, giv’n, vict’ry and others, in about 760 places. Your own edits to hymn words are kept.'],
   ['🎼', 'Music School: hymns on the staff (3.3.8)', 'In every Music School course, the hymn practice now shows the music of your line on a staff – the hymn number and title, only your line (Soprano, Alto, Tenor or Bass, or the right hand, left hand or pedal on piano and organ), on the clef of your instrument and moved into its range – and the note you are playing lights up. You can practise just a few bars (Practise bars … to …), go on with Next bars, tap a note to start from that bar, repeat the bars again and again, make the music bigger or smaller, and open the real Book page. Each instrument course (and Sol-fa) also has a new lesson, Hymn exercises from the hymn book: short NEH passages in levels that use only the notes learned so far, each ready to play with the other voices behind you. Everything that was there before is still there.'],
   ['📖', 'Hymn words checked against the score sheets (3.3.8)', 'The words of the NEH hymns were checked against the score sheets of the hymn book, and the mistakes were corrected in about 370 hymns: wrong or missing words (for example 544 Hark! the herald angels sing, verse 3 now ends born to give them second birth, and 548 Joy to the world has Let men their songs employ), lines copied from another verse (17, 75, 155), a missing line in 546 and 547 It came upon the midnight clear, 3 All things bright and beautiful now has its refrain as the chorus so the verse numbers match the book, 583 and 584 show the golden-anniversary words in brackets as the book does, and missing apostrophes (I’ll, we’re, God’s). Spellings such as heav’n are still written out in full on slides and in booklets. Words you changed yourself are kept.'],
   ['🎼', 'View a score without downloading (3.3.7)', 'In the Hymn Library every hymn with music now has two buttons: View score opens the score in a full-screen window inside the app, and Score PDF downloads it as before. In the window you can make the music bigger or smaller (the minus, Fit and plus buttons, or pinch on a phone), scroll down for more pages, download it with the PDF button, and close it with Close, the Back button or Esc.'],
@@ -9619,15 +9622,15 @@ function renderSchool() {
   if (l) return schDrawLesson(v, l);
   if (c) return schDrawCourse(v, c);
   const p = schProg();
-  v.innerHTML = `<div class="card sch-hero"><h2>🎼 Music School</h2><p>Music theory Grades 1–5 (ABRSM), sol-fa and sight singing, and courses for recorder, violin, cello, flute, trumpet, trombone, piano and organ – with exercises you can play along to and check with the microphone. Your progress is kept on this device.</p></div>
-    ${[['theory', '📘 Theory'], ['voice', '🎵 Singing'], ['inst', '🎻 Instruments']].map(([k, nm]) => { const cs = SCH_COURSES.filter(c => (c.kind === 'theory' ? 'theory' : c.inst && REC_INST[c.inst] && REC_INST[c.inst].voice ? 'voice' : 'inst') === k); return cs.length ? `<h3 class="sch-grp">${nm}</h3><div class="sch-courses">${cs.map(c => { const n = c.lessons.length, d = c.lessons.filter(x => p.done[x.id]).length;
+  v.innerHTML = `<div class="card sch-hero"><h2>🎼 Music School</h2><p>Music theory Grades 1–5 (ABRSM), sol-fa and sight singing, and courses for recorder, violin, cello, flute, trumpet, trombone, piano and organ – with exercises you can play along to and check with the microphone.${SCH_COURSES.some(c => c.kind === 'lead') ? ' Also conducting, choir preparation and event management.' : ''} Your progress is kept on this device.</p></div>
+    ${[['theory', '📘 Theory'], ['voice', '🎵 Singing'], ['inst', '🎻 Instruments'], ['lead', '🎼 Leading and organising']].map(([k, nm]) => { const cs = SCH_COURSES.filter(c => (c.kind === 'lead' ? 'lead' : c.kind === 'theory' ? 'theory' : c.inst && REC_INST[c.inst] && REC_INST[c.inst].voice ? 'voice' : 'inst') === k); return cs.length ? `<h3 class="sch-grp">${nm}</h3><div class="sch-courses">${cs.map(c => { const n = c.lessons.length, d = c.lessons.filter(x => p.done[x.id]).length;
       return `<button type="button" class="card sch-course" data-c="${c.id}"><span class="sch-ci">${c.icon}</span><b>${esc(c.name)}</b><small>${esc(c.blurb)}</small><span class="sch-pb"><i style="width:${n ? d / n * 100 : 0}%"></i></span><em>${d} of ${n} lessons done</em></button>`; }).join('')}</div>` : ''; }).join('')}`;
   $$('[data-c]', v).forEach(b => b.onclick = () => { SCH.course = b.dataset.c; SCH.lesson = ''; renderSchool(); window.scrollTo(0, 0); });
 }
 function schDrawCourse(v, c) {
   const p = schProg();
   v.innerHTML = `<div class="card"><div class="row" style="align-items:center"><button type="button" class="btn small shrink" id="sch-back">← Music School</button><h2 style="margin:0">${c.icon} ${esc(c.name)}</h2></div><p class="muted">${esc(c.blurb)}</p>
-    ${c.kind !== 'theory' ? `<div class="btns">${c.inst && !REC_INST[c.inst].voice ? `<button type="button" class="btn small" id="sch-chart">🖐 ${REC_INST[c.inst].keys ? 'The keyboard' : /vn|vc/.test(c.inst) ? 'Strings and fingers chart' : 'Full fingering chart'}</button>` : ''}<button type="button" class="btn small" id="sch-print">⬇ Printable exercise book (PDF)</button></div>` : `<div class="btns"><button type="button" class="btn small" id="sch-terms">📖 Words and signs for this grade</button></div>`}</div>
+    ${c.kind === 'lead' ? '' : c.kind !== 'theory' ? `<div class="btns">${c.inst && !REC_INST[c.inst].voice ? `<button type="button" class="btn small" id="sch-chart">🖐 ${REC_INST[c.inst].keys ? 'The keyboard' : /vn|vc/.test(c.inst) ? 'Strings and fingers chart' : 'Full fingering chart'}</button>` : ''}<button type="button" class="btn small" id="sch-print">⬇ Printable exercise book (PDF)</button></div>` : `<div class="btns"><button type="button" class="btn small" id="sch-terms">📖 Words and signs for this grade</button></div>`}</div>
     <div class="sch-lessons">${c.lessons.map((l, i) => `<button type="button" class="sch-li ${p.done[l.id] ? 'done' : ''}" data-l="${l.id}"><span class="sch-n">${p.done[l.id] ? '✓' : i + 1}</span><span><b>${esc(l.title)}</b><small>${l.slides.length} pages${l.quiz.length ? ` · quiz ${p.quiz[l.id] != null ? `${p.quiz[l.id]}/${l.quiz.length}` : l.quiz.length + ' questions'}` : ''}</small></span></button>`).join('')}</div>`;
   $('#sch-back').onclick = () => { SCH.course = ''; renderSchool(); };
   $$('[data-l]', v).forEach(b => b.onclick = () => { SCH.lesson = b.dataset.l; renderSchool(); window.scrollTo(0, 0); });
@@ -12025,6 +12028,1922 @@ const hymnExD = (inst, ref, part, bars, title, insts) => `<details class="sch-hx
     const at = course.lessons.findIndex(x => x.id === C.before); course.lessons.splice(at < 0 ? course.lessons.length : at, 0, l);
   });
 })();
+/* 3.3.9: tips and common mistakes for every Music School lesson (shown as the last page of the lesson) */
+const SCH_TIPS = {
+"g1-01": [
+"Say the counts aloud while clapping: a minim is \"1-2\", a semibreve \"1-2-3-4\".",
+"Common mistake: drawing the minim head filled in. Minims and semibreves are open (white) notes.",
+"In hymns the crotchet is usually the beat; find a long note at the end of a line and count how many beats it lasts."
+],
+"g1-02": [
+"The top number says how many beats in a bar, the bottom number what kind of beat (4 = crotchet).",
+"Common mistake: putting a bar line after the wrong number of beats. Count every bar before you draw the line.",
+"Most NEH hymns are in 4/4 or 3/4; look at a few hymns and name their time signatures."
+],
+"g1-03": [
+"Two quavers make one crotchet beat; four semiquavers make one beat too.",
+"Common mistake: forgetting that a single quaver has a flag, but groups of quavers are joined by beams.",
+"Clap \"ta\" for crotchets and \"ti-ti\" for pairs of quavers to feel the difference."
+],
+"g1-04": [
+"The musical alphabet uses only A to G, then starts again.",
+"Common mistake: mixing up the two black keys (C–D–E) and three black keys (F–G–A–B) groups. C is always just left of the two black keys.",
+"Find every C on a keyboard, then every F, as quickly as you can."
+],
+"g1-05": [
+"Treble clef lines (bottom up): E G B D F – \"Every Good Boy Deserves Football\". Spaces: F A C E.",
+"Bass clef lines: G B D F A – \"Good Boys Deserve Fun Always\". Spaces: A C E G – \"All Cows Eat Grass\".",
+"Common mistake: reading a bass clef note as if it were treble. Always look at the clef first."
+],
+"g1-06": [
+"A note on a line has the line through its middle; a note in a space sits between two lines.",
+"Stems go down from notes on or above the middle line, up from notes below it.",
+"Common mistake: stems on the wrong side – up stems on the right of the head, down stems on the left."
+],
+"g1-07": [
+"Middle C sits on its own little line between the two staves of a hymn.",
+"Common mistake: drawing ledger lines too long or too far apart. Keep the same spacing as the stave lines.",
+"Find middle C in the tenor or alto part of a hymn."
+],
+"g1-08": [
+"A sharp raises a note by a semitone, a flat lowers it, a natural cancels them.",
+"The sign goes before the note, on the same line or space as the note head.",
+"Common mistake: writing the sharp after the note, as we do when speaking (\"F sharp\")."
+],
+"g1-09": [
+"Semitone = next key (black or white); tone = two semitones.",
+"The major scale pattern is T T S T T T S.",
+"Common mistake: thinking E–F and B–C are tones. They are semitones – there is no black key between them."
+],
+"g1-10": [
+"G major has F♯; D major has F♯ and C♯; F major has B♭.",
+"Build each scale from the T T S T T T S pattern to check the sharp or flat.",
+"Common mistake: forgetting the F♯ in the descending G major scale."
+],
+"g1-11": [
+"A semibreve rest hangs from the 4th line; a minim rest sits on the 3rd line.",
+"A whole bar's rest in any time signature is written as a semibreve rest.",
+"Common mistake: mixing up the semibreve and minim rests – \"hang\" for the heavier one."
+],
+"g1-12": [
+"A dot adds half the value: dotted minim = 3 beats, dotted crotchet = 1½ beats.",
+"A tie joins two notes of the same pitch into one longer sound; a slur joins different pitches.",
+"Common mistake: tying two different notes – that is a slur, not a tie."
+],
+"g1-13": [
+"The key signature is written at the start of every line, right after the clef.",
+"Order of sharps: F C G D A E B; order of flats: B E A D G C F.",
+"Look at the key signature of a hymn before you sing or play the first note."
+],
+"g1-14": [
+"An accidental lasts until the end of the bar only.",
+"It affects only that one pitch (same line or space), not the same letter in another octave.",
+"Common mistake: carrying an accidental into the next bar."
+],
+"g1-15": [
+"Tonic = 1st degree, the home note; the 5th degree is the dominant.",
+"Number the notes of a scale 1 to 8; the 8th is the tonic again.",
+"Find the tonic of a hymn: it is very often the last note of the melody."
+],
+"g1-16": [
+"A tonic triad uses degrees 1, 3 and 5 of the scale.",
+"In C major: C E G; in G major: G B D; in D major: D F♯ A; in F major: F A C.",
+"Common mistake: forgetting the key signature notes in the triad (D F A is not D major)."
+],
+"g1-17": [
+"Count both the bottom and the top note: C to E is a 3rd (C D E).",
+"Intervals here are counted upwards from the tonic of the key.",
+"Common mistake: counting only the steps in between and getting a number one too small."
+],
+"g1-18": [
+"In 4/4 group quavers in beats, or join two beats (1+2 or 3+4) – never across the middle of the bar.",
+"In 3/4 six quavers may be joined in one group.",
+"Common mistake: beaming across the middle of a 4/4 bar."
+],
+"g1-19": [
+"Learn the Italian words with their meaning and also how they change the way you play.",
+"Make flashcards: word on one side, meaning on the other.",
+"Spot the words and signs in a hymn score: p, f, cresc., rit., the pause (fermata)."
+],
+"g2-01": [
+"2/2 = two minim beats (alla breve, often written as a C with a line).",
+"3/8 = three quaver beats in a bar.",
+"Common mistake: counting 2/2 hymns in four crotchets – feel two beats, which keeps the music moving."
+],
+"g2-02": [
+"A triplet puts three notes in the time of two of the same kind.",
+"The 3 is written over or under the group, with a bracket if the notes are not beamed.",
+"Common mistake: playing triplets as two short and one long. All three are equal."
+],
+"g2-03": [
+"In 2/2 and 3/2 quavers are grouped in fours (one minim beat).",
+"In 3/8 the three quavers of the bar are beamed together.",
+"Always show where the beats are – the grouping is there to help the reader."
+],
+"g2-04": [
+"Rests are grouped by beats too: use one rest per beat, not one rest across two beats.",
+"A whole bar's rest is still the semibreve rest (except in 4/2, where a breve rest is used).",
+"Common mistake: a minim rest on beats 2–3 of a 4/4 bar. Write two crotchet rests instead."
+],
+"g2-05": [
+"Count the ledger lines carefully: each line or space is the next letter.",
+"Above the treble stave: one ledger line = A, two = C. Below it: one ledger line = middle C, two = A.",
+"Practise by naming the highest soprano and lowest bass notes in a hymn."
+],
+"g2-06": [
+"A major has three sharps: F♯, C♯, G♯.",
+"The leading note G♯ pulls strongly up to A.",
+"Common mistake: forgetting the G♯ when writing the scale descending."
+],
+"g2-07": [
+"B♭ major has B♭ and E♭; E♭ major has B♭, E♭ and A♭.",
+"The last flat in the key signature is the 4th degree; the second-last flat names the key.",
+"Many NEH hymns are in E♭ and B♭ – look out for these key signatures."
+],
+"g2-08": [
+"Sharps: G (1), D (2), A (3). Flats: F (1), B♭ (2), E♭ (3).",
+"The last sharp is the leading note; the key is a semitone above it.",
+"Common mistake: reading the key from the first sharp instead of the last."
+],
+"g2-09": [
+"Harmonic minor raises the 7th both ways; melodic minor raises the 6th and 7th going up and lowers them coming down.",
+"A minor's 7th is G♯.",
+"Common mistake: forgetting to undo the raised notes on the way down in the melodic minor."
+],
+"g2-10": [
+"A harmonic minor: G♯; E harmonic minor: F♯ in the key and D♯ raised; D harmonic minor: B♭ in the key and C♯ raised.",
+"The raised 7th is written as an accidental, not in the key signature.",
+"Sing the scale to hear the special leap between the 6th and raised 7th."
+],
+"g2-11": [
+"Ascending: raise 6 and 7; descending: back to the key signature.",
+"Write naturals where needed to cancel the raised notes on the way down.",
+"Common mistake: using the harmonic form when the melodic form is asked for."
+],
+"g2-12": [
+"Relative minor = 6th degree of the major (or three semitones down).",
+"C major ↔ A minor; G ↔ E minor; F ↔ D minor.",
+"They share the same key signature, so look at the ending and the raised 7th to tell them apart."
+],
+"g2-13": [
+"Name intervals by number (2nd, 3rd … 8ve) above the tonic in these keys.",
+"Count from the tonic note itself as 1.",
+"Common mistake: counting semitones instead of letter names."
+],
+"g2-14": [
+"Revise all Grade 1 words too – Grade 2 questions often include them.",
+"Say each term with its meaning in English while you play a scale in that style.",
+"Find these words in CHC choir pieces."
+],
+"g3-01": [
+"Simple time: beats divide into two. Compound time: beats divide into three (dotted beats).",
+"6/8 has two dotted-crotchet beats; 9/8 three; 12/8 four.",
+"Common mistake: counting 6/8 as six slow beats – feel two."
+],
+"g3-02": [
+"Group quavers in threes in compound time, one group per dotted beat.",
+"Semiquavers are grouped in sixes within a dotted beat.",
+"Common mistake: grouping in pairs as in simple time."
+],
+"g3-03": [
+"In compound time a full beat's rest is a dotted crotchet rest.",
+"Rests for the second and third parts of a beat are written separately.",
+"Common mistake: writing a crotchet rest for a whole compound beat."
+],
+"g3-04": [
+"A demisemiquaver is 1/8 of a crotchet: three flags or beams.",
+"Eight demisemiquavers make one crotchet beat.",
+"Count them in groups to keep the beat clear."
+],
+"g3-05": [
+"An anacrusis (upbeat) is the incomplete first bar; the last bar is usually short by the same amount.",
+"Many hymns start on an upbeat – the conductor gives the beat before it.",
+"Common mistake: counting the upbeat as bar 1. Bar 1 is the first full bar."
+],
+"g3-06": [
+"8va above means play an octave higher; 8vb below means an octave lower.",
+"Use octave signs to avoid many ledger lines.",
+"Common mistake: forgetting where the octave sign ends (the dotted line)."
+],
+"g3-07": [
+"Transposing by an octave keeps the same letter names; only the octave changes.",
+"When changing clef as well, check each note against middle C.",
+"Common mistake: changing the stem directions wrongly after transposing – check the middle line again."
+],
+"g3-08": [
+"E major: 4 sharps (F C G D); A♭ major: 4 flats (B E A D).",
+"The leading notes are D♯ and G.",
+"Find hymns in these keys and name their key signatures."
+],
+"g3-09": [
+"B minor: 2 sharps (relative of D); F♯ minor: 3 sharps (relative of A); C♯ minor: 4 sharps (relative of E).",
+"Raise the 7th in the harmonic form: A♯, E♯, B♯.",
+"E♯ and B♯ look odd but are correct names – don't write F or C."
+],
+"g3-10": [
+"G minor: 2 flats; C minor: 3 flats; F minor: 4 flats.",
+"Raised 7ths: F♯, B♮, E♮.",
+"Common mistake: writing B♭ in C minor's raised 7th – it must be B natural."
+],
+"g3-11": [
+"Major and perfect intervals are found from the tonic up in a major scale; a minor interval is a semitone smaller than major.",
+"Perfect: unison, 4th, 5th, octave. Major/minor: 2nds, 3rds, 6ths, 7ths.",
+"Count the letter names first, then check the semitones."
+],
+"g3-12": [
+"Learn the Grade 3 terms in groups: speed, mood, style.",
+"Make your own sentence with each term.",
+"Look for these terms in choir pieces before rehearsals."
+],
+"g4-01": [
+"A breve is worth two semibreves (8 crotchets).",
+"It is used in 4/2 time and at hymn endings.",
+"Its rest is a block filling the space between the 3rd and 4th lines."
+],
+"g4-02": [
+"A double dot adds half, then a quarter: a double-dotted crotchet = 1¾ beats.",
+"It is usually followed by a short note that completes the beat.",
+"Common mistake: adding the same value for both dots."
+],
+"g4-03": [
+"Every time signature is simple or compound, duple, triple or quadruple.",
+"2/4 simple duple, 9/8 compound triple, 4/2 simple quadruple, and so on.",
+"Make a table and fill in all the signatures you know."
+],
+"g4-04": [
+"A duplet puts two notes in the time of three in compound time.",
+"It is marked with a 2.",
+"Common mistake: confusing duplets with triplets – the duplet appears in compound time."
+],
+"g4-05": [
+"A double sharp (𝄪) raises by two semitones; a double flat (𝄫) lowers by two.",
+"Enharmonic notes sound the same but have different names (F♯ = G♭).",
+"Use the name that fits the key and the letter-name order."
+],
+"g4-06": [
+"B major: 5 sharps; G♯ minor: same key signature, raised 7th F𝄪.",
+"F double sharp sounds like G but is written on the F line or space.",
+"Common mistake: writing G instead of F𝄪 in G♯ minor."
+],
+"g4-07": [
+"D♭ major: 5 flats; B♭ minor: same key signature, raised 7th A♮.",
+"Remember the order of flats: B E A D G.",
+"Many organ preludes use D♭ – look for it in the books."
+],
+"g4-08": [
+"Tonic, supertonic, mediant, subdominant, dominant, submediant, leading note.",
+"In minor keys the 7th is called the leading note only when raised.",
+"Learn them in pairs: dominant (5) and subdominant (4, five below the tonic)."
+],
+"g4-09": [
+"First count the letter names, then the semitones to decide the quality.",
+"Augmented = one semitone wider than major or perfect; diminished = one narrower than minor or perfect.",
+"Common mistake: naming C–F♯ a perfect 4th – it is an augmented 4th."
+],
+"g4-10": [
+"Triads I, IV and V are built on the tonic, subdominant and dominant.",
+"In minor keys V uses the raised 7th (major chord).",
+"These three chords harmonise most hymn tunes – play them on a keyboard."
+],
+"g4-11": [
+"Name chords by finding the root (the note that makes a stack of 3rds).",
+"In hymns, chord V often comes just before the final chord I.",
+"Find I, IV and V in the last line of a hymn."
+],
+"g4-12": [
+"The chromatic scale moves by semitones; use each letter name at most twice.",
+"Common writing: sharps going up, flats coming down (with harmonic variations).",
+"Common mistake: three notes with the same letter name in a row."
+],
+"g4-13": [
+"Learn the signs: trill, turn, upper and lower mordent, acciaccatura, appoggiatura.",
+"Each ornament starts on a particular note – learn the starting note.",
+"Listen to organ music to hear how ornaments sound."
+],
+"g4-14": [
+"Alto clef: middle C is on the middle line.",
+"It is used by the viola.",
+"Count from middle C to read the other notes."
+],
+"g4-15": [
+"Know the families: strings, woodwind, brass, percussion, keyboards.",
+"Learn the ranges and the clefs each instrument reads.",
+"Think of the church orchestra: which instruments do you have?"
+],
+"g5-01": [
+"Irregular time signatures have 5 or 7 beats: 5/4 often feels 3+2 or 2+3.",
+"Group notes to show how the bar is divided.",
+"Common mistake: grouping a 5/4 bar as if it were 4/4 with an extra beat."
+],
+"g5-02": [
+"Quintuplets (5), sextuplets (6) and septuplets (7) fit into one beat.",
+"Mark them with the number over the group.",
+"Count them carefully against a steady beat."
+],
+"g5-03": [
+"Tenor clef: middle C is on the 4th line.",
+"Used by cello, bassoon and trombone in high passages.",
+"Transposing at the octave keeps the letter names; check middle C's position."
+],
+"g5-04": [
+"F♯ major: 6 sharps; D♯ minor: raised 7th C𝄪.",
+"The 6th sharp is E♯.",
+"Common mistake: forgetting E♯ in the key signature."
+],
+"g5-05": [
+"G♭ major: 6 flats; E♭ minor: raised 7th D♮.",
+"The 6th flat is C♭.",
+"F♯ major and G♭ major sound the same (enharmonic keys)."
+],
+"g5-06": [
+"Diatonic intervals use notes of the key; chromatic intervals use notes outside it.",
+"An augmented 2nd appears in the harmonic minor (6th to raised 7th).",
+"Name both the number and the quality."
+],
+"g5-07": [
+"A compound interval is wider than an octave: a 10th = octave + 3rd.",
+"You can name it as \"compound major 3rd\" or \"major 10th\".",
+"Common mistake: subtracting 8 instead of 7 to find the simple interval."
+],
+"g5-08": [
+"Root position (a) has the root in the bass; first inversion (b) the 3rd; second inversion (c) the 5th.",
+"Figured bass: 5/3, 6/3, 6/4.",
+"Look at the bass note of each chord in a hymn and decide the inversion."
+],
+"g5-09": [
+"Chord ii is a minor chord in major keys.",
+"ii often comes before V in cadences (ii–V–I).",
+"Play I–ii–V–I in C, G and F on a keyboard."
+],
+"g5-10": [
+"Ic–V: the tonic chord in second inversion leads to the dominant, often at a cadence.",
+"The bass note stays the same (the dominant) through both chords.",
+"Listen for it at the end of hymns before the final cadence."
+],
+"g5-11": [
+"Perfect (V–I), plagal (IV–I), imperfect (–V), interrupted (V–vi).",
+"The \"Amen\" at the end of many hymns is a plagal cadence.",
+"Common mistake: calling any ending on V perfect – an ending on V is imperfect."
+],
+"g5-12": [
+"B♭ clarinet and trumpet sound a tone lower than written; F horn a 5th lower.",
+"To write the part, transpose up by the same interval.",
+"Remember this when giving a hymn to the church trumpet: write it a tone higher."
+],
+"g5-13": [
+"Short score: SATB on two staves. Open score: each voice on its own stave.",
+"The tenor in open score uses the treble clef with an 8 under it.",
+"Common mistake: writing the tenor at the wrong octave in open score."
+],
+"g5-14": [
+"Ornaments are played with the right starting note and rhythm.",
+"Practise slowly, then at tempo.",
+"Use ornaments sparingly in hymns – keep the tune clear for the congregation."
+],
+"g5-15": [
+"Know the voices: soprano, alto, tenor, bass and their ranges.",
+"Learn the families and transpositions of the instruments.",
+"Revise all terms from Grades 1–5 before the exam."
+],
+"rd-01": [
+"Hold the recorder with the left hand on top.",
+"Sit or stand tall; the recorder points slightly down.",
+"Common mistake: biting the mouthpiece – rest it on the lower lip and close the lips gently."
+],
+"rd-02": [
+"Use warm, gentle breath, like sighing on a window.",
+"Start every note with \"tu\" or \"du\".",
+"Common mistake: blowing too hard – the note squeaks or goes sharp."
+],
+"rd-03": [
+"Cover the holes with the soft pads of the fingers, not the tips.",
+"For A add finger 2; for G add finger 3.",
+"Common mistake: small leaks – a squeak usually means a hole is not fully covered."
+],
+"rd-04": [
+"Count aloud the first time, then in your head.",
+"Tongue every note unless there is a slur.",
+"Clap the rhythm before playing it."
+],
+"rd-05": [
+"High C and D use only fingers 2 (and thumb for C).",
+"Keep the left thumb ready to move back.",
+"Common mistake: lifting the fingers too high – keep them close to the holes."
+],
+"rd-06": [
+"Right hand notes need very gentle breath.",
+"Cover all the holes carefully – check with a mirror.",
+"Common mistake: a fuzzy low note – breathe more slowly, not harder."
+],
+"rd-07": [
+"F♯ uses a special fork fingering.",
+"G major hymns use F♯ – check the key signature.",
+"Practise G–F♯–G slowly to get the change clean."
+],
+"rd-08": [
+"Low C needs all holes covered and the softest breath.",
+"Low F uses a fork fingering.",
+"Common mistake: blowing too hard on low notes – they jump up an octave."
+],
+"rd-09": [
+"B♭ uses a fork fingering.",
+"F major has B♭ – look for it in hymns in F.",
+"Practise A–B♭–C slowly."
+],
+"rd-10": [
+"For a slur, tongue only the first note.",
+"Keep the breath steady through the slur.",
+"Common mistake: stopping the air between slurred notes."
+],
+"rd-11": [
+"Chromatic notes appear as accidentals in hymns.",
+"Learn the fingerings in pairs: C–C♯, D–E♭, G–G♯.",
+"Use the fingering chart button when unsure."
+],
+"rd-12": [
+"Pinch the thumb hole open just a little with the thumbnail.",
+"High notes need a faster, firmer air stream.",
+"Common mistake: opening the thumb hole too much – the note cracks."
+],
+"rd-13": [
+"The highest notes need practice every day.",
+"Keep the throat open and the breath supported.",
+"Play them softly at first, then louder."
+],
+"rd-14": [
+"Play scales slowly with a metronome, then faster.",
+"Arpeggios train the leaps in hymn tunes.",
+"Common mistake: rushing the hard parts – slow down there instead."
+],
+"rd-15": [
+"Staccato: short \"tut\"; portato: \"du-du\" gently separated.",
+"Double tonguing: \"tu-ku\" for fast passages.",
+"Practise \"tu-ku\" on one note before moving fingers."
+],
+"rd-16": [
+"Support the breath from the stomach.",
+"Dynamics on recorder are small – the pitch changes with breath, so adjust fingers if needed.",
+"Tune with a tuner before playing with others."
+],
+"rd-17": [
+"Baroque music uses ornaments like trills and mordents.",
+"Start trills on the note above.",
+"Listen to recordings of baroque recorder music."
+],
+"rd-18": [
+"Phrase hymns like a singer: breathe where the words have commas.",
+"Use gentle vibrato from the breath, not the fingers.",
+"Make the tune sing – the congregation follows a clear melody."
+],
+"rd-19": [
+"Listen to the other players and match their tuning.",
+"Watch the leader for starting and stopping.",
+"Practise your part alone before playing together."
+],
+"rd-20": [
+"Learn music in different styles.",
+"Record yourself and listen back.",
+"Set goals for each practice."
+],
+"rd-21": [
+"Choose hymns you know well first.",
+"Use the speed slider to practise slowly.",
+"Play along with the other parts to hear how your line fits."
+],
+"rd-x1": [
+"Do the warm-ups every day before other playing.",
+"Long notes build tone and breath.",
+"Keep a practice diary: what you practised, how long, what was hard."
+],
+"rd-x2": [
+"Look through the whole piece before you start.",
+"Keep going even if you make a mistake.",
+"Clap the rhythm first."
+],
+"rd-x3": [
+"Look ahead to the next bar while playing.",
+"Notice key signature and accidentals.",
+"Count steadily."
+],
+"rd-x4": [
+"Read in phrases, not single notes.",
+"Keep the beat steady.",
+"Practise sight-reading every day."
+],
+"rt-01": [
+"The treble recorder is larger; reach the lower holes with relaxed fingers.",
+"It reads at pitch in the treble clef with F fingering.",
+"Common mistake: confusing descant fingerings – a treble's thumb-and-1 note is E, not B."
+],
+"rt-02": [
+"E, D and C are the first notes.",
+"Use gentle breath.",
+"Practise slowly, checking the fingers."
+],
+"rt-03": [
+"High F and G use the thumb hole half-closed.",
+"Keep the air steady.",
+"Practise E–F–G slowly."
+],
+"rt-04": [
+"The right hand needs careful covering.",
+"Low F needs all holes and very soft breath.",
+"Check for leaks with a mirror."
+],
+"rt-05": [
+"B♭ and B♮ use different fingerings.",
+"Read the key signature carefully.",
+"Practise both scales slowly."
+],
+"rt-06": [
+"Learn the new fingerings with the chart.",
+"G and D major hymns use these sharps.",
+"Practise slowly with a tuner."
+],
+"rt-07": [
+"The upper register needs a pinched thumb.",
+"Support the breath.",
+"Practise softly first."
+],
+"rt-08": [
+"The top notes need daily work.",
+"Use alternative fingerings if a note is out of tune.",
+"Don't force the sound."
+],
+"rt-09": [
+"Scales build finger agility.",
+"Play with a metronome.",
+"Practise the chromatic scale slowly."
+],
+"rt-10": [
+"Use clear tonguing for fast passages.",
+"Keep fingers close to the holes.",
+"Practise slowly first."
+],
+"rt-11": [
+"Baroque sonatas need ornaments.",
+"Listen to recordings.",
+"Learn the style through practice."
+],
+"rt-12": [
+"Trills need relaxed fingers.",
+"Tune each note against a tuner.",
+"Use alternative fingerings to adjust tuning."
+],
+"rt-13": [
+"Read the alto line of hymns.",
+"Listen to the other parts.",
+"Watch the leader."
+],
+"rt-14": [
+"Set a professional practice routine.",
+"Record and evaluate your playing.",
+"Study many styles."
+],
+"rt-15": [
+"Start with hymns you know well.",
+"Practise the hard bars alone and slowly, then join them to the bars around them.",
+"Play with the other voices behind you to hear how your line fits."
+],
+"rt-x1": [
+"Start every practice with a short warm-up.",
+"Long, steady notes build the tone and the breath.",
+"Write down what you practised and what to do next time."
+],
+"rt-x2": [
+"Clap the rhythm first while counting aloud.",
+"Keep going even after a mistake; finish the line.",
+"Let your eyes run a little ahead of the note you are playing."
+],
+"sol-01": [
+"Sol-fa names show the job a note has in the key, not its pitch.",
+"do is home in a major key.",
+"Sing do-re-mi up and down slowly every day."
+],
+"sol-02": [
+"do–mi–so is the home chord.",
+"Hear it in your head before singing.",
+"Use hand signs to help."
+],
+"sol-03": [
+"Steps move to the next note.",
+"Sing slowly and in tune.",
+"Check with the piano."
+],
+"sol-04": [
+"fa leans down to mi.",
+"so is strong and stable.",
+"Sing the five notes up and down."
+],
+"sol-05": [
+"ti leads up to do.",
+"la is a step above so.",
+"Sing the whole scale with hand signs."
+],
+"sol-06": [
+"Say the time names (ta, ti-ti) before singing.",
+"Keep a steady beat.",
+"Clap and sing together."
+],
+"sol-07": [
+"Leaps in the home chord are the easiest to hear.",
+"Think of the chord.",
+"Practise do–so and so–do."
+],
+"sol-08": [
+"Notes below do have a comma after them (s, l, t,).",
+"Hear them leading back up to do.",
+"Sing slowly."
+],
+"sol-09": [
+"Skips of a third are common in hymns.",
+"Hear the chord re–fa–la.",
+"Practise slowly."
+],
+"sol-10": [
+"The chord on so is the dominant chord.",
+"It leads back to do.",
+"Sing s–t–r–s."
+],
+"sol-11": [
+"The chord on fa is the subdominant chord.",
+"It sounds like \"Amen\".",
+"Sing f–l–d'."
+],
+"sol-12": [
+"2/4 and 3/4 are simple; 6/8 is compound.",
+"Feel the beat in each.",
+"Conduct while singing."
+],
+"sol-13": [
+"Tonic sol-fa notation uses letters and dots and colons for rhythm.",
+"Learn the symbols.",
+"Read a short line daily."
+],
+"sol-14": [
+"A dot lengthens a note.",
+"Ties join notes.",
+"Count carefully."
+],
+"sol-15": [
+"In minor keys la is home.",
+"Sing la–ti–do.",
+"Listen for the sad sound."
+],
+"sol-16": [
+"se is the raised 7th in minor.",
+"It leads to la.",
+"Practise la–se–la."
+],
+"sol-17": [
+"fe raises fa; ta lowers ti.",
+"They appear in modulations.",
+"Practise slowly."
+],
+"sol-18": [
+"Look at the key and the first note.",
+"Find do and sing the scale.",
+"Then sing the line."
+],
+"sol-19": [
+"Hold your part while others sing theirs.",
+"Listen and blend.",
+"Practise canons."
+],
+"sol-20": [
+"Sing your part of a hymn in sol-fa.",
+"Then sing the words.",
+"Check with the piano."
+],
+"sol-21": [
+"In fixed do, do is always C.",
+"Accidentals change the syllable.",
+"Learn both systems."
+],
+"sol-22": [
+"Practise fixed do in different keys.",
+"Know the key signature.",
+"Go slowly."
+],
+"sol-23": [
+"Do a set every day.",
+"Keep track of progress.",
+"Revise hard ones."
+],
+"vn-01": [
+"Hold the violin on the left shoulder with the chin resting lightly.",
+"Keep the left wrist straight.",
+"Common mistake: squeezing the neck – the hand should be relaxed."
+],
+"vn-02": [
+"Draw the bow straight, halfway between the bridge and the fingerboard.",
+"Use the weight of the arm, not pressure from the fingers.",
+"Common mistake: a crooked bow – practise in front of a mirror."
+],
+"vn-03": [
+"Place fingers on the tapes or marks first.",
+"Listen to the pitch and correct it.",
+"Keep fingers curved."
+],
+"vn-04": [
+"The D major scale uses the D and A strings.",
+"Keep the 3rd finger close to the 2nd for G and D.",
+"Use the tuner."
+],
+"vn-05": [
+"Use different parts of the bow for different rhythms.",
+"Count steadily.",
+"Practise with a metronome."
+],
+"vn-06": [
+"The G string gives a deep tone.",
+"Lift the elbow to reach it.",
+"Practise G major slowly."
+],
+"vn-07": [
+"The E string is bright.",
+"Keep the bow on one string.",
+"Practise two-octave scales slowly."
+],
+"vn-08": [
+"The low 2nd finger touches the 1st finger.",
+"It gives C and F naturals.",
+"Listen carefully."
+],
+"vn-09": [
+"Flats need the low 2nd and sometimes low 1st finger.",
+"F and B♭ major are common in hymns.",
+"Practise slowly."
+],
+"vn-10": [
+"The 4th finger replaces open strings.",
+"String crossings need smooth bowing.",
+"Practise slowly."
+],
+"vn-11": [
+"Vary bow speed and weight for dynamics.",
+"Staccato: stop the bow between notes.",
+"Practise accents gently."
+],
+"vn-12": [
+"Third position: the 1st finger takes the place of the 3rd.",
+"Slide gently.",
+"Use the tuner."
+],
+"vn-13": [
+"Vibrato comes from the wrist or arm.",
+"Double stops need both strings in tune.",
+"Practise slowly."
+],
+"vn-14": [
+"Do a scale workout daily.",
+"Use a metronome.",
+"Listen for tuning."
+],
+"vn-15": [
+"Read ahead.",
+"Keep counting.",
+"Don't stop."
+],
+"vn-16": [
+"Violins usually play the soprano line.",
+"Listen to the congregation.",
+"Play softly enough to support, not cover."
+],
+"vc-01": [
+"Sit on the front half of the chair with the cello between your knees.",
+"Set the endpin so the C peg is near your left ear and the endpin cannot slip.",
+"Keep the left hand and thumb relaxed – no squeezing."
+],
+"vc-02": [
+"Keep the bow straight and halfway between the bridge and the fingerboard.",
+"Let the weight of the arm make the sound, not finger pressure.",
+"Practise long, slow bows on open strings, counting to four."
+],
+"vc-03": [
+"In first position the fingers fall a semitone apart (1–2–3–4).",
+"Keep the fingers curved and on their tips.",
+"Check every note with the tuner until your ear knows it."
+],
+"vc-04": [
+"D major uses the D and A strings: F♯ and C♯ with the 3rd/4th finger shape.",
+"Keep the hand shape when you move between strings.",
+"Practise the scale slowly, listening to each note."
+],
+"vc-05": [
+"The G and C strings need more bow weight and a slower bow.",
+"Use full bows for a big, warm sound.",
+"Practise C major slowly over all four strings."
+],
+"vc-06": [
+"Slurs: several notes in one bow – plan the bow length so you don't run out.",
+"Staccato: stop the bow on the string between notes.",
+"Change dynamics with bow speed and weight."
+],
+"vc-07": [
+"In an extension the 1st finger reaches back (or forward) a semitone further.",
+"Keep the thumb relaxed behind the 2nd finger.",
+"Practise slowly and check the stretched notes with the tuner."
+],
+"vc-08": [
+"Fourth position reaches the higher notes on each string.",
+"Shift with a light hand, sliding on the string.",
+"Use the tuner to find the new position."
+],
+"vc-09": [
+"Daily scales.",
+"Metronome.",
+"Tuning."
+],
+"vc-10": [
+"Look at the key, the time signature and the highest and lowest notes before you start.",
+"Count one bar aloud, then keep the beat in your head.",
+"If you make a mistake, keep going – in church the music does not stop for anyone."
+],
+"vc-11": [
+"The cello plays the bass line of hymns – the foundation for the choir.",
+"Play steadily and support the harmony; don't rush.",
+"Listen to the organ and match its tempo and tuning."
+],
+"fl-01": [
+"Blow across the embouchure hole like across the top of a bottle.",
+"Keep the lips relaxed with a small opening.",
+"Practise on the head joint alone until the sound is clear."
+],
+"fl-02": [
+"B, A and G use only the left hand.",
+"Keep the flute level and steady against the chin.",
+"Practise slowly and listen for a clear, steady tone."
+],
+"fl-03": [
+"C uses very few fingers, so the flute can feel unsteady – balance it with the right thumb.",
+"Keep the flute still while you change notes.",
+"Practise B–C–B slowly."
+],
+"fl-04": [
+"The right hand adds F, E and D.",
+"Cover each key fully with the pad of the finger.",
+"Practise slowly, especially the low D."
+],
+"fl-05": [
+"F♯ and B♭ have their own fingerings – use the chart.",
+"Check the key signature before each piece.",
+"Practise the G and F major scales slowly."
+],
+"fl-06": [
+"Low notes need relaxed lips and a slightly bigger opening.",
+"Use slow, warm air.",
+"Practise softly first; the low notes come with patience."
+],
+"fl-07": [
+"Start notes with a soft \"tu\".",
+"Breathe at the ends of phrases, where the words have commas.",
+"Practise slurs on long notes without stopping the air."
+],
+"fl-08": [
+"The second octave uses mostly the same fingers with faster air.",
+"Point the air a little higher, don't blow harder.",
+"Practise octave jumps slowly."
+],
+"fl-09": [
+"The third octave uses special fingerings.",
+"Learn them from the fingering chart.",
+"Practise softly first; don't force the high notes."
+],
+"fl-10": [
+"Play the scales every day, slowly first, then a little faster each week.",
+"Use the metronome: steady is more important than fast.",
+"Check the tuning of the notes that go sharp or flat with the tuner."
+],
+"fl-11": [
+"Look at the key, the time signature and the highest and lowest notes before you start.",
+"Count one bar aloud, then keep the beat in your head.",
+"If you make a mistake, keep going – in church the music does not stop for anyone."
+],
+"fl-12": [
+"Play the soprano line or a descant an octave higher.",
+"Keep the sound sweet so it doesn't cover the singers.",
+"Listen to the congregation and stay with them."
+],
+"tp-01": [
+"Buzz the lips into the mouthpiece before playing the trumpet.",
+"Keep the corners of the mouth firm and the middle relaxed.",
+"Buzz for a few minutes every day."
+],
+"tp-02": [
+"C, D and E are the first notes.",
+"Press the valves down fully and quickly.",
+"Practise slowly with a steady air stream."
+],
+"tp-03": [
+"F and G complete the first five notes.",
+"Keep the air steady as you change notes.",
+"Practise slurring between notes."
+],
+"tp-04": [
+"Lip slurs change notes without moving the valves.",
+"Change the air speed and lip tension, not the pressure.",
+"Practise lip slurs every day."
+],
+"tp-05": [
+"The C major scale uses all the notes so far.",
+"Check each valve combination.",
+"Practise slowly and evenly."
+],
+"tp-06": [
+"Low notes need relaxed lips and an open throat.",
+"Use slow, warm air.",
+"Practise softly at first."
+],
+"tp-07": [
+"Tongue clearly with \"tu\".",
+"Make slurs smooth by keeping the air going.",
+"Practise both on the same exercise."
+],
+"tp-08": [
+"F major has B♭; G major has F♯ (written).",
+"Check the key signature before you play.",
+"Practise both scales slowly."
+],
+"tp-09": [
+"High C needs strong breath support.",
+"Don't press the mouthpiece against the lips.",
+"Go higher gradually, a little each week."
+],
+"tp-10": [
+"Play the scales every day, slowly first, then a little faster each week.",
+"Use the metronome: steady is more important than fast.",
+"Check the tuning of the notes that go sharp or flat with the tuner."
+],
+"tp-11": [
+"Look at the key, the time signature and the highest and lowest notes before you start.",
+"Count one bar aloud, then keep the beat in your head.",
+"If you make a mistake, keep going – in church the music does not stop for anyone."
+],
+"tp-12": [
+"Trumpet parts are written a tone higher.",
+"Lead the singing clearly.",
+"Don't overpower."
+],
+"tb-01": [
+"Buzz into the mouthpiece before you play.",
+"Hold the slide lightly with the fingertips.",
+"Buzz for a few minutes every day."
+],
+"tb-02": [
+"B♭ is in first position; F (low) is in sixth.",
+"Move the slide smoothly and quickly between positions.",
+"Practise slowly."
+],
+"tb-03": [
+"These are the first five notes of B♭ major.",
+"Learn the position for each note.",
+"Practise slowly and listen to the tuning."
+],
+"tb-04": [
+"The B♭ major scale uses positions 1, 4, 6 and 3.",
+"Practise the positions without playing first.",
+"Check the tuning with the tuner."
+],
+"tb-05": [
+"Legato tonguing uses a soft \"du\".",
+"Move the slide quickly between notes so there is no smear.",
+"Practise slowly."
+],
+"tb-06": [
+"Low notes need the long slide positions.",
+"Keep the lips relaxed.",
+"Practise softly."
+],
+"tb-07": [
+"The upper register needs strong breath support.",
+"Don't press the mouthpiece.",
+"Go higher gradually."
+],
+"tb-08": [
+"Play the scales every day, slowly first, then a little faster each week.",
+"Use the metronome: steady is more important than fast.",
+"Check the tuning of the notes that go sharp or flat with the tuner."
+],
+"tb-09": [
+"Look at the key, the time signature and the highest and lowest notes before you start.",
+"Count one bar aloud, then keep the beat in your head.",
+"If you make a mistake, keep going – in church the music does not stop for anyone."
+],
+"tb-10": [
+"Trombones play the tenor or bass line.",
+"Blend with the choir – play as softly as needed.",
+"Listen to the organ and the singers."
+],
+"pn-01": [
+"Number the fingers 1 (thumb) to 5 on each hand.",
+"Sit centred at middle C.",
+"Keep the wrists level."
+],
+"pn-02": [
+"Place the right thumb on middle C.",
+"Keep fingers curved.",
+"Practise five-finger patterns."
+],
+"pn-03": [
+"The left hand reads the bass clef.",
+"Thumb on middle C or G below.",
+"Practise slowly."
+],
+"pn-04": [
+"Practise hands separately first.",
+"Then slowly together.",
+"Count aloud."
+],
+"pn-05": [
+"G position moves the hand.",
+"New keys need new notes.",
+"Practise slowly."
+],
+"pn-06": [
+"I, IV and V harmonise many hymns.",
+"Practise changing chords smoothly.",
+"Use the shortest moves."
+],
+"pn-07": [
+"Accompaniment patterns support the tune.",
+"Keep the beat.",
+"Practise slowly."
+],
+"pn-08": [
+"Thumb under for scales.",
+"Keep the hand level.",
+"Practise daily."
+],
+"pn-09": [
+"Pedal after the chord changes.",
+"Listen for blur.",
+"Practise slowly."
+],
+"pn-10": [
+"Read four parts: right hand S+A, left hand T+B.",
+"Practise slowly.",
+"Use the hymn practice."
+],
+"pn-11": [
+"Look at the key, the time signature and the highest and lowest notes before you start.",
+"Count one bar aloud, then keep the beat in your head.",
+"If you make a mistake, keep going – in church the music does not stop for anyone."
+],
+"pn-12": [
+"Choose stops for the size of the congregation.",
+"8' stops are the basic pitch.",
+"Experiment with registration."
+],
+"pn-13": [
+"Organ legato: hold notes until the next one.",
+"Repeated notes need a small gap.",
+"Practise slowly."
+],
+"pn-14": [
+"Pedals: use heels and toes.",
+"Look less at the feet.",
+"Practise slowly."
+],
+"pn-15": [
+"Manuals and pedal together.",
+"Practise parts separately.",
+"Then together."
+],
+"pn-16": [
+"Give a clear introduction and steady tempo.",
+"Breathe with the congregation.",
+"Lead, don't follow."
+],
+"pn-17": [
+"Start with hymns you know well.",
+"Slow the speed down until every note is right, then go faster.",
+"If you have a MIDI keyboard, connect it: the app checks every note you press."
+]
+};
+/* ===================== 3.3.9 Music School: more in every lesson, and 10 extra exercises per course =====================
+   Every lesson gets a page of tips and common mistakes (SCH_TIPS, made from the course content), and every course a new
+   lesson of 10 extra exercises: questions with the music drawn for the theory grades, play-along exercises that check you
+   for the instruments and sol-fa (graded from easy to harder, using the notes the course teaches). */
+// a practice question in a lesson page: music (ABC, optional), choices, the answer and why
+const qx = (id, q, music, opts, ans, why) => `<div class="sch-qx" data-id="${esc(id)}" data-a="${ans}"><div class="qx-q">${q}</div>${music ? abc(music) : ''}<div class="qx-o">${opts.map((o, i) => `<button type="button" class="btn small" data-i="${i}">${o}</button>`).join('')}</div><div class="qx-why" hidden>${why}</div></div>`;
+function schMountQx(root) {
+  $$('.sch-qx', root).forEach(el => {
+    if (el.dataset.done) return; el.dataset.done = 1; const a = +el.dataset.a;
+    $$('[data-i]', el).forEach(b => b.onclick = () => {
+      const i = +b.dataset.i; $$('[data-i]', el).forEach(x => { x.disabled = true; x.classList.toggle('qx-ok', +x.dataset.i === a); });
+      if (i !== a) b.classList.add('qx-no');
+      const w = $('.qx-why', el); w.hidden = false; w.innerHTML = (i === a ? '✅ <b>Right.</b> ' : '❌ <b>Not quite.</b> ') + w.innerHTML.replace(/^(✅|❌) <b>[^<]*<\/b> /, '');
+      const p = schProg(); p.ex['qx-' + el.dataset.id] = i === a ? 100 : 0; save('settings');
+    });
+  });
+}
+schMount = (o => function (root) { o.apply(this, arguments); try { schMountQx(root); } catch (e) { console.warn(e); } })(schMount);
+(() => { const s = document.createElement('style'); s.textContent = `.sch-qx{border:1px solid var(--line,#dde3ee);border-radius:12px;padding:10px 12px;margin:10px 0}.qx-q{font-weight:700;margin-bottom:6px}
+.qx-o{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.qx-o .qx-ok{background:#1d7a46!important;color:#fff!important;border-color:#1d7a46!important}.qx-o .qx-no{background:#c0392b!important;color:#fff!important;border-color:#c0392b!important}.qx-why{margin-top:8px;font-size:14px}
+.sch-tips li{margin:4px 0}`; document.head.appendChild(s); })();
+
+/* ---------- 10 extra exercises for each theory grade ---------- */
+const SCH_QX = {
+  g1: [
+    ['How many crotchet beats does this note last?', 'M:4/4\nL:1/4\nK:C\nC4|]', ['1', '2', '3', '4'], 3, 'It is a semibreve: 4 crotchet beats.'],
+    ['What is the time signature of this bar?', 'L:1/4\nK:C\nC D E|]', ['2/4', '3/4', '4/4'], 1, 'Three crotchet beats in the bar: 3/4.'],
+    ['Name this note (treble clef).', 'L:1/4\nK:C\nG|]', ['E', 'G', 'B', 'D'], 1, 'The second line of the treble clef is G (the treble clef curls around it).'],
+    ['Name this note (bass clef).', 'L:1/4\nK:C clef=bass\nF,|]', ['A', 'D', 'F', 'G'], 2, 'The fourth line of the bass clef is F (the two dots of the clef are either side of it).'],
+    ['Which key has one sharp, F♯?', null, ['C major', 'G major', 'D major', 'F major'], 1, 'G major has one sharp: F♯.'],
+    ['How many beats is a dotted minim?', null, ['2', '2½', '3', '4'], 2, 'A dot adds half: 2 + 1 = 3 beats.'],
+    ['Between which two notes of the C major scale is there a semitone?', null, ['C–D', 'D–E', 'E–F', 'G–A'], 2, 'E–F and B–C are the semitones in C major.'],
+    ['What is the tonic triad of F major?', null, ['F A C', 'F A♭ C', 'F B♭ D', 'F G A'], 0, 'Degrees 1, 3 and 5 of F major: F, A, C.'],
+    ['Count the interval: C up to G.', null, ['3rd', '4th', '5th', '6th'], 2, 'C D E F G – five letter names: a 5th.'],
+    ['What does "rit." mean?', null, ['getting louder', 'gradually slower', 'at a walking pace', 'very soft'], 1, 'Ritardando / ritenuto: gradually slower – often at the end of a hymn.'],
+  ],
+  g2: [
+    ['What does 2/2 mean?', null, ['two crotchet beats', 'two minim beats', 'two quaver beats', 'two semibreve beats'], 1, 'The bottom 2 means minim beats; 2/2 has two minim beats (alla breve).'],
+    ['A triplet of quavers lasts as long as…', 'L:1/8\nK:C\n(3CDE|]', ['one quaver', 'two quavers', 'three quavers', 'a minim'], 1, 'Three quavers in the time of two: one crotchet beat.'],
+    ['Which key has three flats?', null, ['B♭ major', 'E♭ major', 'A♭ major', 'F major'], 1, 'E♭ major: B♭, E♭ and A♭.'],
+    ['Which note is raised in A harmonic minor?', null, ['F', 'G', 'C', 'D'], 1, 'The 7th is raised: G becomes G♯.'],
+    ['What is the relative minor of C major?', null, ['E minor', 'D minor', 'A minor', 'F minor'], 2, 'The 6th degree of C major is A: A minor.'],
+    ['In the melodic minor scale going down…', null, ['the 6th and 7th are raised', 'only the 7th is raised', 'the key signature notes are used', 'the 3rd is raised'], 2, 'Descending, the melodic minor uses the key signature (the raised notes are cancelled).'],
+    ['Name this note.', 'L:1/4\nK:C\nc\'\'|]', ['A', 'B', 'C', 'D'], 2, 'Two ledger lines above the treble stave: C (one ledger line is A).'],
+    ['How many quavers in a bar of 3/8?', null, ['2', '3', '4', '6'], 1, 'Three quaver beats.'],
+    ['Which key signature is this?', 'L:1/4\nK:A\nA|]', ['D major', 'E major', 'A major', 'B♭ major'], 2, 'Three sharps (F♯ C♯ G♯): A major.'],
+    ['What does "legato" mean?', null, ['detached', 'smoothly', 'held back', 'lively'], 1, 'Legato: smoothly, the notes joined.'],
+  ],
+  g3: [
+    ['Which of these is compound time?', null, ['3/4', '2/2', '6/8', '4/4'], 2, '6/8 has two dotted-crotchet beats that divide into three.'],
+    ['How many dotted-crotchet beats are in a bar of 12/8?', null, ['2', '3', '4', '6'], 2, '12 quavers in groups of three: four beats.'],
+    ['How many demisemiquavers make a crotchet?', null, ['4', '6', '8', '16'], 2, 'Eight demisemiquavers = one crotchet.'],
+    ['A hymn begins on the last beat of a bar. This is called…', null, ['a fermata', 'an anacrusis', 'a syncopation', 'a coda'], 1, 'An anacrusis (upbeat).'],
+    ['E major has how many sharps?', null, ['2', '3', '4', '5'], 2, 'F♯ C♯ G♯ D♯ – four sharps.'],
+    ['What is the raised 7th in C minor?', null, ['B♭', 'B♮', 'A♮', 'C♯'], 1, 'B♭ is in the key signature; the raised 7th is B natural.'],
+    ['C up to E♭ is a…', null, ['major 3rd', 'minor 3rd', 'perfect 4th', 'minor 2nd'], 1, 'C–E is a major 3rd; one semitone smaller is a minor 3rd.'],
+    ['C up to F is a…', null, ['major 4th', 'minor 4th', 'perfect 4th', 'augmented 4th'], 2, '4ths, 5ths and octaves above the tonic are perfect.'],
+    ['What does 8va over a note mean?', null, ['play it louder', 'play it an octave higher', 'play it 8 times', 'play it an octave lower'], 1, '8va: an octave higher.'],
+    ['F♯ minor is the relative minor of…', null, ['D major', 'A major', 'E major', 'G major'], 1, 'Both have three sharps.'],
+  ],
+  g4: [
+    ['How many crotchet beats in a breve?', null, ['4', '6', '8', '16'], 2, 'A breve = two semibreves = eight crotchets.'],
+    ['A double-dotted minim lasts…', null, ['3 beats', '3½ beats', '3¾ beats', '4 beats'], 1, '2 + 1 + ½ = 3½ crotchet beats.'],
+    ['9/8 is…', null, ['simple triple', 'compound triple', 'compound duple', 'simple quadruple'], 1, 'Three dotted beats: compound triple.'],
+    ['Which note is enharmonic with G♭?', null, ['F♯', 'G♯', 'A♭', 'F♭'], 0, 'G♭ and F♯ sound the same.'],
+    ['The raised 7th in G♯ minor is…', null, ['G', 'F♯', 'F𝄪', 'A'], 2, 'F♯ is in the key signature; raised it becomes F double sharp.'],
+    ['The 4th degree of the scale is called the…', null, ['dominant', 'mediant', 'subdominant', 'submediant'], 2, 'Subdominant.'],
+    ['C up to F♯ is a…', null, ['perfect 4th', 'augmented 4th', 'diminished 5th', 'major 4th'], 1, 'A perfect 4th made one semitone wider: augmented 4th.'],
+    ['In G major, chord V is…', null, ['G B D', 'C E G', 'D F♯ A', 'D F A'], 2, 'The dominant of G is D: D F♯ A.'],
+    ['In the alto clef, middle C is on…', null, ['the top line', 'the middle line', 'the bottom line', 'a ledger line'], 1, 'The alto clef centres on middle C (the 3rd line).'],
+    ['A duplet in 6/8 puts…', null, ['three notes in the time of two', 'two notes in the time of three', 'two notes in the time of four', 'four notes in the time of three'], 1, 'Two notes in the time of three.'],
+  ],
+  g5: [
+    ['5/4 is usually grouped as…', null, ['5 equal groups', '3+2 or 2+3', '4+1', '2+2+1'], 1, 'Five beats felt as 3+2 or 2+3.'],
+    ['In the tenor clef, middle C is on…', null, ['the 2nd line', 'the 3rd line', 'the 4th line', 'the top line'], 2, 'Tenor clef: the 4th line is middle C.'],
+    ['F♯ major has how many sharps?', null, ['5', '6', '7', '4'], 1, 'Six sharps, the last one E♯.'],
+    ['A major 10th is the same as…', null, ['an octave + a major 2nd', 'an octave + a major 3rd', 'an octave + a perfect 4th', 'two 5ths'], 1, '10 − 7 = 3: an octave plus a major 3rd.'],
+    ['A chord with its 3rd in the bass is in…', null, ['root position', 'first inversion', 'second inversion', 'third inversion'], 1, 'First inversion (b), 6/3.'],
+    ['In C major, chord ii is…', null, ['D F A', 'D F♯ A', 'E G B', 'F A C'], 0, 'Supertonic chord: D minor, D F A.'],
+    ['IV–I at the end of a hymn ("A-men") is a…', null, ['perfect cadence', 'imperfect cadence', 'plagal cadence', 'interrupted cadence'], 2, 'Plagal cadence.'],
+    ['V–vi is a…', null, ['perfect cadence', 'imperfect cadence', 'plagal cadence', 'interrupted cadence'], 3, 'The music expects I but goes to vi: interrupted.'],
+    ['A B♭ trumpet sounds…', null, ['as written', 'a tone lower than written', 'a tone higher than written', 'an octave lower'], 1, 'So its part is written a tone higher than the hymn.'],
+    ['In open score the tenor uses…', null, ['the bass clef only', 'the treble clef with an 8 below', 'the alto clef', 'the treble clef an octave higher'], 1, 'Treble clef with an 8 under it, sounding an octave lower.'],
+  ],
+};
+/* ---------- 10 extra play-along exercises for each instrument course: [title, options for the melody maker] ---------- */
+const SCH_PX = {
+  rd: { inst: 'rd', base: { bpm: 76 }, ex: [['B, A, G', { key: 'G', lo: 0, hi: 2, level: 1, oct: 4 }], ['Up to C and D', { key: 'G', lo: 0, hi: 4, level: 1, oct: 4 }], ['G major, right hand', { key: 'G', lo: -4, hi: 4, level: 1, oct: 4 }], ['Waltz in G', { key: 'G', meter: '3/4', lo: -3, hi: 4, level: 1, oct: 4 }], ['F major', { key: 'F', lo: -2, hi: 5, level: 2, oct: 4 }], ['Six-eight', { key: 'G', meter: '6/8', lo: -3, hi: 5, level: 2, oct: 4 }], ['C major, low octave', { key: 'C', lo: 0, hi: 7, level: 2, oct: 4 }], ['D major, upper notes', { key: 'D', lo: 0, hi: 7, level: 2, oct: 5 }], ['Leaps', { key: 'G', lo: -3, hi: 7, leaps: 5, level: 3, oct: 4 }], ['Long melody', { key: 'F', lo: -2, hi: 9, level: 3, oct: 4, bars: 8 }]] },
+  rt: { inst: 'rt', base: { bpm: 76 }, ex: [['E, D, C', { key: 'C', lo: 7, hi: 9, level: 1, oct: 4 }], ['Up to G', { key: 'C', lo: 7, hi: 11, level: 1, oct: 4 }], ['F major low', { key: 'F', lo: 0, hi: 4, level: 1, oct: 4 }], ['Waltz in F', { key: 'F', meter: '3/4', lo: 0, hi: 5, level: 1, oct: 4 }], ['C major', { key: 'C', lo: 4, hi: 11, level: 2, oct: 4 }], ['G major', { key: 'G', lo: 0, hi: 6, level: 2, oct: 4 }], ['Six-eight', { key: 'F', meter: '6/8', lo: 0, hi: 7, level: 2, oct: 4 }], ['Upper register', { key: 'F', lo: 3, hi: 10, level: 2, oct: 4 }], ['Leaps', { key: 'C', lo: 4, hi: 12, leaps: 5, level: 3, oct: 4 }], ['Long melody', { key: 'D', lo: 0, hi: 9, level: 3, oct: 4, bars: 8 }]] },
+  sol: { inst: 'sv', base: { bpm: 66 }, ex: [['do mi so', { key: 'C', lo: 0, hi: 4, leaps: 4, level: 1, oct: 4 }], ['Five notes', { key: 'C', lo: 0, hi: 4, level: 1, oct: 4 }], ['The whole scale', { key: 'G', lo: 0, hi: 7, level: 1, oct: 4 }], ['Below do', { key: 'F', lo: -3, hi: 4, level: 2, oct: 4 }], ['Waltz time', { key: 'D', meter: '3/4', lo: -2, hi: 5, level: 2, oct: 4 }], ['Six-eight', { key: 'C', meter: '6/8', lo: -3, hi: 5, level: 2, oct: 4 }], ['Chord leaps', { key: 'G', lo: -3, hi: 7, leaps: 4, level: 2, oct: 4 }], ['In E♭', { key: 'Eb', lo: -3, hi: 5, level: 2, oct: 4 }], ['Harder rhythms', { key: 'A', lo: -3, hi: 6, level: 3, oct: 3 }], ['Long melody', { key: 'F', lo: -3, hi: 7, level: 3, oct: 4, bars: 8 }]] },
+  vn: { inst: 'vn', base: { bpm: 72 }, ex: [['A string', { key: 'D', lo: 4, hi: 7, level: 1, oct: 4 }], ['D major', { key: 'D', lo: 0, hi: 7, level: 1, oct: 4 }], ['Waltz in D', { key: 'D', meter: '3/4', lo: 0, hi: 7, level: 1, oct: 4 }], ['G major low', { key: 'G', lo: 0, hi: 7, level: 2, oct: 3 }], ['A major', { key: 'A', lo: 0, hi: 9, level: 2, oct: 4 }], ['Six-eight', { key: 'G', meter: '6/8', lo: 0, hi: 7, level: 2, oct: 4 }], ['C naturals', { key: 'C', lo: 0, hi: 7, level: 2, oct: 4 }], ['F major', { key: 'F', lo: 0, hi: 8, level: 2, oct: 4 }], ['B♭ major', { key: 'Bb', lo: -2, hi: 7, level: 3, oct: 4 }], ['Long melody', { key: 'D', lo: 0, hi: 11, level: 3, oct: 4, bars: 8 }]] },
+  vc: { inst: 'vc', base: { bpm: 72, clef: 'bass' }, ex: [['D string', { key: 'D', lo: 0, hi: 3, level: 1, oct: 3 }], ['D major', { key: 'D', lo: 0, hi: 7, level: 1, oct: 3 }], ['Waltz in D', { key: 'D', meter: '3/4', lo: 0, hi: 7, level: 1, oct: 3 }], ['C major low', { key: 'C', lo: 0, hi: 7, level: 2, oct: 2 }], ['G major', { key: 'G', lo: 0, hi: 7, level: 2, oct: 2 }], ['Six-eight', { key: 'G', meter: '6/8', lo: 0, hi: 7, level: 2, oct: 2 }], ['F major', { key: 'F', lo: 0, hi: 7, level: 2, oct: 2 }], ['Extensions', { key: 'A', lo: 0, hi: 7, level: 2, oct: 2 }], ['B♭ major', { key: 'Bb', lo: 0, hi: 9, level: 3, oct: 2 }], ['Long melody', { key: 'D', lo: -3, hi: 9, level: 3, oct: 3, bars: 8 }]] },
+  fl: { inst: 'fl', base: { bpm: 72 }, ex: [['B, A, G', { key: 'G', lo: 0, hi: 2, level: 1, oct: 4 }], ['Up to D', { key: 'G', lo: 0, hi: 4, level: 1, oct: 4 }], ['Right hand', { key: 'G', lo: -4, hi: 4, level: 1, oct: 4 }], ['F major', { key: 'F', lo: 0, hi: 5, level: 2, oct: 4 }], ['Waltz in G', { key: 'G', meter: '3/4', lo: -3, hi: 5, level: 2, oct: 4 }], ['Low notes', { key: 'C', lo: 0, hi: 7, level: 2, oct: 4 }], ['Six-eight', { key: 'D', meter: '6/8', lo: 0, hi: 7, level: 2, oct: 4 }], ['Second octave', { key: 'G', lo: 0, hi: 7, level: 2, oct: 5 }], ['Leaps', { key: 'F', lo: 0, hi: 9, leaps: 5, level: 3, oct: 4 }], ['Long melody', { key: 'D', lo: 0, hi: 11, level: 3, oct: 4, bars: 8 }]] },
+  tp: { inst: 'tp', base: { bpm: 72 }, ex: [['C, D, E', { key: 'C', lo: 0, hi: 2, level: 1, oct: 4 }], ['Five notes', { key: 'C', lo: 0, hi: 4, level: 1, oct: 4 }], ['C major', { key: 'C', lo: 0, hi: 7, level: 1, oct: 4 }], ['Waltz in C', { key: 'C', meter: '3/4', lo: 0, hi: 7, level: 2, oct: 4 }], ['F major', { key: 'F', lo: -1, hi: 5, level: 2, oct: 4 }], ['G major', { key: 'G', lo: -3, hi: 4, level: 2, oct: 4 }], ['Low notes', { key: 'C', lo: -3, hi: 4, level: 2, oct: 4 }], ['Six-eight', { key: 'F', meter: '6/8', lo: 0, hi: 7, level: 2, oct: 4 }], ['Up high', { key: 'C', lo: 2, hi: 9, level: 3, oct: 4 }], ['Long melody', { key: 'G', lo: -3, hi: 7, level: 3, oct: 4, bars: 8 }]] },
+  tb: { inst: 'tb', base: { bpm: 72, clef: 'bass' }, ex: [['B♭ and F', { key: 'Bb', lo: 0, hi: 4, leaps: 4, level: 1, oct: 2 }], ['Five notes', { key: 'Bb', lo: 0, hi: 4, level: 1, oct: 2 }], ['B♭ major', { key: 'Bb', lo: 0, hi: 7, level: 1, oct: 2 }], ['Waltz in B♭', { key: 'Bb', meter: '3/4', lo: 0, hi: 7, level: 2, oct: 2 }], ['F major', { key: 'F', lo: 0, hi: 7, level: 2, oct: 2 }], ['E♭ major', { key: 'Eb', lo: 0, hi: 7, level: 2, oct: 2 }], ['Low notes', { key: 'Bb', lo: -4, hi: 3, level: 2, oct: 2 }], ['Six-eight', { key: 'Bb', meter: '6/8', lo: 0, hi: 7, level: 2, oct: 2 }], ['Upper register', { key: 'F', lo: 3, hi: 10, level: 3, oct: 2 }], ['Long melody', { key: 'Eb', lo: 0, hi: 9, level: 3, oct: 2, bars: 8 }]] },
+  pn: { inst: 'pn', base: { bpm: 66 }, ex: [['Right hand, C position', { key: 'C', lo: 0, hi: 4, level: 1, oct: 4 }], ['Left hand, C position', { key: 'C', lo: 0, hi: 4, level: 1, oct: 3, clef: 'bass' }], ['Right hand, G position', { key: 'G', lo: 0, hi: 4, level: 1, oct: 4 }], ['Left hand, G position', { key: 'G', lo: 0, hi: 4, level: 1, oct: 2, clef: 'bass' }], ['Waltz, right hand', { key: 'F', meter: '3/4', lo: 0, hi: 5, level: 2, oct: 4 }], ['Six-eight, right hand', { key: 'D', meter: '6/8', lo: 0, hi: 7, level: 2, oct: 4 }], ['Bass line in F', { key: 'F', lo: -3, hi: 4, level: 2, oct: 3, clef: 'bass' }], ['Thumb under (scale melody)', { key: 'G', lo: 0, hi: 9, level: 2, oct: 4 }], ['Pedal line (organ)', { key: 'C', lo: 0, hi: 7, leaps: 4, level: 2, oct: 2, clef: 'bass', inst: 'og' }], ['Long melody', { key: 'Bb', lo: -2, hi: 9, level: 3, oct: 4, bars: 8 }]] },
+};
+(() => {
+  // the tips page in every existing lesson
+  Object.entries(typeof SCH_TIPS !== 'undefined' ? SCH_TIPS : {}).forEach(([id, tips]) => {
+    const l = schLesson(id); if (!l || l.slides.some(s => s.t === 'Tips and common mistakes')) return;
+    l.slides.push({ t: 'Tips and common mistakes', b: `<ul class="sch-tips">${tips.map(t => `<li>${t}</li>`).join('')}</ul>` });
+  });
+  // the extra exercises lesson in every course
+  const add = (cid, title, slides) => {
+    const course = schCourse(cid); if (!course) return; const l = L(cid + '-x10', title, slides, []); l.topic = 'sch-' + cid; l.course = cid; LESSONS.push(l);
+    const at = course.lessons.findIndex(x => /-hx$/.test(x.id)); course.lessons.splice(at < 0 ? course.lessons.length : at, 0, l);
+  };
+  Object.entries(SCH_QX).forEach(([g, qs]) => add(g, '10 extra exercises', [
+    ['How to use these exercises', '<p>Ten more questions on the whole grade, with the music drawn where it helps. Tap your answer: the right answer turns green and the explanation appears. Do them again after a few days to see how much you remember.</p>'],
+    ['Exercises 1–5', qs.slice(0, 5).map((x, i) => qx(`${g}-x${i + 1}`, `${i + 1}. ${x[0]}`, x[1], x[2], x[3], x[4])).join('')],
+    ['Exercises 6–10', qs.slice(5).map((x, i) => qx(`${g}-x${i + 6}`, `${i + 6}. ${x[0]}`, x[1], x[2], x[3], x[4])).join('')]]));
+  Object.entries(SCH_PX).forEach(([cid, C]) => {
+    const one = (k, [t, o]) => rexK(`${cid}-x10-${k + 1}`, o.inst || C.inst, schMelody({ ...C.base, ...o, seed: `${cid}-x10-${k + 1}` }), `${k + 1}. ${t}`, C.base.bpm);
+    add(cid, '10 extra exercises', [
+      ['How to use these exercises', `<p>Ten more exercises, from easy to harder. Press <b>▶ Play</b> to hear one, then <b>🎤 Check me</b> to ${C.inst === 'sv' ? 'sing' : 'play'} it and get a score. Start slowly with the speed slider; aim for 90%.</p>`],
+      ['Exercises 1–5 (easier)', C.ex.slice(0, 5).map((e, k) => one(k, e)).join('')],
+      ['Exercises 6–10 (harder)', C.ex.slice(5).map((e, k) => one(k + 5, e)).join('')]]);
+  });
+})();
+/* ===================== 3.3.9 Music School (Music Hub): conducting tools =====================
+   cdBeat  – an animated baton shows the beat pattern for every time signature found in the hymn books, with a metronome,
+             preparation beat, upbeat start, fermata and cut-off;
+   cdTap   – tap the beat with a metronome (that then goes quiet) or with a hymn; the app measures speed and steadiness;
+   cdHymn  – conduct an NEH or CHC hymn: the pattern moves with the music above the score, with cues for breaths and the end;
+   cdCam   – (experimental) the camera follows your hand and checks the timing and direction of your beats. */
+const CD_METERS = [
+  ['4/4', 4, 'Four in a bar (most hymns)'], ['3/4', 3, 'Three in a bar'], ['2/4', 2, 'Two in a bar'], ['2/2', 2, 'Two minim beats (alla breve)'],
+  ['3/2', 3, 'Three minim beats'], ['4/2', 4, 'Four minim beats'], ['6/8', 2, '6/8 in two (dotted beats)'], ['6/8-6', 6, '6/8 in six (slow)'],
+  ['6/4', 2, '6/4 in two'], ['6/4-6', 6, '6/4 in six (slow)'], ['9/8', 3, '9/8 in three'], ['9/8-9', 9, '9/8 in nine (slow)'], ['9/4', 3, '9/4 in three'],
+  ['12/8', 4, '12/8 in four'], ['12/8-12', 12, '12/8 in twelve (slow)'], ['12/4', 4, '12/4 in four'], ['3/8', 1, '3/8 in one (fast)'], ['3/8-3', 3, '3/8 in three (slow)'],
+  ['5/4', 5, 'Five (3 + 2)'], ['5/8', 5, 'Five quavers (3 + 2)'],
+];
+// where each beat lands (x, y in a box 0–1, y downwards) for the basic patterns
+const CD_PAT = {
+  1: [[.5, .82]], 2: [[.47, .84], [.58, .66]], 3: [[.5, .84], [.83, .74], [.6, .6]], 4: [[.5, .86], [.18, .74], [.84, .74], [.58, .56]],
+  5: [[.5, .86], [.2, .75], [.62, .77], [.86, .72], [.6, .58]], 6: [[.5, .86], [.36, .8], [.18, .72], [.68, .78], [.85, .7], [.6, .58]],
+};
+// subdivided patterns: each main beat followed by small rebounds (9 = 3 × 3, 12 = 4 × 3)
+function cdPoints(n) {
+  if (CD_PAT[n]) return CD_PAT[n].map(p => ({ x: p[0], y: p[1], main: true }));
+  const base = CD_PAT[n / 3]; const out = [];
+  base.forEach((p, i) => { const q = base[(i + 1) % base.length]; out.push({ x: p[0], y: p[1], main: true }); for (let k = 1; k < 3; k++) out.push({ x: p[0] + (q[0] - p[0]) * k * .2, y: p[1] - .06 * k, main: false }); });
+  return out;
+}
+// the baton between beat a and beat b (t = 0…1): a fast rebound after each beat, slower at the top, then down into the next
+function cdPos(P, i, t) {
+  const a = P[i], last = i === P.length - 1, b = P[(i + 1) % P.length];
+  const h = last ? 0 : (a.main ? .17 : .06) * (b.main ? 1 : .7);
+  const s = Math.min(1, Math.max(0, t + .14 * Math.sin(2 * Math.PI * t)));
+  const c1 = last ? { x: a.x + .02, y: .2 } : { x: a.x + (b.x - a.x) * .15, y: Math.min(a.y, b.y) - h };
+  const c2 = last ? { x: b.x - .02, y: .18 } : { x: b.x - (b.x - a.x) * .15, y: Math.min(a.y, b.y) - h * .8 };
+  const u = 1 - s; return { x: u * u * u * a.x + 3 * u * u * s * c1.x + 3 * u * s * s * c2.x + s * s * s * b.x, y: u * u * u * a.y + 3 * u * u * s * c1.y + 3 * u * s * s * c2.y + s * s * s * b.y };
+}
+const cdPatOf = n => n === 6 ? 2 : n === 9 ? 3 : n === 12 ? 4 : n === 11 ? 4 : n > 6 ? Math.round(n / 3) : n;
+function cdMeter(code) { const m = CD_METERS.find(x => x[0] === code) || CD_METERS[0]; const [num, den] = m[0].split('-')[0].split('/').map(Number); return { code: m[0], beats: m[1], num, den, sub: num / m[1], label: m[2] }; }
+// draw the pattern and the baton; returns a function draw(beatIndex, t, extra)
+function cdCanvas(cv, beats) {
+  const P = cdPoints(beats); const path = [];
+  for (let i = 0; i < P.length; i++) for (let k = 0; k <= 24; k++) path.push(cdPos(P, i, k / 24));
+  const trail = [];
+  return (i, t, o = {}) => {
+    const r = window.devicePixelRatio || 1, W = cv.clientWidth || 320, H = Math.round(W * .8); if (cv.width !== W * r) { cv.width = W * r; cv.height = H * r; cv.style.height = H + 'px'; }
+    const g = cv.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, W, H);
+    const X = p => p.x * W, Y = p => p.y * H;
+    g.strokeStyle = 'rgba(31,78,156,.22)'; g.lineWidth = 3; g.beginPath(); path.forEach((p, k) => k ? g.lineTo(X(p), Y(p)) : g.moveTo(X(p), Y(p))); g.stroke();
+    P.forEach((p, k) => { if (!p.main && beats < 9) return; g.fillStyle = k === i && t < .25 ? '#e0332f' : 'rgba(31,78,156,.55)'; g.font = `${p.main ? 700 : 500} ${p.main ? 16 : 11}px system-ui`; g.textAlign = 'center'; if (p.main) g.fillText(String(k + 1), X(p), Y(p) + 22); g.beginPath(); g.arc(X(p), Y(p), p.main ? 4 : 2.5, 0, 7); g.fill(); });
+    if (i == null) return;
+    const pos = o.hold ? P[i] : o.cut ? { x: P[i].x + .06 * Math.cos(t * 2 * Math.PI) - .06, y: P[i].y - .1 - .06 * Math.sin(t * 2 * Math.PI) } : cdPos(P, i, t);
+    trail.push(pos); if (trail.length > 14) trail.shift();
+    trail.forEach((p, k) => { g.fillStyle = `rgba(224,51,47,${(k + 1) / trail.length * .35})`; g.beginPath(); g.arc(X(p), Y(p), 3 + k * .5, 0, 7); g.fill(); });
+    g.fillStyle = '#e0332f'; g.beginPath(); g.arc(X(pos), Y(pos), 10, 0, 7); g.fill();
+    g.fillStyle = 'var(--fg-ink,#16243d)'; g.fillStyle = '#16243d'; g.font = '800 34px system-ui'; g.textAlign = 'left'; g.fillText(o.label != null ? o.label : String(i + 1), 12, 40);
+    if (o.note) { g.font = '600 14px system-ui'; g.fillText(o.note, 12, 62); }
+  };
+}
+const cdBeat = (meter, bpm) => `<div class="cd-beat" data-meter="${meter || '4/4'}" data-bpm="${bpm || 72}"></div>`;
+const cdTap = () => '<div class="cd-tap"></div>';
+const cdHymn = ref => `<div class="cd-hymn" data-hymn="${ref || ''}"></div>`;
+const cdCam = () => '<div class="cd-cam"></div>';
+const cdMeterSel = (sel, attr) => `<select ${attr}>${CD_METERS.map(m => `<option value="${m[0]}" ${m[0] === sel ? 'selected' : ''}>${m[0].split('-')[0]} – ${m[2]}</option>`).join('')}</select>`;
+
+/* ---------- the beat pattern with a metronome ---------- */
+function cdMountBeat(root) {
+  $$('.cd-beat', root).forEach(el => {
+    if (el.dataset.done) return; el.dataset.done = 1;
+    const st = { meter: el.dataset.meter, bpm: +el.dataset.bpm || 72, up: false, click: true, run: 0, ctx: null, hold: false, cut: false };
+    el.innerHTML = `<div class="cd-row"><label>Time ${cdMeterSel(st.meter, 'data-c="m"')}</label><label>Speed <input type="range" min="40" max="160" value="${st.bpm}" data-c="bpm"> <b>${st.bpm}</b></label></div>
+      <div class="cd-row"><label class="check small"><input type="checkbox" data-c="up"> Start on the upbeat</label><label class="check small"><input type="checkbox" data-c="click" checked> Metronome sound</label></div>
+      <canvas class="cd-cv"></canvas>
+      <div class="rex-bar"><button type="button" class="btn primary" data-c="go">▶ Start</button><button type="button" class="btn" data-c="hold" disabled>⏸ Fermata (hold)</button><button type="button" class="btn" data-c="cut" disabled>⭕ Cut-off</button></div>
+      <div class="small muted" data-c="msg">Watch the red dot: it moves in time with the beat. Copy it with your hand.</div>`;
+    const cv = $('canvas', el); let draw = cdCanvas(cv, cdMeter(st.meter).beats); draw(null);
+    const stop = () => { st.run++; cancelAnimationFrame(st.raf); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } $('[data-c=go]', el).textContent = '▶ Start'; $('[data-c=hold]', el).disabled = $('[data-c=cut]', el).disabled = true; draw(null); };
+    el._stop = stop;
+    $('[data-c=m]', el).onchange = e => { stop(); st.meter = e.target.value; draw = cdCanvas(cv, cdMeter(st.meter).beats); draw(null); };
+    $('[data-c=bpm]', el).oninput = e => { st.bpm = +e.target.value; e.target.nextElementSibling.textContent = st.bpm; };
+    $('[data-c=up]', el).onchange = e => st.up = e.target.checked; $('[data-c=click]', el).onchange = e => st.click = e.target.checked;
+    $('[data-c=hold]', el).onclick = () => { st.hold = !st.hold; $('[data-c=hold]', el).textContent = st.hold ? '▶ Release' : '⏸ Fermata (hold)'; };
+    $('[data-c=cut]', el).onclick = () => { st.cut = true; };
+    $('[data-c=go]', el).onclick = () => {
+      if (st.ctx) return stop();
+      const run = ++st.run; const M = cdMeter(st.meter); const ctx = new (window.AudioContext || window.webkitAudioContext)(); st.ctx = ctx; st.hold = st.cut = false;
+      $('[data-c=go]', el).textContent = '■ Stop'; $('[data-c=hold]', el).disabled = $('[data-c=cut]', el).disabled = false;
+      const n = M.beats; let beat = st.up ? n - 1 : 0, prep = true; let t0 = ctx.currentTime + .1; let dur = 60 / st.bpm; let held = 0, cutAt = null;
+      const msg = $('[data-c=msg]', el);
+      msg.textContent = 'Preparation beat: breathe in with the singers…';
+      const tick = () => {
+        if (run !== st.run) return; const now = ctx.currentTime;
+        if (st.hold) { held = now; draw(beat, 0, { hold: true, label: '𝄐', note: 'Fermata: hold until you release' }); st.raf = requestAnimationFrame(tick); return; }
+        if (held) { t0 += now - held; held = 0; }
+        let t = (now - t0) / dur;
+        if (t >= 1) { t0 += dur; dur = 60 / st.bpm; t -= 1;
+          if (prep) { prep = false; msg.textContent = st.up ? 'Upbeat: the singers come in on this beat.' : 'Beat 1: the downbeat.'; } else beat = (beat + 1) % n;
+          if (st.cut && cutAt == null) cutAt = now;
+          if (st.click && cutAt == null) prClick(ctx, ctx.destination, now, beat === 0);
+        }
+        if (cutAt != null) { const ct = (now - cutAt) / (dur * 1.2); draw(beat, Math.min(1, ct), { cut: true, label: '⭕', note: 'Cut-off: a small loop, then stop together' }); if (ct >= 1.3) { stop(); msg.textContent = 'Cut-off done. Everyone stops together on the closing gesture.'; return; } st.raf = requestAnimationFrame(tick); return; }
+        const lab = prep ? (st.up ? String(n - 1 > 0 ? n - 1 : n) : String(n)) : String(beat + 1);
+        draw(prep ? (st.up ? (n + n - 2) % n : n - 1) : beat, Math.max(0, t), { label: prep ? '…' : lab, note: prep ? 'preparation' : M.sub > 1 && M.beats < M.num ? `each beat = ${M.sub} ${M.den === 8 ? 'quavers' : 'crotchets'}` : '' });
+        st.raf = requestAnimationFrame(tick);
+      };
+      tick();
+    };
+  });
+}
+/* ---------- choose a hymn (NEH or CHC with music) ---------- */
+function cdPicker(box, onPick) {
+  const st = { src: 'NEH', q: '' };
+  box.innerHTML = `<div class="cd-row"><label>Book <select data-p="src"><option value="NEH">NEH</option><option value="CHC">CHC</option></select></label><label>Hymn <input type="search" data-p="q" placeholder="Number or title"></label></div><div class="rhy-list" data-p="list"></div>`;
+  const list = () => { const q = st.q.trim(); const all = S.hymns.filter(h => h.source === st.src && practiceHas(h)); const r = !q ? [] : /^\d+$/.test(q) ? all.filter(h => String(h.number).startsWith(q)).slice(0, 8) : all.filter(h => (h.title || '').toLowerCase().includes(q.toLowerCase())).slice(0, 8);
+    $('[data-p=list]', box).innerHTML = r.map(h => `<button type="button" class="btn small" data-hid="${h.id}">${h.number} · ${esc(h.title)}</button>`).join('') || (q ? '<span class="muted small">No hymn with music found.</span>' : '');
+    $$('[data-hid]', box).forEach(b => b.onclick = () => { $$('[data-hid]', box).forEach(x => x.classList.remove('primary')); b.classList.add('primary'); onPick(hymnById(b.dataset.hid)); }); };
+  $('[data-p=src]', box).onchange = e => { st.src = e.target.value; list(); }; $('[data-p=q]', box).oninput = e => { st.q = e.target.value; list(); };
+}
+async function cdSong(h) { const buf = await prBuffer(h); if (!buf) return null; const song = parseMidi(buf); prParts(song, h); return song; }
+function cdStats(taps, grid) {   // taps and grid in seconds
+  if (taps.length < 4) return null; const iv = taps.slice(1).map((t, i) => t - taps[i]); const avg = iv.reduce((a, b) => a + b, 0) / iv.length;
+  const sd = Math.sqrt(iv.reduce((a, b) => a + (b - avg) * (b - avg), 0) / iv.length);
+  let on = 0, off = 0; if (grid) taps.forEach(t => { let d = 1e9; grid.forEach(g => { if (Math.abs(t - g) < Math.abs(d)) d = t - g; }); if (Math.abs(d) <= .07) on++; off += d; });
+  return { bpm: 60 / avg, sd: sd * 1000, on: grid ? Math.round(on / taps.length * 100) : null, lean: grid ? off / taps.length * 1000 : null };
+}
+/* ---------- tap-along tempo test ---------- */
+function cdMountTap(root) {
+  $$('.cd-tap', root).forEach(el => {
+    if (el.dataset.done) return; el.dataset.done = 1;
+    const st = { mode: 'metro', bpm: 72, keep: false, run: 0, ctx: null, taps: [], grid: [], song: null, h: null };
+    el.innerHTML = `<div class="cd-row"><label>With <select data-t="mode"><option value="metro">a metronome (4 clicks, then on your own)</option><option value="hymn">a hymn</option></select></label>
+      <label data-t="bpmL">Speed <input type="range" min="40" max="160" value="72" data-t="bpm"> <b>72</b></label></div>
+      <label class="check small" data-t="keepL"><input type="checkbox" data-t="keep"> Keep the clicks going (easier)</label><div data-t="pick" hidden></div>
+      <button type="button" class="cd-pad" data-t="pad" disabled>TAP<small>or press the space bar</small></button>
+      <div class="rex-bar"><button type="button" class="btn primary" data-t="go">▶ Start</button><span class="small" data-t="res"></span></div>`;
+    const res = $('[data-t=res]', el), pad = $('[data-t=pad]', el);
+    cdPicker($('[data-t=pick]', el), h => { st.h = h; });
+    $('[data-t=mode]', el).onchange = e => { st.mode = e.target.value; const m = st.mode === 'metro'; $('[data-t=bpmL]', el).hidden = !m; $('[data-t=keepL]', el).hidden = !m; $('[data-t=pick]', el).hidden = m; };
+    $('[data-t=bpm]', el).oninput = e => { st.bpm = +e.target.value; e.target.nextElementSibling.textContent = st.bpm; }; $('[data-t=keep]', el).onchange = e => st.keep = e.target.checked;
+    const finish = () => {
+      const run = st.run; stop(); const r = cdStats(st.taps, st.grid); if (!r) { res.textContent = 'Tap at least 4 times.'; return; }
+      const target = st.mode === 'metro' ? st.bpm : null;
+      res.innerHTML = `Your speed: <b>${Math.round(r.bpm)}</b>${target ? ` (target ${target}, ${r.bpm > target + 3 ? 'a little fast – you rushed' : r.bpm < target - 3 ? 'a little slow – you dragged' : 'very good'})` : ''} · steadiness: <b>±${Math.round(r.sd)} ms</b> ${r.sd < 30 ? '🎉 excellent' : r.sd < 60 ? '👍 good' : '– keep practising'}${r.on != null ? ` · on the beat: <b>${r.on}%</b>${Math.abs(r.lean) > 25 ? (r.lean > 0 ? ' (mostly late)' : ' (mostly early)') : ''}` : ''}`;
+      const p = schProg(); p.ex['cd-tap'] = Math.max(p.ex['cd-tap'] || 0, Math.round(Math.max(0, 100 - r.sd))); save('settings'); void run;
+    };
+    const stop = () => { st.run++; clearInterval(st.pump); clearTimeout(st.end); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } pad.disabled = true; $('[data-t=go]', el).textContent = '▶ Start'; document.removeEventListener('keydown', key); };
+    el._stop = stop;
+    const tap = () => { if (!st.ctx) return; st.taps.push(st.ctx.currentTime - st.t0); pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90); if (st.mode === 'metro' && st.taps.length >= 16) finish(); };
+    const key = e => { if (e.code === 'Space' && el.isConnected) { e.preventDefault(); tap(); } };
+    pad.onpointerdown = e => { e.preventDefault(); tap(); };
+    $('[data-t=go]', el).onclick = async () => {
+      if (st.ctx) return finish();
+      st.taps = []; st.grid = []; res.textContent = ''; const run = ++st.run;
+      if (st.mode === 'hymn') { if (!st.h) { res.textContent = 'Choose a hymn first.'; return; } res.textContent = 'Loading…'; st.song = await cdSong(st.h); if (!st.song || run !== st.run) { res.textContent = 'This hymn has no music.'; return; } await sndPrepare(['p:hymn']); }
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(); st.ctx = ctx; st.t0 = ctx.currentTime + .3; pad.disabled = false; $('[data-t=go]', el).textContent = '■ Finish'; document.addEventListener('keydown', key);
+      if (st.mode === 'metro') {
+        const d = 60 / st.bpm; for (let i = 0; i < 4; i++) prClick(ctx, ctx.destination, st.t0 + i * d, i === 0);
+        st.t0 += 4 * d; for (let i = 0; i < 40; i++) st.grid.push(i * d);
+        if (st.keep) for (let i = 0; i < 20; i++) prClick(ctx, ctx.destination, st.t0 + i * d, i % 4 === 0);
+        res.textContent = 'Listen to 4 clicks, then tap 16 beats at the same speed.';
+      } else {
+        const song = st.song, at = st.t0; const tracks = { tracks: song.tracks.map(t => ({ ...t, vol: 1, solo: false, mute: false })) }; let done = -1e9;
+        const pump = () => { if (run !== st.run || !st.ctx) return; const now = ctx.currentTime - at; const upTo = Math.min(30, now + 3); if (upTo <= done) return; sndSchedule(ctx, ctx.destination, { song: tracks, at, sound: 'p:hymn', noVoices: true, noRhythm: true, speed: 1, w0: done, w1: upTo }, prSynthNote); done = upTo; };
+        pump(); st.pump = setInterval(pump, 500); st.grid = (song.beats || []).map(b => b.s).filter(s => s < 30);
+        res.textContent = 'Tap the beat with the hymn for about 25 seconds, then press Finish.'; st.end = setTimeout(() => { if (run === st.run) finish(); }, 26000);
+      }
+    };
+  });
+}
+/* ---------- conduct a hymn: pattern + score + cues ---------- */
+function cdMountHymn(root) {
+  $$('.cd-hymn', root).forEach(el => {
+    if (el.dataset.done) return; el.dataset.done = 1;
+    const st = { h: null, song: null, SS: null, speed: 1, run: 0, ctx: null, notes: [], els: {}, beats: 4, mode: 'beat' };
+    el.innerHTML = `<div data-h="pick"></div><div data-h="stage" class="muted small">Choose a hymn to conduct.</div>`;
+    const stage = $('[data-h=stage]', el);
+    const stop = () => { st.run++; cancelAnimationFrame(st.raf); clearInterval(st.pump); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } const b = $('[data-h=go]', el); if (b) b.textContent = '▶ Conduct'; };
+    el._stop = stop;
+    const pick = async h => {
+      stop(); st.h = h; stage.innerHTML = '<p class="muted small">Loading the music…</p>'; st.song = await cdSong(h); if (!st.song) { stage.textContent = 'This hymn has no music.'; return; }
+      const cnt = {}; st.song.beats.forEach(b => cnt[b.num] = (cnt[b.num] || 0) + 1); const num = +Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0] || 4; st.num = num; st.beats = cdPatOf(num); st.multi = Object.keys(cnt).filter(k => +k !== num && cnt[k] > +k).length > 0;
+      // cues from the music: where every voice rests (breathe), where a voice comes in after a rest (entry), the last note (cut-off)
+      const ch = st.song.tracks.filter(t => t.part !== 'I'); const all = ch.flatMap(t => t.notes).sort((a, b) => a.s - b.s); const end = Math.max(...all.map(n => n.e));
+      const cues = []; let lastEnd = 0;
+      all.forEach(n => { if (n.s - lastEnd > .18 && lastEnd > 0) cues.push({ t: lastEnd, txt: 'Breathe – everyone rests here' }); lastEnd = Math.max(lastEnd, n.e); }); const bl0 = (st.song.beats.length > 1 ? st.song.beats[1].s - st.song.beats[0].s : .6) * num / st.beats; st.mb = bl0; const top = ch.find(t => t.part === 'S') || ch[0]; if (top) top.notes.forEach((n, i) => { const nx = top.notes[i + 1]; if (nx && n.e - n.s >= bl0 * 1.8 && !cues.some(c => Math.abs(c.t - n.e) < bl0)) cues.push({ t: n.e - bl0 * .35, txt: 'End of the line – show the breath' }); });
+      ch.forEach(t => { let pe = null; t.notes.forEach(n => { if (pe != null && n.s - pe > 1.6) cues.push({ t: n.s, txt: `Cue the ${PR_PARTS[t.part] || t.part} entry` }); pe = n.e; }); });
+      cues.push({ t: end - .02, txt: 'Last chord: hold it, then cut off together' }); cues.sort((a, b) => a.t - b.t); st.cues = cues; st.end = end;
+      stage.innerHTML = `<div class="cd-row"><b>${esc(h.source + ' ' + h.number)} ${esc(h.title)}</b> · ${num} beats per bar, conducted in ${st.beats}${st.multi ? ' (the time changes in this hymn – watch the pattern)' : ''}</div>
+        <canvas class="cd-cv"></canvas><div class="cd-cue" data-h="cue">Next: preparation beat</div>
+        <div class="rex-bar"><button type="button" class="btn primary" data-h="go">▶ Conduct</button><label class="small">Speed <input type="range" min="50" max="130" value="100" data-h="sp"> <b>100%</b></label></div>
+        <div class="rhy-score" data-h="score"><p class="muted small">Drawing the score…</p></div>`;
+      const cv = $('canvas', stage), D = {}; st.drawN = n => D[n] = D[n] || cdCanvas(cv, n); st.drawN(st.beats)(null);
+      $('[data-h=sp]', stage).oninput = e => { st.speed = +e.target.value / 100; e.target.nextElementSibling.textContent = e.target.value + '%'; };
+      $('[data-h=go]', stage).onclick = () => go();
+      try { st.SS = await schHymnScore(h); if (st.SS && st.h === h) { const L = schLineXml(st.SS, 'all', '', 0, st.SS.bars.length - 1); const box = $('[data-h=score]', stage); box.innerHTML = await schLineSVG(L.xml, 0, Math.max(260, box.clientWidth - 8), 1); box.querySelectorAll('svg').forEach(x => { x.style.width = '100%'; x.style.height = 'auto'; }); st.els = {}; box.querySelectorAll('g.note').forEach(g => st.els[g.id] = g); st.notes = L.notes.filter(n => st.els[n.id]); } } catch (e) { const box = $('[data-h=score]', stage); if (box) box.innerHTML = ''; }
+    };
+    cdPicker($('[data-h=pick]', el), pick);
+    if (el.dataset.hymn) { const [src, num] = el.dataset.hymn.split(' '); const h = S.hymns.find(x => x.source === src && String(x.number) === num); if (h) pick(h); }
+    const go = async () => {
+      if (st.ctx) return stop();
+      const run = ++st.run; await sndPrepare(['p:hymn']); if (run !== st.run) return;
+      const ctx = new (window.AudioContext || window.webkitAudioContext)(); st.ctx = ctx; const sp = st.speed; const song = st.song; const B = song.beats; const bl = B.length > 1 ? (B[1].s - B[0].s) : .6;
+      const num = st.num, per = num / st.beats; const prep = bl * per / sp; const at = ctx.currentTime + .2 + prep;
+      const tracks = { tracks: song.tracks.map(t => ({ ...t, vol: 1, solo: false, mute: false })) }; let done = -1e9;
+      const pump = () => { if (run !== st.run || !st.ctx) return; const now = Math.max(0, ctx.currentTime - at) * sp; const upTo = Math.min(st.end + 1, now + 3 * sp); if (upTo <= done) return; sndSchedule(ctx, ctx.destination, { song: tracks, at, sound: 'p:hymn', noVoices: true, noRhythm: true, speed: sp, w0: done, w1: upTo }, prSynthNote); done = upTo; };
+      pump(); st.pump = setInterval(pump, 500); $('[data-h=go]', el).textContent = '■ Stop';
+      const cue = $('[data-h=cue]', el); let on = new Set();
+      const tick = () => {
+        if (run !== st.run || !st.ctx) return; const t = (ctx.currentTime - at) * sp;
+        if (t < 0) { st.drawN(st.beats)(st.beats - 2 < 0 ? 0 : (B[0].num < num ? (num - B[0].num - 1 + st.beats) % st.beats : st.beats - 1), Math.max(0, 1 + t / (prep * sp)), { label: '…', note: 'preparation – breathe in' }); cue.textContent = 'Preparation beat: breathe in with the choir'; st.raf = requestAnimationFrame(tick); return; }
+        let k = 0; while (k + 1 < B.length && B[k + 1].s <= t) k++; const b = B[k]; const into = ((t - b.s) / bl) % 1;
+        const bn = b.bar === B[0].bar && b.num < num ? num : b.num; const pb = cdPatOf(bn), pp = bn / pb; const bt = b.bar === B[0].bar && b.num < num ? b.beat + num - b.num : b.beat; const bi = Math.min(pb - 1, Math.floor((bt - 1) / pp)); const sub = (((bt - 1) % pp) + into) / pp;
+        st.drawN(pb)(bi, Math.min(1, sub), { label: String(bi + 1), note: `bar ${b.bar}${bn !== num ? ` – ${bn} beats` : ''}` });
+        const nx = st.cues.find(c => c.t > t - .05); cue.textContent = nx ? `Next: ${nx.txt}${nx.t - t < st.mb * 1.05 ? ' – now' : ` (in ${Math.max(1, Math.round((nx.t - t) / st.mb))} beats)`}` : '';
+        const now = new Set(); st.notes.forEach(n => { if (n.t <= t + 1e-3 && t < n.e - .02) now.add(n.id); }); on.forEach(id => { if (!now.has(id) && st.els[id]) st.els[id].classList.remove('on'); }); now.forEach(id => { if (st.els[id]) st.els[id].classList.add('on'); }); on = now;
+        if (t > st.end + .8) { stop(); cue.textContent = 'Amen – well done.'; return; }
+        st.raf = requestAnimationFrame(tick);
+      };
+      tick();
+    };
+  });
+}
+/* ---------- camera check (experimental): the moving hand is followed by comparing camera frames ---------- */
+function cdMountCam(root) {
+  $$('.cd-cam', root).forEach(el => {
+    if (el.dataset.done) return; el.dataset.done = 1;
+    const st = { meter: '4/4', bpm: 66, run: 0, ctx: null, stream: null };
+    el.innerHTML = `<div class="cd-row"><label>Time ${cdMeterSel('4/4', 'data-k="m"')}</label><label>Speed <input type="range" min="40" max="120" value="66" data-k="bpm"> <b>66</b></label></div>
+      <div class="cd-camwrap"><video playsinline muted data-k="v"></video><canvas data-k="o"></canvas></div>
+      <div class="rex-bar"><button type="button" class="btn primary" data-k="go">📷 Start the camera check</button><span class="small" data-k="res"></span></div>
+      <div class="small muted">Experimental. Stand where the camera sees your conducting hand, with good light and a plain wall behind you. Wear a sleeve that differs from the wall. After 4 clicks, conduct 4 bars with the metronome.</div>`;
+    const res = $('[data-k=res]', el), video = $('[data-k=v]', el), ov = $('[data-k=o]', el);
+    $('[data-k=m]', el).onchange = e => st.meter = e.target.value; $('[data-k=bpm]', el).oninput = e => { st.bpm = +e.target.value; e.target.nextElementSibling.textContent = st.bpm; };
+    const stop = () => { st.run++; cancelAnimationFrame(st.raf); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } if (st.stream) { st.stream.getTracks().forEach(t => t.stop()); st.stream = null; } $('[data-k=go]', el).textContent = '📷 Start the camera check'; };
+    el._stop = stop;
+    $('[data-k=go]', el).onclick = async () => {
+      if (st.stream) return stop();
+      try { st.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 320, height: 240 }, audio: false }); } catch (e) { res.textContent = 'The camera could not be used: ' + (e.message || e.name || ''); return; }
+      video.srcObject = st.stream; await video.play().catch(() => { }); $('[data-k=go]', el).textContent = '■ Stop';
+      const run = ++st.run; const M = cdMeter(st.meter); const n = M.beats; const d = 60 / st.bpm; const ctx = new (window.AudioContext || window.webkitAudioContext)(); st.ctx = ctx;
+      const t0 = ctx.currentTime + .3 + 4 * d; for (let i = 0; i < 4; i++) prClick(ctx, ctx.destination, ctx.currentTime + .3 + i * d, i === 0);
+      const bars = 4, total = n * bars; for (let i = 0; i < total; i++) prClick(ctx, ctx.destination, t0 + i * d, i % n === 0);
+      const W = 80, H = 60; const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true }); let prev = null;
+      let pos = null, vy = 0, lastY = null, goingDown = false; const ict = [];
+      res.textContent = 'Get ready – 4 clicks, then conduct.';
+      const frame = () => {
+        if (run !== st.run) return;
+        g.save(); g.translate(W, 0); g.scale(-1, 1); g.drawImage(video, 0, 0, W, H); g.restore();   // mirrored, as you see yourself
+        const img = g.getImageData(0, 0, W, H).data; const gray = new Uint8Array(W * H); for (let i = 0; i < W * H; i++) gray[i] = (img[i * 4] * 3 + img[i * 4 + 1] * 6 + img[i * 4 + 2]) / 10;
+        if (prev) { let sx = 0, sy = 0, sw = 0; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const dd = Math.abs(gray[y * W + x] - prev[y * W + x]); if (dd > 28) { sx += x * dd; sy += y * dd; sw += dd; } }
+          if (sw > 1500) { const p = { x: sx / sw / W, y: sy / sw / H }; pos = pos ? { x: pos.x * .5 + p.x * .5, y: pos.y * .5 + p.y * .5 } : p;
+            if (lastY != null) { const v = pos.y - lastY; vy = vy * .5 + v * .5; if (vy > .004) goingDown = true; else if (goingDown && vy < -.002) { goingDown = false; const tt = ctx.currentTime - t0; if (tt > -d / 2 && tt < total * d) ict.push({ t: tt, x: pos.x, y: pos.y }); } }
+            lastY = pos.y; } }
+        prev = gray;
+        const r = window.devicePixelRatio || 1, cw = ov.clientWidth || 320, chh = Math.round(cw * .75); if (ov.width !== cw * r) { ov.width = cw * r; ov.height = chh * r; }
+        const o = ov.getContext('2d'); o.setTransform(r, 0, 0, r, 0, 0); o.clearRect(0, 0, cw, chh);
+        ict.slice(-n).forEach((p, k) => { o.fillStyle = 'rgba(31,78,156,.6)'; o.beginPath(); o.arc(p.x * cw, p.y * chh, 6, 0, 7); o.fill(); });
+        if (pos) { o.fillStyle = '#e0332f'; o.beginPath(); o.arc(pos.x * cw, pos.y * chh, 9, 0, 7); o.fill(); }
+        const tt = ctx.currentTime - t0; if (tt >= 0 && tt < total * d) { o.fillStyle = '#16243d'; o.font = '800 30px system-ui'; o.fillText(String(Math.floor(tt / d) % n + 1), 10, 36); }
+        if (tt > total * d + .4) { show(); return; }
+        st.raf = requestAnimationFrame(frame);
+      };
+      const show = () => {
+        stop();
+        if (ict.length < 3) { res.textContent = 'Your beats could not be seen. Try better light, a plain background and bigger movements.'; return; }
+        let onTime = 0; const per = Array(total).fill(null);
+        ict.forEach(p => { const k = Math.round(p.t / d); if (k >= 0 && k < total && Math.abs(p.t - k * d) <= .12 && !per[k]) { per[k] = p; onTime++; } });
+        // direction of each move compared with the pattern (only the main patterns 2–6)
+        let dirOk = 0, dirN = 0; const P = CD_PAT[n];
+        if (P) for (let k = 1; k < total; k++) { const a = per[k - 1], b = per[k]; if (!a || !b) continue; const ea = P[(k - 1) % n], eb = P[k % n]; const ex = eb[0] - ea[0]; if (Math.abs(ex) < .08) continue; dirN++; if (Math.sign(b.x - a.x) === Math.sign(ex)) dirOk++; }
+        const pct = Math.round(onTime / total * 100);
+        res.innerHTML = `Beats seen on time: <b>${pct}%</b>${dirN ? ` · direction of the pattern right: <b>${Math.round(dirOk / dirN * 100)}%</b>` : ''}. ${pct >= 80 ? '🎉 Very good.' : pct >= 50 ? '👍 Good start – make the bottom of each beat clear.' : 'Make a clear “bounce” at the bottom of each beat, exactly on the click.'}`;
+        const pg = schProg(); pg.ex['cd-cam'] = Math.max(pg.ex['cd-cam'] || 0, pct); save('settings');
+      };
+      frame();
+    };
+  });
+}
+schMount = (o => function (root) { o.apply(this, arguments); try { cdMountBeat(root); cdMountTap(root); cdMountHymn(root); cdMountCam(root); } catch (e) { console.warn(e); } })(schMount);
+schStop = (o => function (root) { o.apply(this, arguments); $$('.cd-beat,.cd-tap,.cd-hymn,.cd-cam', root || document).forEach(el => el._stop && el._stop()); })(schStop);
+(() => { const s = document.createElement('style'); s.textContent = `.cd-beat,.cd-tap,.cd-hymn,.cd-cam{border:1px solid var(--line,#dde3ee);border-radius:14px;padding:12px;margin:10px 0}
+.cd-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:4px 0}.cd-row label{display:flex;gap:6px;align-items:center;font-size:14px;font-weight:600}
+.cd-cv{width:100%;max-width:460px;display:block;margin:8px auto;background:#fff;border-radius:12px;border:1px solid var(--line,#dde3ee)}
+.cd-pad{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;max-width:360px;height:150px;margin:10px auto;border-radius:20px;border:3px solid #1f4e9c;background:#eef3fb;color:#1f4e9c;font:800 34px system-ui;cursor:pointer;touch-action:manipulation}
+.cd-pad small{font-size:12px;font-weight:500}.cd-pad.hit{background:#1f4e9c;color:#fff}.cd-pad:disabled{opacity:.5}
+.cd-cue{font-weight:700;text-align:center;padding:6px;border-radius:10px;background:rgba(224,51,47,.08);margin:4px 0}
+.cd-camwrap{position:relative;max-width:460px;margin:8px auto}.cd-camwrap video{width:100%;transform:scaleX(-1);border-radius:12px;background:#000;display:block}.cd-camwrap canvas{position:absolute;inset:0;width:100%;height:100%}
+.sch-plan,.sch-scn{border:1px solid var(--line,#dde3ee);border-radius:14px;padding:12px;margin:10px 0}`; document.head.appendChild(s); })();
+/* ===================== 3.3.9 Music School (Music Hub): planners, scenarios, links to the app's tools, voice profiling =====================
+   Used by the Choir Preparation and Event Management courses. Planners are forms you fill in; what you type is kept on this
+   device (with named copies), and can be printed or sent on WhatsApp. */
+// fields: ['text'|'area'|'date', key, label] · ['table', key, label, [columns], rows] · ['check', key, label, [items]]
+const SCH_PLANS = {};
+const plan = (id, title, fields, intro) => { SCH_PLANS[id] = { title, fields, intro: intro || '' }; return `<div class="sch-plan" data-plan="${id}"></div>`; };
+const scn = (title, situation, answer) => `<details class="sch-scn"><summary><b>🎭 ${title}</b></summary><p>${situation}</p><details><summary class="small"><b>Think about it first, then open the suggested answer</b></summary><div class="sch-tip">${answer}</div></details></details>`;
+const lnk = (view, label, tab) => `<button type="button" class="btn small" data-golink="${view}" data-gotab="${tab || ''}">↗ ${label}</button>`;
+function planStore(id) { const all = S.settings.plans = S.settings.plans || {}; const p = all[id] = all[id] || { cur: {}, saved: [] }; p.cur = p.cur || {}; p.saved = p.saved || []; return p; }
+function planText(id, d) {
+  const P = SCH_PLANS[id]; let t = `*${P.title}*\n`;
+  P.fields.forEach(f => {
+    const v = d[f[1]];
+    if (f[0] === 'table') { const rows = (v || []).filter(r => r.some(x => String(x || '').trim())); if (rows.length) t += `\n_${f[2]}_\n` + rows.map(r => '• ' + r.filter(x => String(x || '').trim()).join(' – ')).join('\n') + '\n'; }
+    else if (f[0] === 'check') { const done = f[3].filter((x, i) => (v || [])[i]); t += `\n_${f[2]}_: ${done.length}/${f[3].length} done\n` + f[3].map((x, i) => `${(v || [])[i] ? '✅' : '⬜'} ${x}`).join('\n') + '\n'; }
+    else if (String(v || '').trim()) t += `${f[2]}: ${v}\n`;
+  });
+  return t;
+}
+function planPrint(id, d) {
+  const P = SCH_PLANS[id]; const e = x => esc(String(x == null ? '' : x));
+  const body = P.fields.map(f => {
+    const v = d[f[1]];
+    if (f[0] === 'table') { const rows = (v && v.length ? v : Array.from({ length: f[4] || 6 }, () => [])); return `<h3>${e(f[2])}</h3><table><tr>${f[3].map(c => `<th>${e(c)}</th>`).join('')}</tr>${rows.map(r => `<tr>${f[3].map((c, i) => `<td>${e(r[i])}</td>`).join('')}</tr>`).join('')}</table>`; }
+    if (f[0] === 'check') return `<h3>${e(f[2])}</h3><ul class="ck">${f[3].map((x, i) => `<li>${(v || [])[i] ? '☑' : '☐'} ${e(x)}</li>`).join('')}</ul>`;
+    return `<p><b>${e(f[2])}:</b> ${e(v).replace(/\n/g, '<br>') || '<span style="display:inline-block;min-width:60%;border-bottom:1px solid #999">&nbsp;</span>'}</p>`;
+  }).join('');
+  const css = 'font-family:Arial,sans-serif;font-size:11pt;color:#111;width:210mm;min-height:297mm;padding:14mm;box-sizing:border-box;background:#fff';
+  doPrint([`<div style="${css}"><style>.plan-p table{width:100%;border-collapse:collapse;margin:4px 0 10px}.plan-p th,.plan-p td{border:1px solid #888;padding:4px 6px;text-align:left;font-size:10pt;height:16px}.plan-p h3{margin:12px 0 4px;font-size:12pt}.plan-p .ck{list-style:none;padding:0;columns:2}</style><div class="plan-p"><h2 style="margin:0 0 4px">${e(P.title)}</h2><div style="color:#555;font-size:9pt;margin-bottom:10px">${e(S.settings.congregation || '')} · ${e(fmtDate(todayIso()))}</div>${body}</div></div>`], 'A4');
+}
+function schMountPlans(root) {
+  $$('.sch-plan', root).forEach(el => {
+    if (el.dataset.done) return; el.dataset.done = 1; const id = el.dataset.plan, P = SCH_PLANS[id]; if (!P) return;
+    const draw = () => {
+      const st = planStore(id), d = st.cur; const e = x => esc(String(x == null ? '' : x));
+      el.innerHTML = `<div class="plan-h">📝 <b>${e(P.title)}</b></div>${P.intro ? `<p class="small muted">${P.intro}</p>` : ''}
+        ${P.fields.map(f => {
+          const v = d[f[1]];
+          if (f[0] === 'text' || f[0] === 'date') return `<label class="plan-f"><span>${e(f[2])}</span><input type="${f[0]}" data-k="${f[1]}" value="${e(v)}"></label>`;
+          if (f[0] === 'area') return `<label class="plan-f"><span>${e(f[2])}</span><textarea rows="3" data-k="${f[1]}">${e(v)}</textarea></label>`;
+          if (f[0] === 'check') return `<div class="plan-f"><span>${e(f[2])}</span>${f[3].map((x, i) => `<label class="check small"><input type="checkbox" data-c="${f[1]}" data-i="${i}" ${(v || [])[i] ? 'checked' : ''}> ${e(x)}</label>`).join('')}</div>`;
+          const rows = v && v.length ? v : Array.from({ length: f[4] || 4 }, () => []);
+          return `<div class="plan-f"><span>${e(f[2])}</span><div class="plan-tw"><table class="plan-t"><tr>${f[3].map(c => `<th>${e(c)}</th>`).join('')}</tr>${rows.map((r, ri) => `<tr>${f[3].map((c, ci) => `<td><input data-t="${f[1]}" data-r="${ri}" data-ci="${ci}" value="${e(r[ci])}"></td>`).join('')}</tr>`).join('')}</table></div><button type="button" class="btn small" data-addrow="${f[1]}">+ Row</button></div>`;
+        }).join('')}
+        <div class="btns"><button type="button" class="btn small" data-a="print">🖨 Print</button><button type="button" class="btn small" data-a="wa">📲 WhatsApp</button><button type="button" class="btn small" data-a="copy">💾 Save a copy</button>
+        ${st.saved.length ? `<select data-a="load"><option value="">Open a saved copy…</option>${st.saved.map((x, i) => `<option value="${i}">${e(x.name)}</option>`).join('')}</select>` : ''}<button type="button" class="btn small" data-a="clear">🗑 Start empty</button></div>`;
+      let tm = 0; const sv = () => { clearTimeout(tm); tm = setTimeout(() => save('settings'), 400); };
+      $$('[data-k]', el).forEach(i => i.oninput = () => { d[i.dataset.k] = i.value; sv(); });
+      $$('[data-c]', el).forEach(i => i.onchange = () => { const a = d[i.dataset.c] = d[i.dataset.c] || []; a[+i.dataset.i] = i.checked; sv(); });
+      $$('[data-t]', el).forEach(i => i.oninput = () => { const f = P.fields.find(x => x[1] === i.dataset.t); const a = d[i.dataset.t] = d[i.dataset.t] && d[i.dataset.t].length ? d[i.dataset.t] : Array.from({ length: f[4] || 4 }, () => []); (a[+i.dataset.r] = a[+i.dataset.r] || [])[+i.dataset.ci] = i.value; sv(); });
+      $$('[data-addrow]', el).forEach(b => b.onclick = () => { const k = b.dataset.addrow; const f = P.fields.find(x => x[1] === k); const a = d[k] = d[k] && d[k].length ? d[k] : Array.from({ length: f[4] || 4 }, () => []); a.push([]); save('settings'); draw(); });
+      $('[data-a=print]', el).onclick = () => planPrint(id, d);
+      $('[data-a=wa]', el).onclick = () => window.open(waShare(planText(id, d)), '_blank');
+      $('[data-a=copy]', el).onclick = () => { const name = prompt('Name for this copy (for example the concert or the date):', fmtDate(todayIso())); if (!name) return; st.saved.unshift({ name, date: todayIso(), data: JSON.parse(JSON.stringify(d)) }); save('settings'); toast('Saved: ' + name); draw(); };
+      const ld = $('[data-a=load]', el); if (ld) ld.onchange = () => { const x = st.saved[+ld.value]; if (!x) return; if (!confirm(`Open "${x.name}"? What is in the form now will be replaced (save a copy first if you need it).`)) { ld.value = ''; return; } st.cur = JSON.parse(JSON.stringify(x.data)); save('settings'); draw(); };
+      $('[data-a=clear]', el).onclick = () => { if (!confirm('Empty this form? (Saved copies are kept.)')) return; st.cur = {}; save('settings'); draw(); };
+    };
+    draw();
+  });
+  $$('[data-golink]', root).forEach(b => { if (b.dataset.done) return; b.dataset.done = 1; b.onclick = () => { const v = b.dataset.golink, t = b.dataset.gotab; if (v === 'choir' && t && typeof CH !== 'undefined') CH.tab = t; schStop(); showView(v); }; });
+}
+/* ---------- voice profiling: lowest and highest comfortable notes, a suggested voice part, kept with the choir member ---------- */
+const VP_PARTS = [['S', 'Soprano', 60, 79], ['A', 'Alto', 55, 74], ['T', 'Tenor', 48, 67], ['B', 'Bass', 41, 62]];
+const vpName = n => n == null ? '–' : SCH_SHARP[((Math.round(n) % 12) + 12) % 12] + (Math.floor(Math.round(n) / 12) - 1);
+function vpSuggest(lo, hi) {
+  return VP_PARTS.map(([k, nm, a, b]) => { const inside = Math.max(0, Math.min(hi, b) - Math.max(lo, a)); const out = Math.max(0, lo - a) + Math.max(0, b - hi); return { k, nm, a, b, score: inside - out * 1.5 }; }).sort((x, y) => y.score - x.score);
+}
+const vprof = () => '<div class="sch-vp"></div>';
+function schMountVp(root) {
+  $$('.sch-vp', root).forEach(el => {
+    if (el.dataset.done) return; el.dataset.done = 1; const st = { lo: null, hi: null, busy: false };
+    const draw = () => {
+      const mem = (S.members || []).filter(m => m.active !== false);
+      const sg = st.lo != null && st.hi != null ? vpSuggest(Math.min(st.lo, st.hi), Math.max(st.lo, st.hi)) : null;
+      el.innerHTML = `<div class="plan-h">🎤 <b>Voice profile</b></div>
+        <div class="cd-row"><label>Singer <select data-v="m"><option value="">– type a name –</option>${mem.map(m => `<option value="${m.id}">${esc(m.name)} (${m.part || '?'})</option>`).join('')}</select></label><label>or name <input data-v="nm" placeholder="Name"></label></div>
+        <div class="vp-grid"><div><button type="button" class="btn" data-v="lo">🎤 Lowest note</button><b class="vp-n">${vpName(st.lo)}</b><small>Sing "ah" down to your lowest comfortable note and hold it.</small></div>
+        <div><button type="button" class="btn" data-v="hi">🎤 Highest note</button><b class="vp-n">${vpName(st.hi)}</b><small>Sing up to your highest comfortable note (not a strained squeak) and hold it.</small></div></div>
+        <div class="vp-bar">${VP_PARTS.map(([k, nm, a, b]) => `<div class="vp-row"><span>${nm}</span><i style="left:${(a - 36) / 52 * 100}%;width:${(b - a) / 52 * 100}%"></i>${st.lo != null && st.hi != null ? `<em style="left:${(Math.min(st.lo, st.hi) - 36) / 52 * 100}%;width:${Math.abs(st.hi - st.lo) / 52 * 100}%"></em>` : ''}</div>`).join('')}</div>
+        <div data-v="res">${sg ? `Suggested part: <b>${sg[0].nm}</b>${sg[1].score > sg[0].score - 3 ? ` (could also sing ${sg[1].nm})` : ''}. Range ${vpName(Math.min(st.lo, st.hi))}–${vpName(Math.max(st.lo, st.hi))}. <span class="small muted">A suggestion only – listen to the colour of the voice and where it sounds best, too.</span>` : '<span class="small muted">Test both notes to see a suggestion.</span>'}</div>
+        <div class="btns"><button type="button" class="btn small primary" data-v="save" ${sg ? '' : 'disabled'}>💾 Save to the choir register</button><button type="button" class="btn small" data-v="list">📋 All voice profiles</button></div><div data-v="tbl"></div>`;
+      $('[data-v=lo]', el).onclick = () => test('lo'); $('[data-v=hi]', el).onclick = () => test('hi');
+      $('[data-v=save]', el).onclick = () => {
+        const id = $('[data-v=m]', el).value, nm = $('[data-v=nm]', el).value.trim(); S.members = S.members || []; let m = S.members.find(x => x.id === id);
+        if (!m) { if (!nm) { toast('Choose a singer or type a name.'); return; } m = { ...newMember(), name: nm }; S.members.push(m); }
+        const lo = Math.min(st.lo, st.hi), hi = Math.max(st.lo, st.hi), s = vpSuggest(lo, hi)[0];
+        m.voice = { lo, hi, sug: s.k, date: todayIso() }; if (confirm(`Saved. Also set ${m.name}'s voice part to ${s.nm}? (Now: ${m.part || 'not set'})`)) m.part = s.k;
+        save('members'); toast('Voice profile saved for ' + m.name); st.lo = st.hi = null; draw();
+      };
+      $('[data-v=list]', el).onclick = () => {
+        const rows = (S.members || []).filter(m => m.voice).sort((a, b) => (a.part || '').localeCompare(b.part || '') || a.name.localeCompare(b.name));
+        $('[data-v=tbl]', el).innerHTML = rows.length ? `<table class="lt"><tr><th>Name</th><th>Part</th><th>Range</th><th>Suggested</th><th>Tested</th></tr>${rows.map(m => `<tr><td>${esc(m.name)}</td><td>${m.part || ''}</td><td>${vpName(m.voice.lo)}–${vpName(m.voice.hi)}</td><td>${m.voice.sug}</td><td>${fmtDate(m.voice.date)}</td></tr>`).join('')}</table><button type="button" class="btn small" data-v="pr">🖨 Print</button>` : '<p class="small muted">No voice profiles saved yet.</p>';
+        const pr = $('[data-v=pr]', el); if (pr) pr.onclick = () => doPrint([`<div style="font-family:Arial;padding:14mm;width:210mm;box-sizing:border-box"><h2>Voice profiles</h2>${$('[data-v=tbl] table', el).outerHTML.replace('class="lt"', 'border="1" cellpadding="5" style="border-collapse:collapse;width:100%"')}</div>`], 'A4');
+      };
+    };
+    const test = async which => {
+      if (st.busy) return; st.busy = true; const oldR = SCH.range; SCH.range = [60, 1100]; let mic; try { mic = await schMic(); } catch (e) { st.busy = false; SCH.range = oldR; toast('The microphone could not be used: ' + (e.message || e.name || ''), 6000); return; }
+      const b = $(`[data-v=${which}]`, el); const ps = []; const t0 = performance.now(); b.textContent = '🎙 Listening… hold the note';
+      await new Promise(res => { const tk = () => { const p = mic.pitch(); if (p != null) ps.push(p); if (performance.now() - t0 < 5000) requestAnimationFrame(tk); else res(); }; tk(); });
+      schMicStop(); SCH.range = oldR; st.busy = false;
+      if (ps.length < 20) { toast('No steady note heard – sing a little louder, closer to the phone.'); draw(); return; }
+      // the note held longest near the end of the test (ignore slides and cracks)
+      const counts = {}; ps.forEach(p => { const k = Math.round(p); counts[k] = (counts[k] || 0) + 1; });
+      const held = Object.entries(counts).filter(([, c]) => c >= 8).map(([k]) => +k);
+      st[which] = held.length ? (which === 'lo' ? Math.min(...held) : Math.max(...held)) : Math.round(ps.sort((a, b) => a - b)[Math.floor(ps.length / 2)]);
+      draw();
+    };
+    draw();
+  });
+}
+schMount = (o => function (root) { o.apply(this, arguments); try { schMountPlans(root); schMountVp(root); } catch (e) { console.warn(e); } })(schMount);
+(() => { const s = document.createElement('style'); s.textContent = `.plan-h{font-size:16px;margin-bottom:6px}.plan-f{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:14px}.plan-f>span{font-weight:700}
+.plan-f textarea,.plan-f input{width:100%;box-sizing:border-box}.plan-tw{overflow-x:auto}.plan-t{border-collapse:collapse;width:100%;min-width:420px}.plan-t th{font-size:12px;text-align:left;padding:4px;background:rgba(31,78,156,.07)}.plan-t td{padding:2px}.plan-t input{width:100%;padding:4px;font-size:13px}
+.sch-scn summary{cursor:pointer}.sch-scn details{margin-top:6px}.sch-vp{border:1px solid var(--line,#dde3ee);border-radius:14px;padding:12px;margin:10px 0}
+.vp-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.vp-grid>div{display:flex;flex-direction:column;gap:4px;align-items:flex-start}.vp-n{font-size:28px}
+.vp-bar{margin:10px 0}.vp-row{position:relative;height:22px;margin:3px 0;background:rgba(0,0,0,.04);border-radius:6px}.vp-row span{position:absolute;left:4px;top:2px;font-size:12px;z-index:2}.vp-row i{position:absolute;top:4px;height:14px;background:rgba(31,78,156,.25);border-radius:6px}.vp-row em{position:absolute;top:8px;height:6px;background:#e0332f;border-radius:3px}`; document.head.appendChild(s); })();
+/* ===================== 3.3.9 Music School (Music Hub only): Conducting – beginner to advanced ===================== */
+if (EDITION.id === 'hub') schAdd({ id: 'cond', name: 'Conducting', icon: '🎼', kind: 'lead', blurb: 'From your first beat to leading choir, congregation and orchestra: posture, every time signature in the hymn books, starting and stopping, upbeats, holds, cues, the left hand, hymn introductions and the Amen – with a moving baton, a tempo test, hymn scores to conduct and a camera check.', lessons: [
+  L('cond-01', 'What a conductor does', [
+    ['The conductor’s job', `<p>A conductor helps many people make music <b>together</b>. With the hands, face and body you show:</p><ul><li><b>When</b> to start and stop, and when to breathe;</li><li><b>How fast</b> the music goes (the tempo) and where the beats are;</li><li><b>How</b> it should sound: loud or soft, smooth or detached, joyful or calm.</li></ul><p>The choir watches you, so everything you show must be clear and calm. A good conductor <b>prepares</b> the singers before each thing happens, not after.</p>${tip('The choir copies you. If you are tense, they sing tense. If you breathe and smile, they breathe and sing well.')}`],
+    ['Stance and posture', `<ul><li>Stand with your feet a little apart, weight on both feet, knees soft (not locked).</li><li>Back straight, shoulders down and relaxed, chin level.</li><li>Arms in front of you, elbows a little away from the body, hands at about the level of your chest.</li><li>Your <b>conducting space</b> is a box in front of your chest – from your waist to your chin, and a little wider than your shoulders. Keep the beats inside this box so every singer can see them.</li></ul>${tip('Stand where every singer can see your hands and your eyes. Raise the music stand only to waist height, so it does not hide your beat.')}`],
+    ['Hand or baton?', `<p>In church most conductors use the <b>hand</b>: fingers together, palm facing down (slightly turned out), the wrist relaxed. With a larger choir or an orchestra a <b>baton</b> makes the beat easier to see.</p><p>Hold a baton lightly between the thumb and the first two fingers, with the handle resting in the palm. It is an extension of your arm – not a stick to wave.</p>${tip('Do not grip. A tight hand makes the beat stiff and tires your arm in a long service.')}`],
+    ['The ictus and the rebound', `<p>Every beat has an <b>ictus</b> – the exact moment the beat happens, shown as a small “bounce” at the bottom of the movement – and a <b>rebound</b>, the lift after it that carries you to the next beat.</p><p>Watch the red dot below: it drops into each beat, bounces, and travels to the next. That bounce is what the choir sings with.</p>${cdBeat('4/4', 60)}${tip('Think of bouncing a ball: it falls fast, touches the floor (the ictus), and rises. Never stop the hand dead on the beat.')}`],
+  ], [
+    ['What is the “ictus”?', ['The exact point where the beat happens', 'The rest between verses', 'The left hand', 'The speed of the music'], 0, 'The ictus is the bounce point that shows the beat.'],
+    ['Where should your beats mainly happen?', ['Above your head', 'In a box in front of your chest', 'Low near your knees', 'Behind the music stand'], 1, 'Keep the beats in the box in front of your chest where all can see.'],
+    ['Why should you not grip the baton tightly?', ['It may break', 'It makes the beat stiff and tires the arm', 'It is too loud', 'It changes the key'], 1, 'Relaxed hands give a flowing, clear beat.'],
+  ]),
+  L('cond-02', 'Four beats in a bar (4/4)', [
+    ['The 4/4 pattern', `<p>Most hymns are in 4/4. The pattern is <b>down – in (left) – out (right) – up</b> (for the right hand):</p><ol><li>Beat 1 straight <b>down</b> – the strongest beat;</li><li>Beat 2 to the <b>left</b> (in, across the body);</li><li>Beat 3 to the <b>right</b> (out), wider than beat 2;</li><li>Beat 4 <b>up</b> – ready for the next beat 1.</li></ol>${abc('M:4/4\nL:1/4\nK:C\nC D E F|G A B c|]', '4 crotchet beats in each bar')}${cdBeat('4/4', 72)}${tip('Beat 1 must always be the lowest point of the pattern, so the choir always knows where the bar starts.')}`],
+    ['Exercise: copy the baton', `<ol><li>Press ▶ Start at speed 60. Watch two bars, then move your hand with the red dot.</li><li>Say the beats aloud: “one, two, three, four”.</li><li>Raise the speed to 80, then 100.</li><li>Turn the metronome sound off and keep going – does the dot still match your hand?</li></ol>${cdBeat('4/4', 60)}<p>Hymns to try in 4/4: <b>NEH 5</b> Be still, for the presence of the Lord; <b>NEH 9</b> God is in our presence; <b>NEH 22</b> O God, our help in ages past.</p>${tip('Practise in front of a mirror. Check that beat 3 goes out further than beat 2, and that beat 4 rises high enough to prepare beat 1.')}`],
+  ], [
+    ['In 4/4, which direction is beat 3 (right hand)?', ['Down', 'Left', 'Right', 'Up'], 2, 'Down, left, right, up: beat 3 goes out to the right.'],
+    ['Which beat is the strongest in 4/4?', ['Beat 1', 'Beat 2', 'Beat 3', 'Beat 4'], 0, 'Beat 1, shown straight down.'],
+    ['Why does the last beat go up?', ['To rest the arm', 'To prepare the next downbeat', 'To show the end of the hymn', 'To make it look nice'], 1, 'The up-beat lifts the hand ready for beat 1.'],
+  ]),
+  L('cond-03', 'Three and two beats (3/4, 2/4)', [
+    ['3/4: down – out – up', `<p>In 3/4 the pattern is <b>down, out (right), up</b> – like a triangle. Many hymns of praise are in 3/4: <b>NEH 1</b> Adoration, <b>NEH 6</b> Come, Thou almighty King, <b>NEH 43</b> Immortal, invisible.</p>${abc('M:3/4\nL:1/4\nK:G\nG A B|d2 B|]', '3 crotchet beats in each bar')}${cdBeat('3/4', 84)}${tip('Do not let 3/4 become a circle. Show a clear bounce on beat 1 and a clear direction to the right for beat 2.')}`],
+    ['2/4: down – up', `<p>In 2/4 there are two beats: beat 1 <b>down</b> (bouncing a little to the right), beat 2 <b>up</b>. Hymns: <b>NEH 60</b> Praise, my soul, the King of heaven; <b>NEH 177</b> Count your blessings.</p>${abc('M:2/4\nL:1/8\nK:F\nFA cA|G2 F2|]', '2 crotchet beats in each bar')}${cdBeat('2/4', 92)}${tip('In 2/4 make beat 2 smaller than beat 1, so the strong–weak feel is clear.')}`],
+    ['Exercise: change between patterns', `<p>Choose 4/4, then 3/4, then 2/4 in the box below. Conduct 4 bars of each at speed 80 without stopping between them (press Start again as soon as you change).</p>${cdBeat('3/4', 80)}`],
+  ], [
+    ['The 3/4 pattern is…', ['Down, left, up', 'Down, out (right), up', 'Down, up, down', 'Left, right, up'], 1, 'Down, out to the right, up.'],
+    ['How many beats are shown in 2/4?', ['1', '2', '3', '4'], 1, 'Two beats: down and up.'],
+    ['NEH 1 “Adoration” is in which time?', ['2/4', '3/4', '4/4', '6/8'], 1, 'It is in 3/4.'],
+  ]),
+  L('cond-04', 'Starting and stopping: the preparation and the cut-off', [
+    ['The preparation beat', `<p>No choir can start together unless you <b>show</b> them when. One beat before the first note, give a <b>preparation beat</b>:</p><ol><li>Raise your hands and wait until every singer is looking at you;</li><li>Move into the beat <b>before</b> the first note, at the speed of the hymn, and <b>breathe in</b> with the choir;</li><li>The next ictus is the first note.</li></ol><p>The speed of your preparation beat tells the choir the tempo; its size tells them how loud.</p>${cdBeat('4/4', 66)}${tip('Breathe in visibly on the preparation beat. Singers breathe when you breathe – and then they start together.')}`],
+    ['The cut-off', `<p>To end a long note together, make a small <b>closing loop</b>: the hand moves round (usually to the left and up, then closes to the right) and stops. Everyone stops singing on the close.</p><ul><li>Prepare the cut-off as you would a beat – the choir needs to see it coming.</li><li>A soft ending: a small, gentle cut-off. A loud ending: a bigger, firmer one.</li><li>After the cut-off keep your hands still for a moment before lowering them.</li></ul><p>Try it: press Start, let it run for a few bars, then press <b>⭕ Cut-off</b>.</p>${cdBeat('4/4', 66)}${tip('Many choirs end with a ragged “s” or “t”. Show exactly where the final consonant goes with the cut-off.')}`],
+  ], [
+    ['When do you give the preparation beat?', ['On the first note', 'One beat before the first note', 'After the first bar', 'At the end'], 1, 'One beat before the first note, breathing with the choir.'],
+    ['What does the speed of your preparation beat show?', ['The key', 'The tempo', 'The number of verses', 'Nothing'], 1, 'The tempo of the music that follows.'],
+    ['What should you do after the cut-off?', ['Lower your hands quickly', 'Hold still for a moment', 'Clap', 'Start the next verse at once'], 1, 'Keep the silence for a moment, then lower the hands.'],
+  ]),
+  L('cond-05', 'Hymns that start on the upbeat', [
+    ['The anacrusis (upbeat start)', `<p>Many hymns start on the last beat of a bar – an <b>upbeat</b> or <b>anacrusis</b>. In the hymn book nearly 300 hymns start this way, for example <b>NEH 22</b> O God, our help in ages past (4/4, starts on beat 4), <b>NEH 43</b> Immortal, invisible (3/4, starts on beat 3).</p><p>Give the preparation on the beat <b>before</b> the upbeat. For a 4/4 hymn starting on beat 4, your preparation is beat 3 (to the right), and the singers come in on beat 4 (up).</p>${abc('M:4/4\nL:1/4\nK:C\nG|c c B c|d2 z|]', 'The first note is beat 4 of an incomplete bar')}${tip('Count the beats of the first full bar before you start. If the first bar has only one beat, the hymn starts on the last beat.')}`],
+    ['Exercise: upbeat starts', `<p>Tick <b>Start on the upbeat</b>, press Start, and come in with your voice on the beat after the preparation. Do it in 4/4, 3/4 and 6/8.</p>${cdBeat('4/4', 72)}`],
+  ], [
+    ['Another name for the upbeat start is…', ['Fermata', 'Anacrusis', 'Ictus', 'Cadence'], 1, 'Anacrusis.'],
+    ['A 3/4 hymn starts on beat 3. Which beat is the preparation?', ['Beat 1', 'Beat 2', 'Beat 3', 'Beat 4'], 1, 'The beat before the first note: beat 2.'],
+    ['Which beat direction is the upbeat in 4/4?', ['Down', 'Left', 'Right', 'Up'], 3, 'Beat 4 goes up.'],
+  ]),
+  L('cond-06', 'A steady tempo', [
+    ['Why tempo matters', `<p>A conductor who rushes or drags pulls the whole choir with them. Before you start, <b>hear the speed in your head</b> – sing the first line silently.</p><ul><li>Rushing usually happens in loud, exciting places and when the choir knows the hymn well.</li><li>Dragging happens on long notes, at soft places and with tired singers.</li><li>Keep each beat the same size from bar to bar – a bigger beat often becomes a slower beat.</li></ul>${tip('Use the metronome when you prepare. Write the speed (for example ♩ = 76) at the top of your copy.')}`],
+    ['Exercise: the tap-along tempo test', `<p>Tap the beat on the pad (or the space bar). With the metronome: you hear 4 clicks, then keep the same speed alone for 16 taps. With a hymn: tap along for about 25 seconds.</p><p>The app tells you your speed, how steady you are (in milliseconds) and whether you rush or drag.</p>${cdTap()}${tip('Under ±30 ms is excellent; under ±60 ms is good. Try slow speeds (50–60) – they are harder than fast ones.')}`],
+  ], [
+    ['Where do choirs often rush?', ['In soft places', 'In loud, exciting places', 'On long notes', 'Never'], 1, 'Excitement makes people rush.'],
+    ['What should you do before starting?', ['Hear the tempo in your head', 'Count the singers', 'Change the key', 'Close your eyes'], 0, 'Sing the first line silently to fix the speed.'],
+    ['A bigger beat often becomes…', ['A faster beat', 'A slower beat', 'A softer beat', 'A higher note'], 1, 'Larger movements take longer – watch for dragging.'],
+  ]),
+  L('cond-07', 'Minim beats: 2/2, 3/2 and 4/2', [
+    ['When the beat is a minim', `<p>In <b>2/2</b> (alla breve, written ₵), <b>3/2</b> and <b>4/2</b> the beat is a <b>minim</b>. Use the 2, 3 and 4 patterns – but feel the beat as a minim, so the music flows.</p><ul><li><b>2/2</b>: <b>NEH 48</b> May Jesus Christ be praised; <b>NEH 185</b> How firm a foundation; <b>NEH 149</b> Seek ye first.</li><li><b>3/2</b>: <b>NEH 2</b> All creatures of our God and King; <b>NEH 53</b> O for a thousand tongues to sing; <b>NEH 332</b> O happy day.</li><li><b>4/2</b>: <b>NEH 587</b> God be with you; <b>NEH 139</b> Make me a channel of Your peace changes between 2/2 and 4/2.</li></ul>${abc('M:3/2\nL:1/2\nK:D\nD F A|d3|]', '3/2: three minim beats')}${cdBeat('3/2', 60)}${tip('A common mistake is to beat crotchets in 2/2. That makes the hymn heavy and slow. Two minim beats let it sing.')}`],
+    ['Exercise', `<p>Choose 2/2, then 3/2, then 4/2. Sing “All creatures of our God and King” (NEH 2) while you conduct 3/2 at about 56 minim beats.</p>${cdBeat('2/2', 66)}`],
+  ], [
+    ['In 2/2, what note value gets one beat?', ['Crotchet', 'Minim', 'Quaver', 'Semibreve'], 1, 'The minim.'],
+    ['Which sign means 2/2 (alla breve)?', ['C', '₵', '𝄐', '♮'], 1, 'C with a line through it.'],
+    ['NEH 2 “All creatures of our God and King” is in…', ['3/2', '6/8', '2/4', '12/8'], 0, 'It is in 3/2.'],
+  ]),
+  L('cond-08', 'Compound time: 6/8 and 6/4', [
+    ['6/8 in two, or in six', `<p>In <b>6/8</b> there are six quavers in two groups of three. At a normal or quick speed conduct it <b>in two</b> (each beat a dotted crotchet), with a lilt. In a very slow hymn conduct it <b>in six</b>: down, down-left, left, right, right-out, up.</p><ul><li>6/8 hymns: <b>NEH 13</b> He is exalted; <b>NEH 154</b> Take time to be holy; <b>NEH 261</b> Sweet hour of prayer; <b>NEH 50</b> Mighty the showers of blessing.</li><li><b>6/4</b> works the same way with crotchets: <b>NEH 106</b> Take my life and let it be; <b>NEH 89</b> I want to be like Jesus.</li></ul>${abc('M:6/8\nL:1/8\nK:G\nG2 A B2 c|d3 B3|]', '6/8: two dotted-crotchet beats')}${cdBeat('6/8', 56)}${tip('In two: let each beat swing a little, like a rocking boat. In six: keep beats 3 and 6 small, so the two main beats still show.')}`],
+    ['Exercise: two or six?', `<p>Conduct 6/8 in two at speed 60, then choose “6/8 in six” and conduct at speed 120 (the same music, now each quaver shown). Which feels right for NEH 261 Sweet hour of prayer?</p>${cdBeat('6/8-6', 108)}`],
+  ], [
+    ['At a moderate speed, 6/8 is conducted in…', ['One', 'Two', 'Three', 'Four'], 1, 'In two, each beat a dotted crotchet.'],
+    ['How many quavers are in each beat of 6/8 in two?', ['2', '3', '4', '6'], 1, 'Three quavers per beat.'],
+    ['When would you conduct 6/8 in six?', ['When it is very slow', 'When it is fast', 'Always', 'Never'], 0, 'Only in very slow music.'],
+  ]),
+  L('cond-09', '9/8, 12/8, 9/4 and 12/4', [
+    ['Three and four dotted beats', `<p>These are compound times too:</p><ul><li><b>9/8</b> = three dotted-crotchet beats: use the 3 pattern. <b>NEH 187</b> I will guide thee; <b>NEH 222</b> Victory through grace; <b>NEH 356</b> Purest fount of love is flowing.</li><li><b>12/8</b> = four dotted-crotchet beats: use the 4 pattern. <b>NEH 99</b> More holiness give me; <b>NEH 209</b> Someday there will be peace; <b>NEH 507</b> Blessing and honour.</li><li><b>9/4</b> (<b>NEH 243</b> Have Thine own way, Lord) and <b>12/4</b> (<b>NEH 63</b> Thanks be to God) use dotted minim beats.</li></ul><p>If the music is very slow, show the small subdivisions inside each beat (9 or 12 little beats).</p>${abc('M:12/8\nL:1/8\nK:F\nF2 G A2 B c3 A3|]', '12/8: four dotted-crotchet beats')}${cdBeat('12/8', 52)}${tip('Feel the “one-two-three, one-two-three” inside each beat. It keeps the lilt and stops the choir from turning 12/8 into 4/4.')}`],
+    ['Exercise', `<p>Choose 9/8 and 12/8. Then try “9/8 in nine” and “12/8 in twelve” slowly – see how the small beats bounce inside the big pattern.</p>${cdBeat('9/8', 54)}`],
+  ], [
+    ['9/8 is usually conducted with which pattern?', ['2', '3', '4', '6'], 1, 'Three dotted-crotchet beats: the 3 pattern.'],
+    ['12/8 has how many main beats?', ['2', '3', '4', '12'], 2, 'Four dotted-crotchet beats.'],
+    ['NEH 99 “More holiness give me” is in…', ['12/8', '3/4', '2/2', '4/2'], 0, 'It is in 12/8.'],
+  ]),
+  L('cond-10', 'Five beats and changing time signatures', [
+    ['Five in a bar', `<p><b>5/4</b> is usually felt as 3 + 2 (or 2 + 3). The 5 pattern is: down, left, right (small), right (wide), up – or think of a 3 pattern followed by a 2 pattern. <b>5/8</b> at a quick speed is conducted in two uneven beats (long + short).</p><p>In the hymn book: <b>NEH 323</b> In Jesus I have found salvation (4/8, 9/8, 5/8) and <b>NEH 404</b> Ascend to Zion’s highest (6/8 and 5/8).</p>${cdBeat('5/4', 72)}${tip('Before you conduct 5, find out from the music how the beats are grouped (3 + 2 or 2 + 3) and show the strong beats clearly.')}`],
+    ['Changing time signatures', `<p>Some hymns change time signature in the middle: <b>NEH 67</b> To God be the glory (4/4, 2/4, 3/4), <b>NEH 3</b> All things bright and beautiful, <b>NEH 175</b> Come, come, ye saints, <b>NEH 75</b> Blessed assurance (9/8, 6/8) and <b>NEH 475</b> Pentecostal power (12/8, 11/8, 3/4, 4/4).</p><ul><li>Mark every change in your copy with a coloured pencil.</li><li>The last beat of the old bar must prepare the <b>new</b> pattern.</li><li>An 11/8 bar is conducted in four uneven beats (3 + 3 + 3 + 2).</li></ul>${tip('Rehearse the bars where the time signature changes on their own, slowly, until the choir trusts your beat there.')}`],
+  ], [
+    ['5/4 is often felt as…', ['2 + 2 + 1', '3 + 2', '4 + 1', '5 + 0'], 1, '3 + 2 (or 2 + 3).'],
+    ['Which hymn changes between 4/4, 2/4 and 3/4?', ['NEH 67 To God be the glory', 'NEH 1 Adoration', 'NEH 22 O God, our help in ages past', 'NEH 99'], 0, 'NEH 67 changes time several times.'],
+    ['Before a time signature change, the last beat should…', ['Stop', 'Prepare the new pattern', 'Be louder', 'Be left out'], 1, 'It prepares the new pattern.'],
+  ]),
+  L('cond-11', 'Holds, pauses and changes of speed', [
+    ['The fermata (pause)', `<p>A <b>fermata</b> (𝄐) means hold the note longer than written. Many hymns have one at the end of a line or at the last chord.</p><ol><li>Move into the beat with the fermata and <b>stop the hand moving</b> but keep it alive (do not drop it);</li><li>Hold as long as the music needs;</li><li>Then either cut off and give a new preparation, or move straight on to the next beat if there is no breath.</li></ol><p>Try it: press Start, then <b>⏸ Fermata</b>; press <b>▶ Release</b> to go on.</p>${cdBeat('3/4', 72)}${tip('Decide in advance how long each fermata will be (for example “two extra beats”) so the choir always ends it together.')}`],
+    ['Slowing down and speeding up', `<ul><li><b>Ritardando (rit.)</b> or <b>rallentando (rall.)</b>: gradually slower. Make your beats a little larger and slower; you may subdivide the last beats.</li><li><b>Accelerando</b>: gradually faster – smaller, lighter beats.</li><li><b>A tempo</b>: back to the first speed – show it clearly with the preparation before the bar.</li></ul><p>Most hymns slow down a little at the very end of the last verse. Do not slow down at the end of every verse unless it is marked.</p>${tip('A rit. should be gradual. A sudden brake surprises the singers and the organist.')}`],
+  ], [
+    ['What does 𝄐 mean?', ['Repeat', 'Hold the note longer', 'Play softly', 'Breathe'], 1, 'The fermata: hold the note.'],
+    ['How do you show a ritardando?', ['Smaller faster beats', 'Gradually larger, slower beats', 'Stop beating', 'Clap'], 1, 'Larger and slower beats.'],
+    ['“A tempo” means…', ['Faster', 'Back to the first speed', 'Slower', 'Very loud'], 1, 'Return to the original speed.'],
+  ]),
+  L('cond-12', 'The left hand: dynamics and expression', [
+    ['What the left hand does', `<p>The right hand keeps time. The <b>left hand</b> adds expression – it should <b>not</b> simply copy the right hand (that is called mirroring and hides the message).</p><ul><li><b>Softer</b>: left palm facing down, moving slowly downwards.</li><li><b>Louder (crescendo)</b>: palm up, rising slowly.</li><li><b>Cue</b>: point (gently, with the open hand) to the part that comes in.</li><li><b>Hold</b>: open palm towards the singers to sustain a note.</li><li><b>Rest</b>: when nothing special is needed, let the left hand rest near your body.</li></ul>${tip('Use the left hand only when it has something to say. If it is always moving, the singers stop looking at it.')}`],
+    ['Size, face and eyes', `<ul><li><b>Size of the beat</b>: small beats for soft music, larger beats for loud music.</li><li><b>Character</b>: smooth curved beats for legato; short, crisp beats for staccato or marching hymns.</li><li><b>Face</b>: your face shows the mood – joy, peace, reverence. Mouth the words with the choir.</li><li><b>Eyes</b>: look at the singers, not at the music. Learn the music well enough to look up.</li></ul>${tip('Record yourself on a phone while you conduct a hymn. Watch it without sound – can you tell where it is soft and where it is loud?')}`],
+  ], [
+    ['What is “mirroring”?', ['Practising in a mirror', 'The left hand copying the right hand', 'Conducting backwards', 'Singing in canon'], 1, 'Copying the right hand with the left adds nothing.'],
+    ['How do you ask for softer singing?', ['Palm up, rising', 'Palm down, moving down', 'Clap', 'A bigger beat'], 1, 'Palm down, slowly lowering.'],
+    ['Smaller beats usually mean…', ['Softer', 'Faster', 'Louder', 'Stop'], 0, 'Smaller beats ask for softer singing.'],
+  ]),
+  L('cond-13', 'Cues, breathing and phrasing', [
+    ['Cueing entries', `<p>When a voice part comes in after a rest – the men in a refrain, the sopranos alone in a descant – give them a <b>cue</b>: look at them one beat before, breathe with them, and show the entry with your hand or a nod.</p><ul><li>Mark the important entries in your copy before rehearsal.</li><li>Cue with your eyes first; the hand helps.</li><li>Cue the entry, then watch that it happened together.</li></ul>${tip('The most important cue is often to the organist or pianist after a long rest: make sure they see you.')}`],
+    ['Breathing and phrases', `<p>Plan where the choir breathes – usually at commas and the ends of lines, and never in the middle of a word or a short phrase. Show breaths with a small lift of the hands and an open mouth.</p><p>Shape each phrase: most phrases grow towards the most important word and relax at the end. Your beat can grow and shrink with it.</p>${tip('Mark breaths with a small tick (✓) above the music in the choir copies, so everyone breathes in the same place.')}`],
+  ], [
+    ['When should you look at a part before its entry?', ['After the entry', 'One beat (or more) before', 'At the end of the hymn', 'Never'], 1, 'Look and breathe with them before they come in.'],
+    ['Where should the choir NOT breathe?', ['At the end of a line', 'At a comma', 'In the middle of a word', 'At a rest'], 2, 'Never in the middle of a word.'],
+    ['How do you mark a breath in a copy?', ['✓ or a comma above the music', 'A fermata', 'A repeat sign', 'A sharp'], 0, 'A tick or comma above the staff.'],
+  ]),
+  L('cond-14', 'Conducting in the service: congregation and organ', [
+    ['Introductions and verses', `<ul><li><b>Before the hymn</b>: agree with the organist how long the introduction is (often the last line or the first line).</li><li>During the introduction keep your hands low, then at its end give a clear preparation for the singers.</li><li><b>Between verses</b>: decide in advance how long the gap is (for example one bar or two beats). Show a cut-off, a breath and a new preparation in the same tempo.</li><li><b>Last verse</b>: a slight broadening at the end and a firm final cut-off.</li></ul>${tip('Give the organist your list of hymns, verses and speeds before the service. Surprises make it hard for both of you.')}`],
+    ['The congregation and the Amen', `<ul><li>A large congregation reacts more slowly than a choir. Keep the tempo steady, beat clearly, and do not wait for those who drag.</li><li>A large building with an echo needs a slightly slower tempo and clearer consonants.</li><li>For the <b>Amen</b>, show a calm preparation, two clear beats or a held chord, and a gentle cut-off.</li><li>When the choir sings during communion or a prayer, keep your movements small and quiet – your conducting must never distract from the service.</li></ul>${tip('When you give the starting note without an instrument, hum it to the choir quietly and clearly, then breathe and start.')}`],
+  ], [
+    ['Who should know the hymns and speeds before the service?', ['Only the conductor', 'The organist too', 'Nobody', 'The ushers'], 1, 'Share the list with the organist.'],
+    ['In a large building with an echo you usually…', ['Go faster', 'Take a slightly slower tempo with clear consonants', 'Sing louder only', 'Stop conducting'], 1, 'Echo blurs fast music.'],
+    ['Between verses you should…', ['Decide the gap in advance and show cut-off, breath, preparation', 'Wait for the organist', 'Start immediately with no breath', 'Change the key'], 0, 'Plan the gap and show it.'],
+  ]),
+  L('cond-15', 'Score study and rehearsal', [
+    ['Study the music first', `<p>Before you teach a hymn, know it well:</p><ol><li>Read the words and understand them – the music serves the words.</li><li>Find the key, the time signature, the first note of each part, the tempo and any changes.</li><li>Sing every part on its own. Find the difficult places (leaps, chromatic notes, rhythms).</li><li>Mark the score: breaths, dynamics, cues, fermatas, time changes, cut-offs.</li><li>Decide the tempo and how you will start and end.</li></ol>${tip('Use the app’s “View score” and “Practice” for each part, so you hear the alto and tenor lines too.')}`],
+    ['Leading a rehearsal', `<ul><li>Start on time with a warm-up and a hymn the choir knows.</li><li>Work on short sections; stop only when you can say clearly what to fix.</li><li>Give one instruction at a time: “Sopranos, bar 5 – breathe after ‘Lord’.”</li><li>Praise what is good, then fix one thing, then sing it again.</li><li>End with something sung well, so the choir goes home happy.</li></ul>${tip('Talk less and sing more. The choir learns by singing, not by listening to you.')}`],
+  ], [
+    ['What should you understand first when studying a hymn?', ['The words', 'The page number', 'The composer’s age', 'The paper size'], 0, 'The music serves the words.'],
+    ['A good rehearsal instruction is…', ['Long and general', 'Short and specific', 'Shouted', 'Given while they sing'], 1, 'One clear thing at a time.'],
+    ['How should a rehearsal end?', ['With something sung well', 'With a long talk', 'Suddenly', 'With the hardest section'], 0, 'End on a success.'],
+  ]),
+  L('cond-16', 'Advanced: orchestra, subdivision and tempo changes', [
+    ['With instruments and orchestra', `<ul><li>Instruments need a clearer ictus than singers – especially strings and brass, who play exactly where your beat is.</li><li>Give the preparation one full beat before, and for a fast tempo, two.</li><li>Brass and wind players need time to breathe: give the preparation a little earlier.</li><li>Tune the orchestra before the service and agree the tempos at the rehearsal.</li></ul>${tip('When the choir and orchestra are far apart, stand where both can see you and keep your beat higher.')}`],
+    ['Subdivision and big tempo changes', `<p>In very slow music, beat the <b>subdivisions</b> (for example 8 in a bar of slow 4/4: each beat split into two small rebounds). This keeps everybody exactly together.</p><p>For a sudden new tempo (for example a slow verse followed by a fast refrain), the last beat before the change must already be in the <b>new</b> tempo.</p><p>Choose “12/8 in twelve” or “9/8 in nine” in the moving baton to see subdivided beats.</p>${cdBeat('12/8-12', 96)}${tip('Subdivide only when needed – if you subdivide all the time, the music loses its flow.')}`],
+  ], [
+    ['What do instrumentalists need most from a conductor?', ['A clear ictus', 'A big smile only', 'No preparation', 'Loud counting'], 0, 'A clear point of beat.'],
+    ['When do you subdivide?', ['In very slow music', 'In fast music', 'Always', 'In the introduction only'], 0, 'Slow music needs subdivision.'],
+    ['Before a sudden new tempo, the last beat should be…', ['In the old tempo', 'In the new tempo', 'Left out', 'Twice as big'], 1, 'Show the new tempo already in the preparation.'],
+  ]),
+  L('cond-17', 'Conduct a hymn from the hymn book', [
+    ['Conduct with the music', `<p>Choose an NEH or CHC hymn. The moving baton follows the music (in the right pattern for its time signature) while it plays, the score below shows where you are, and the cue line tells you what comes next: breaths, entries after rests, and the final cut-off.</p><ol><li>First watch and listen.</li><li>Then conduct with the baton.</li><li>Then look away from the screen and conduct to the music alone – look back to check.</li><li>Lower the speed for difficult hymns; raise it when you are sure.</li></ol>${cdHymn()}${tip('Good hymns to start with: NEH 22 (4/4, upbeat start), NEH 1 (3/4), NEH 261 (6/8), NEH 2 (3/2), NEH 99 (12/8).')}`],
+  ]),
+  L('cond-18', 'Camera check', [
+    ['Check your beat with the camera', `<p>Stand back from your phone or computer so the camera sees your conducting arm. After 4 clicks, conduct 4 bars with the metronome. The app follows your moving hand, finds the bottom of each beat and tells you:</p><ul><li>how many beats were <b>on time</b> with the click;</li><li>whether the <b>directions</b> of your beats match the pattern (left, right, up).</li></ul>${cdCam()}${tip('This works best in good light, with a plain wall behind you and nothing else moving. Nothing is recorded or sent anywhere – the picture stays on your device.')}`],
+  ]),
+  L('cond-19', '10 conducting exercises', [
+    ['Exercises 1–4: patterns', `${qx('cd-x1', '1. In 4/4, beat 2 goes…', null, ['Down', 'Left (in)', 'Right (out)', 'Up'], 1, 'Down, left, right, up.')}${qx('cd-x2', '2. NEH 261 “Sweet hour of prayer” is in 6/8 at a moderate speed. Conduct it in…', null, ['One', 'Two', 'Three', 'Six'], 1, 'Two dotted-crotchet beats.')}${qx('cd-x3', '3. This music is best conducted with which pattern?', 'M:9/8\nL:1/8\nK:G\nG2 A B2 c d3|]', ['2', '3', '4', '9'], 1, '9/8 has three dotted-crotchet beats.')}${qx('cd-x4', '4. This music is best conducted with which pattern?', 'M:2/2\nL:1/2\nK:F\nF A|c2|]', ['2', '3', '4', '1'], 0, '2/2: two minim beats.')}<p><b>Exercise 5.</b> Conduct 4 bars of each: 4/4, 3/4, 2/4, 6/8, 12/8 – with the metronome on, then off.</p>${cdBeat('4/4', 76)}`],
+    ['Exercises 6–8: tempo and starting', `<p><b>Exercise 6.</b> Tempo test at speed 60 without the clicks. Aim for ±40 ms or better.</p><p><b>Exercise 7.</b> Tempo test at speed 96.</p>${cdTap()}${qx('cd-x8', '8. A 4/4 hymn starts on beat 4. Your preparation beat is…', null, ['Beat 1', 'Beat 2', 'Beat 3', 'Beat 4'], 2, 'The beat before the first note: beat 3.')}`],
+    ['Exercises 9–10: hymns and camera', `<p><b>Exercise 9.</b> Conduct <b>NEH 22</b> O God, our help in ages past from start to finish with the music below – including the preparation, the upbeat start and the final cut-off.</p>${cdHymn('NEH 22')}<p><b>Exercise 10.</b> Camera check in 3/4 at speed 72. Aim for 80% of beats on time.</p>${cdCam()}`],
+  ]),
+] });
+/* ===================== 3.3.9 Music School (Music Hub only): Choir Preparation ===================== */
+if (EDITION.id === 'hub') schAdd({ id: 'choirprep', name: 'Choir Preparation', icon: '👥', kind: 'lead', blurb: 'How to manage a choir, teach new hymns, polish them for the service or a concert, concert etiquette and stage management – with planners you can fill in, print and send on WhatsApp, real-life situations to think through, and a voice test to place each singer.', lessons: [
+  L('cp-01', 'Managing the choir', [
+    ['Roles and responsibilities', `<p>A choir runs well when everybody knows their job. A common team:</p><ul><li><b>Conductor</b> – the music, rehearsals and what is sung.</li><li><b>Assistant conductor</b> – takes over when the conductor is away; leads sectionals.</li><li><b>Voice-part leaders</b> (S, A, T, B) – help their section learn notes, follow up absent members.</li><li><b>Secretary</b> – the register, attendance, messages and records.</li><li><b>Librarian</b> – music copies, folders, numbering, collecting them back.</li><li><b>Treasurer</b> (if needed) – contributions, uniforms, transport.</li><li><b>Welfare / uniform</b> – members’ needs, uniforms and appearance.</li></ul>${plan('cp-roles', 'Choir team and duties', [['text', 'choir', 'Choir / congregation'], ['table', 'roles', 'Who does what', ['Role', 'Name', 'Phone', 'Duties'], 7]], 'Write down your choir’s team. Keep a copy with the rector or district leader.')}${tip('Write each role’s duties down and share them. Most choir problems come from “I thought someone else was doing it”.')}`],
+    ['Register, attendance and communication', `<ul><li>Keep a register of every member: name, voice part, phone, date joined.</li><li>Mark attendance at every rehearsal and service. Follow up kindly when someone misses two in a row.</li><li>Send one clear message a week: what, when, where, what to bring.</li><li>Agree simple choir rules together (punctuality, phones, uniform, notice of absence) and keep them.</li></ul><p>The app already does this: ${lnk('choir', 'Choir register', 'members')} ${lnk('choir', 'Attendance report', 'report')} ${lnk('choir', 'Duty roster', 'roster')} ${lnk('choir', 'Messages', 'messages')}</p>${tip('Celebrate faithfulness: thank members by name for good attendance at the end of a quarter.')}`],
+    ['Real-life situations', `${scn('Two members keep coming late', 'Brother P. and sister M. arrive 20 minutes late to every rehearsal and disturb the warm-up.', '<ul><li>Talk to them privately and kindly – ask if something makes it hard to arrive on time (work, transport).</li><li>Remind the whole choir of the agreed start time, without naming anyone.</li><li>Start exactly on time every week – if you wait, more people arrive late.</li><li>If transport is the problem, see if another member can give a lift.</li></ul>')}${scn('A section leader is too harsh', 'The tenor leader corrects his section loudly in front of everyone and two young tenors want to stop coming.', '<ul><li>Speak to the leader privately; thank him for his effort, and explain how correction should be given (privately, specific, encouraging).</li><li>Agree that corrections in rehearsal come from the conductor.</li><li>Visit or call the two young tenors and encourage them.</li></ul>')}${scn('The choir is getting smaller', 'Attendance dropped from 30 to 18 over three months.', '<ul><li>Use the attendance report to see who stopped and when.</li><li>Call or visit each person – listen to their reasons.</li><li>Check rehearsals: are they too long, boring, or always on hard music? Add variety and success.</li><li>Invite new singers personally and give them a buddy in their section.</li></ul>')}`],
+  ], [
+    ['Who usually looks after music copies and folders?', ['The treasurer', 'The librarian', 'The tenors', 'The organist'], 1, 'The librarian.'],
+    ['A member misses two rehearsals. What is a good first step?', ['Remove them from the register', 'Follow up kindly', 'Ignore it', 'Announce it in church'], 1, 'A kind phone call or visit.'],
+    ['Why start rehearsals exactly on time?', ['So that people learn to arrive on time', 'To finish early', 'To please the organist', 'It does not matter'], 0, 'Waiting teaches lateness.'],
+  ]),
+  L('cp-02', 'Voice placement: who sings which part', [
+    ['The four voice parts', `<p>Most church choirs sing in four parts:</p><ul><li><b>Soprano</b> – the highest women’s (and boys’) voices, usually the melody. Comfortable range about C4–G5.</li><li><b>Alto</b> – lower women’s voices. About G3–D5.</li><li><b>Tenor</b> – higher men’s voices. About C3–G4.</li><li><b>Bass</b> – lower men’s voices. About F2–D4.</li></ul><p>Range is only part of it. Listen also to the <b>colour</b> of the voice (bright or dark) and where it sounds most comfortable (its <b>tessitura</b>).</p>${tip('Young voices change, especially boys’ voices during their teens. Test again every year.')}`],
+    ['Voice profile with the microphone', `<p>Ask the singer to sing “ah” down to their lowest comfortable note and hold it, then up to their highest comfortable note. The app measures both, suggests a voice part, and can save the result to the choir register.</p>${vprof()}${tip('Test singers privately or in small groups – many people feel shy singing alone in front of the whole choir.')}`],
+    ['Seating the choir', `<ul><li>The usual order (from the conductor’s left to right): sopranos, altos, tenors, basses – or sopranos and altos in front, tenors and basses behind.</li><li>Put strong, confident singers in the middle and back of each section, and new singers next to them.</li><li>Put shorter singers in front, taller behind, so every face can see the conductor.</li></ul>${plan('cp-seat', 'Choir seating plan', [['text', 'event', 'Service / concert'], ['date', 'date', 'Date'], ['table', 'rows', 'Rows (front row first; write names left to right as the conductor sees them)', ['Row', 'Sopranos', 'Altos', 'Tenors', 'Basses'], 4], ['area', 'notes', 'Notes (soloists, people who need a chair, etc.)']])}`],
+  ], [
+    ['Which part usually sings the melody?', ['Soprano', 'Alto', 'Tenor', 'Bass'], 0, 'The sopranos.'],
+    ['Besides range, what else helps place a voice?', ['Height', 'The colour and comfortable area of the voice', 'Age only', 'Where they sit'], 1, 'Colour and tessitura.'],
+    ['Where should new singers sit?', ['Alone at the front', 'Next to confident singers in their section', 'At the back on their own', 'With another section'], 1, 'Next to strong singers who can help them.'],
+  ]),
+  L('cp-03', 'Planning rehearsals', [
+    ['A good rehearsal plan', `<p>Plan every rehearsal on paper. A 90-minute rehearsal could be:</p><ol><li><b>Prayer and welcome</b> (5 min).</li><li><b>Warm-up</b>: body, breath, voice (10 min).</li><li><b>A hymn the choir knows</b> – easy success (10 min).</li><li><b>New hymn</b> – the main work, when the choir is fresh (25 min).</li><li><b>Short break</b> (5 min).</li><li><b>Polishing</b> hymns for Sunday (25 min).</li><li><b>Notices and closing prayer</b> (10 min).</li></ol>${plan('cp-reh', 'Rehearsal plan', [['date', 'date', 'Date'], ['text', 'time', 'Time and place'], ['text', 'goal', 'Goal of this rehearsal'], ['table', 'items', 'Programme', ['Time', 'Item', 'Hymn / exercise', 'What to work on'], 7], ['area', 'next', 'Notes for next time']])}<p>The app’s rehearsal planner keeps your rehearsals and attendance together: ${lnk('choir', 'Rehearsal planner', 'planner')}</p>${tip('Put the hardest work in the first half, while singers are fresh.')}`],
+    ['Warm-ups', `<ul><li><b>Body</b>: stretch, roll shoulders, relax the jaw and neck.</li><li><b>Breath</b>: breathe in for 4, hiss out for 8, then 12, then 16.</li><li><b>Voice</b>: humming on “mm”, lip trills, five-note scales on “mee–meh–mah–moh–moo”, moving up a semitone each time.</li><li><b>Ears</b>: sing a chord and hold it, listening for balance and tuning.</li></ul><p>The Music School’s sol-fa and singing courses have ready exercises you can use for warm-ups.</p>${tip('A warm-up should prepare the music of the day: if the new hymn has high notes, warm up the top of the voice.')}`],
+  ], [
+    ['When should the new, difficult hymn be practised?', ['At the end when tired', 'In the first half when the choir is fresh', 'During the break', 'Never'], 1, 'When the choir is fresh.'],
+    ['What is a lip trill used for?', ['Warming up the voice', 'Counting', 'Tuning the organ', 'Seating'], 0, 'It is a gentle vocal warm-up.'],
+    ['Why start with a hymn the choir knows?', ['To give an easy success', 'To save time', 'It is required', 'To test the organ'], 0, 'Confidence first.'],
+  ]),
+  L('cp-04', 'Teaching a new hymn', [
+    ['Step by step', `<ol><li><b>Introduce it</b>: read the words together and talk about their meaning.</li><li><b>Listen</b>: play the whole hymn once (the app’s Practice player is ideal).</li><li><b>Melody first</b>: everyone learns the soprano line on “loo” or in sol-fa.</li><li><b>Parts</b>: teach each part separately, line by line – the others listen or hum their own notes quietly.</li><li><b>Put two parts together</b> (S + A, T + B), then all four.</li><li><b>Add the words</b>, then expression.</li><li><b>Repeat</b> at the next rehearsal – new music must be sung at least three times before a service.</li></ol>${tip('Teach the hardest bars first and slowly, then put them back in place.')}`],
+    ['Using the app to teach', `<ul><li><b>Practice</b>: each part on its own, louder or softer, slower, with a moving score – singers can practise at home.</li><li><b>Practice audio</b>: send each section its part as audio on WhatsApp.</li><li><b>Sol-fa</b> and the Music School singing courses build reading skills over time.</li></ul><p>${lnk('practice', 'Practice player')} ${lnk('choir', 'Practice audio for sections', 'practice')}</p>${tip('Ask section leaders to make sure each member has the practice audio before the next rehearsal.')}`],
+    ['Real-life situations', `${scn('The altos keep singing the melody', 'When all four parts sing together, the altos drift onto the soprano melody.', '<ul><li>Practise the alto line alone until it is secure, then with the tenors or basses (not with the sopranos) first.</li><li>Seat the strongest alto in the middle of the section.</li><li>Give the altos the practice audio of their part with the soprano line softer.</li></ul>')}${scn('Only two weeks to learn a new hymn', 'The rector asks for a new hymn for a special service in two weeks.', '<ul><li>Choose a simple arrangement and send practice audio the same day.</li><li>Plan two rehearsals: notes (first), words and expression (second), plus 10 minutes before the service.</li><li>Ask section leaders to hold a short sectional.</li></ul>')}`],
+  ], [
+    ['What should be learned first?', ['The bass line', 'The melody', 'The dynamics', 'The Amen'], 1, 'Melody first, then parts.'],
+    ['How many times should a new hymn be sung before a service?', ['Once', 'At least three times', 'Never in rehearsal', 'Ten times on the day'], 1, 'At least three times across rehearsals.'],
+    ['Which app tool helps singers learn their part at home?', ['Tickets', 'Practice', 'Flyers', 'Apparel'], 1, 'The Practice player.'],
+  ]),
+  L('cp-05', 'Polishing hymns', [
+    ['What makes a hymn polished', `<ul><li><b>Correct notes and rhythms</b> in every part.</li><li><b>Tuning</b>: chords in tune, especially long notes and the last chord.</li><li><b>Blend and balance</b>: no single voice sticking out; the melody heard; the bass strong.</li><li><b>Diction</b>: clear consonants, pure vowels, everyone singing the same vowel shape.</li><li><b>Together</b>: starts, breaths, consonants and cut-offs exactly together.</li><li><b>Expression</b>: dynamics, phrasing and the meaning of the words.</li><li><b>Memory and eye contact</b>: singers look up at the conductor.</li></ul>${plan('cp-polish', 'Hymn polishing checklist', [['text', 'hymn', 'Hymn'], ['date', 'date', 'Date'], ['check', 'chk', 'Checklist', ['Notes and rhythms correct in all parts', 'Breaths marked and together', 'Starts together', 'Cut-offs together (final consonants)', 'Vowels matched', 'Consonants clear', 'Tuning of long notes and last chord', 'Balance – melody heard, bass strong', 'Dynamics as marked', 'Phrasing follows the words', 'Singers look up at the conductor', 'Standing and holding folders neatly']], ['area', 'fix', 'Still to fix']])}${tip('Polish one thing at a time. “Let us sing verse 2 again and only listen for the vowels.”')}`],
+    ['Polishing exercises', `<ul><li><b>Tuning</b>: hold the last chord, then each part sings its note alone, then together again.</li><li><b>Vowels</b>: sing the hymn on vowels only (no consonants) – then add consonants back.</li><li><b>Together</b>: sing the hymn in rhythm on “doo” – hear whether everyone moves together.</li><li><b>Balance</b>: each section sings while the others hum – the conductor listens for the weakest part.</li><li><b>Record</b> the choir on a phone and listen together.</li></ul>${tip('Listen to a recording of your choir every few weeks. Singers hear problems in a recording they never hear while singing.')}`],
+    ['Real-life situations', `${scn('One very loud soprano', 'A soprano with a strong voice can be heard above the whole choir.', '<ul><li>Speak to her privately, thank her for her gift, and ask her to listen to the singers around her and blend.</li><li>Seat her in the middle of the section, not in front.</li><li>Give her a solo or descant where her voice is welcome.</li></ul>')}${scn('The choir goes flat in long hymns', 'By the last verse the choir is clearly lower than the organ.', '<ul><li>Check posture and breath support – tired singers go flat.</li><li>Think the pitch higher on repeated notes and descending lines.</li><li>Consider a key a semitone higher, or fewer verses in rehearsal before the service.</li><li>Keep the room fresh – heat and stale air cause flat singing.</li></ul>')}`],
+  ], [
+    ['Singing a hymn on vowels only helps…', ['Diction and matched vowels', 'Rhythm only', 'Speed', 'Seating'], 0, 'It shows the vowel shapes clearly.'],
+    ['A common cause of flat singing is…', ['Tiredness and poor breath support', 'Too much light', 'Too many altos', 'Clapping'], 0, 'Poor posture and support.'],
+    ['How should a singer who is too loud be helped?', ['Shout at them', 'Speak privately and help them blend', 'Remove them', 'Ignore it'], 1, 'Privately and kindly.'],
+  ]),
+  L('cp-06', 'Concert etiquette', [
+    ['For the choir', `<ul><li><b>Arrive early</b> – at the agreed time, dressed in uniform, ready.</li><li><b>Enter and leave</b> in order, in step, quietly, in the planned line.</li><li><b>Stand still</b>: weight on both feet, folders held the same way at the same height, no fidgeting.</li><li><b>Face and eyes</b>: look at the conductor; no talking, laughing or looking around between pieces.</li><li><b>Phones</b> off, no chewing, no jewellery that makes noise.</li><li><b>Mistakes</b>: keep going calmly – the audience often does not notice.</li><li><b>Bow</b> together when the conductor shows it; leave the stage only as planned.</li></ul>${tip('Rehearse walking on, standing and walking off – not only the singing. The audience sees the choir before it hears it.')}`],
+    ['For the audience', `<ul><li>Phones silent or on flight mode; no recording unless allowed.</li><li>No talking, eating or moving around during a performance.</li><li>Applaud only as advised – usually at the end of a set of pieces, not between movements or verses.</li><li>Stand and sing along only when invited (congregational pieces).</li></ul><p>Show these ground rules on the screen before the concert and have the presenter read them.</p>${tip('A short, friendly “ground rules” slide at the beginning saves many interruptions.')}`],
+    ['Real-life situations', `${scn('People clap between verses', 'At a concert the audience applauds after every verse, breaking the music.', '<ul><li>Next time: ask the presenter to explain when to applaud, and show it on the ground-rules slide.</li><li>During the concert: keep your hands raised between verses – the audience understands the music continues.</li></ul>')}${scn('A singer faints on stage', 'In a hot hall a soprano becomes dizzy during the second piece.', '<ul><li>The singers next to her help her sit down or leave quietly through the planned side exit.</li><li>A steward (planned in advance) takes care of her, with water.</li><li>The conductor continues if it is safe; otherwise pauses calmly.</li><li>Prevention: tell singers to eat beforehand, drink water, and not lock their knees.</li></ul>')}`],
+  ], [
+    ['If a singer makes a mistake in a concert, they should…', ['Stop and apologise', 'Keep going calmly', 'Laugh', 'Leave the stage'], 1, 'Keep going calmly.'],
+    ['Why should singers not lock their knees on stage?', ['It can make them faint', 'It looks too formal', 'It changes the key', 'It is too quiet'], 0, 'Locked knees reduce blood flow and can cause fainting.'],
+    ['When should the audience applaud?', ['After every verse', 'Only as advised', 'Never', 'During the music'], 1, 'As the presenter advises.'],
+  ]),
+  L('cp-07', 'Stage management', [
+    ['What the stage manager does', `<p>The <b>stage manager</b> makes sure everything on stage happens at the right time, so the conductor can think only about the music.</p><ul><li>Plan the <b>stage layout</b>: risers, chairs, music stands, piano or organ, microphones, the conductor’s place.</li><li>Plan <b>entrances and exits</b>: which choir enters when, by which door, in which order.</li><li>Keep the <b>running order</b> and cue each item: choir ready, presenter, soloists, readers.</li><li>Check <b>sound and light</b> before the audience arrives.</li><li>Look after <b>safety</b>: steps, cables taped down, exits free, water for singers.</li></ul>${tip('The stage manager stands at the side of the stage with the running order and a torch, and has a helper backstage.')}`],
+    ['Stage plan and backstage checklist', `${plan('cp-stage', 'Stage plan and backstage checklist', [['text', 'event', 'Event'], ['text', 'venue', 'Venue'], ['area', 'layout', 'Stage layout (describe: risers, chairs, stands, piano, microphones, screen)'], ['table', 'moves', 'Entrances and exits', ['Item', 'Who', 'Enter from', 'Exit to', 'Where they stand'], 6], ['check', 'chk', 'Before the doors open', ['Risers safe and level', 'Chairs and stands in place', 'Microphones tested', 'Projector and slides tested', 'Lights checked', 'Cables taped down', 'Water for singers', 'Exits free and marked', 'First-aid kit ready', 'Running order copies at both sides of the stage']]])}<p>The app helps with the rest of a concert: ${lnk('concerts', 'Concerts')} ${lnk('programs', 'Programmes')} ${lnk('present', 'Projector')} ${lnk('tickets', 'Tickets')}</p>`],
+    ['Real-life situations', `${scn('The projector fails', 'Ten minutes into the concert the projector shows nothing.', '<ul><li>The stage manager signals the technical team; the concert continues – the choir does not need the screen.</li><li>The presenter announces the next items by voice.</li><li>Prevention: keep a second laptop with the slides ready, and printed programmes.</li></ul>')}${scn('The next choir is not ready', 'The presenter announces the youth choir, but they are still changing backstage.', '<ul><li>The stage manager tells the presenter (prearranged signal) to fill with a short reading or congregational hymn.</li><li>Prevention: the next choir waits at the side of the stage one item before theirs.</li></ul>')}`],
+  ], [
+    ['Who cues each item during a concert?', ['The audience', 'The stage manager', 'The ticket seller', 'The bass section'], 1, 'The stage manager keeps the running order.'],
+    ['Where should the next choir wait?', ['In the car park', 'At the side of the stage one item before', 'In the audience', 'At home'], 1, 'Ready at the side, one item before.'],
+    ['Why tape cables down?', ['Safety', 'Sound quality', 'To hide them from the conductor', 'It is tradition'], 0, 'People can trip on loose cables.'],
+  ]),
+  L('cp-08', 'Getting ready for the concert or service', [
+    ['The last weeks', `<ul><li><b>4 weeks before</b>: all music learned; start polishing; check uniforms.</li><li><b>2 weeks</b>: run the whole programme in order; time it; rehearse entrances.</li><li><b>1 week</b>: dress rehearsal in the venue if possible, with sound, projector and instruments.</li><li><b>The day</b>: arrive early, warm up, short run of the start and end of each piece, prayer, then rest.</li></ul>${plan('cp-count', 'Countdown to the concert', [['text', 'event', 'Concert / service'], ['date', 'date', 'Date'], ['table', 'tasks', 'Tasks', ['When', 'Task', 'Who', 'Done?'], 8]])}${tip('On the day, do not try to teach anything new. Sing through the beginnings and endings, and keep the voices fresh.')}`],
+    ['After the event', `<ul><li>Thank the singers, helpers and organisers – personally and in a message.</li><li>Hold a short review: what went well, what to improve.</li><li>Collect music copies and uniforms; write notes for next time.</li></ul>${plan('cp-review', 'After-event review', [['text', 'event', 'Event'], ['area', 'good', 'What went well'], ['area', 'better', 'What could be better'], ['area', 'next', 'What we will do differently next time']])}`],
+  ], [
+    ['What should happen one week before a concert?', ['First reading of the music', 'A dress rehearsal, ideally in the venue', 'Nothing', 'Choosing the hymns'], 1, 'A dress rehearsal with all the equipment.'],
+    ['On the concert day you should…', ['Teach a new piece', 'Sing through beginnings and endings and keep voices fresh', 'Rehearse for four hours', 'Skip the warm-up'], 1, 'Keep it short and fresh.'],
+    ['After the event you should…', ['Thank people and review', 'Forget it', 'Blame mistakes', 'Keep the music copies'], 0, 'Thank, review and learn.'],
+  ]),
+  L('cp-09', '10 choir preparation exercises', [
+    ['Exercises 1–5', `${qx('cp-x1', '1. A choir of 24 has 10 sopranos, 3 altos, 6 tenors and 5 basses. What is the main problem?', null, ['Too many basses', 'The altos are too few for balance', 'Too many tenors', 'Nothing'], 1, 'Three altos will be covered by ten sopranos. Find more altos or ask some lower sopranos to help.')}${qx('cp-x2', '2. A singer’s comfortable range is A2–D4, with a dark sound. Which part?', null, ['Soprano', 'Alto', 'Tenor', 'Bass'], 3, 'That range and colour suit the bass part.')}${qx('cp-x3', '3. In a 90-minute rehearsal, when is the best time for the new hymn?', null, ['First 10 minutes before warm-up', 'After warm-up and a known hymn', 'The last 10 minutes', 'During notices'], 1, 'After the warm-up and an easy success, while fresh.')}${qx('cp-x4', '4. The choir’s final “t” is ragged. What helps most?', null, ['Sing louder', 'The conductor shows the exact cut-off and the choir practises it', 'Leave out the t', 'Sing faster'], 1, 'Practise the cut-off with the consonant exactly together.')}${qx('cp-x5', '5. Which is good concert etiquette for singers?', null, ['Looking at the audience and waving', 'Holding folders the same way and watching the conductor', 'Checking the phone between pieces', 'Talking quietly between pieces'], 1, 'Stillness and attention.')}`],
+    ['Exercises 6–10: plan it yourself', `<p><b>6.</b> Test the voices of three singers and save their profiles.</p>${vprof()}<p><b>7.</b> Write a full rehearsal plan for your next rehearsal (use the planner in lesson 3) and send it to your assistant on WhatsApp.</p><p><b>8.</b> Fill in the polishing checklist for one hymn you will sing on Sunday (lesson 5).</p><p><b>9.</b> Draw up a seating plan for your choir (lesson 2).</p><p><b>10.</b> Think through this situation and write your answer, then compare:</p>${scn('Two conductors disagree in front of the choir', 'At a joint rehearsal the district conductor and the local conductor disagree about the tempo of a hymn in front of all the singers.', '<ul><li>Agree quietly to discuss it during the break – never argue in front of the choir.</li><li>The person responsible for that event (usually the one conducting it) decides.</li><li>Afterwards, agree how such decisions will be made in future.</li></ul>')}`],
+  ]),
+] });
+/* ===================== 3.3.9 Music School (Music Hub only): Event Management ===================== */
+if (EDITION.id === 'hub') schAdd({ id: 'events', name: 'Event Management', icon: '📅', kind: 'lead', blurb: 'Plan and run church music events and concerts: goals, committees, budgets, timelines, venues, programmes, publicity and tickets, the day itself, safety and the review afterwards – with planners to fill in, print and share, real-life situations, and links to the app’s concert tools.', lessons: [
+  L('ev-01', 'What event management is', [
+    ['Planning an event', `<p>An event – a choir concert, a music day, a youth festival, a district hymn competition – is a project with a fixed date. Good event management means:</p><ol><li><b>Purpose</b>: why are we doing this, and for whom?</li><li><b>Plan</b>: what must happen, by when, by whom, with what money?</li><li><b>Prepare</b>: music, venue, people, equipment, publicity.</li><li><b>Perform</b>: run the day smoothly.</li><li><b>Review</b>: thank everyone, close the accounts, learn for next time.</li></ol>${tip('Every church event serves the congregation and honours God. Keep the purpose in front of the team – it helps decide everything else.')}`],
+    ['Event brief', `<p>Before anything else, write a one-page <b>event brief</b> and have it approved by the rector or the responsible leader.</p>${plan('ev-brief', 'Event brief', [['text', 'name', 'Event name'], ['text', 'purpose', 'Purpose (why?)'], ['text', 'audience', 'Audience (who is it for? how many?)'], ['date', 'date', 'Date'], ['text', 'time', 'Start and end time'], ['text', 'venue', 'Venue'], ['text', 'lead', 'Event leader'], ['text', 'approved', 'Approved by'], ['text', 'budget', 'Budget (total)'], ['area', 'success', 'What will success look like?']])}`],
+  ], [
+    ['What comes first when planning an event?', ['Printing tickets', 'The purpose and the event brief', 'Choosing uniforms', 'The after-party'], 1, 'Purpose first.'],
+    ['Who should approve the event brief?', ['The rector or responsible leader', 'Any choir member', 'Nobody', 'The audience'], 0, 'The responsible church leader.'],
+    ['The last step of event management is…', ['Printing', 'Review', 'Rehearsal', 'Tickets'], 1, 'Review and learn.'],
+  ]),
+  L('ev-02', 'The team: committees and roles', [
+    ['A committee for a bigger event', `<p>For a concert or big music event, form a small committee with clear roles:</p><ul><li><b>Chairperson / event leader</b> – overall responsibility, decisions, chairing meetings.</li><li><b>Secretary</b> – minutes, letters, invitations, records.</li><li><b>Treasurer</b> – budget, receipts, payments, final accounts.</li><li><b>Music director</b> – programme, choirs, rehearsals, instruments.</li><li><b>Stage and technical</b> – stage, sound, light, projector.</li><li><b>Publicity and tickets</b> – flyers, announcements, social media, ticket sales.</li><li><b>Hospitality and welfare</b> – ushers, refreshments, guests, transport, first aid.</li></ul>${plan('ev-team', 'Event committee', [['text', 'event', 'Event'], ['table', 'team', 'Committee', ['Role', 'Name', 'Phone', 'Main tasks'], 8], ['text', 'meet', 'Meeting days']])}${tip('Keep the committee small (5–8 people). Each member may lead a sub-team.')}`],
+    ['Meetings and minutes', `<ul><li>Meet regularly (for example every two weeks, then weekly in the last month).</li><li>Every meeting has an agenda, and every decision is written in the minutes with <b>who</b> will do <b>what</b> by <b>when</b>.</li><li>Start each meeting by checking the action list from the last one.</li></ul>${plan('ev-minutes', 'Meeting minutes and action list', [['text', 'event', 'Event'], ['date', 'date', 'Meeting date'], ['text', 'present', 'Present'], ['area', 'decisions', 'Decisions'], ['table', 'actions', 'Actions', ['Action', 'Who', 'By when', 'Done?'], 8]])}`],
+  ], [
+    ['Who keeps the receipts and the accounts?', ['The secretary', 'The treasurer', 'The music director', 'The ushers'], 1, 'The treasurer.'],
+    ['Every decision in the minutes should say…', ['Who, what and by when', 'Only what', 'Nothing', 'The weather'], 0, 'Who will do what by when.'],
+    ['A good committee size is…', ['2', '5–8', '25', '50'], 1, 'Small enough to work, big enough to share the load.'],
+  ]),
+  L('ev-03', 'The timeline', [
+    ['Working back from the date', `<p>Start from the event date and work backwards. A typical concert timeline:</p><ul><li><b>12 weeks</b>: brief approved, date and venue booked, committee formed, budget drafted, programme ideas.</li><li><b>10 weeks</b>: music chosen, choirs and soloists invited, rehearsal schedule set.</li><li><b>8 weeks</b>: guests invited, sponsors approached, equipment booked.</li><li><b>6 weeks</b>: publicity starts – flyers, announcements; tickets on sale.</li><li><b>4 weeks</b>: programme booklet drafted, slides prepared, ushers and stewards named.</li><li><b>2 weeks</b>: full run-through, booklet printed, run sheet finished.</li><li><b>1 week</b>: dress rehearsal at the venue, final numbers, confirm all bookings.</li><li><b>The day</b>: set up, sound check, run the event, pack up.</li><li><b>1 week after</b>: thank-yous, accounts closed, review meeting.</li></ul>${tip('Put every deadline in the planner below, and look at it at every meeting.')}`],
+    ['12-week planner', `${plan('ev-12wk', '12-week event planner', [['text', 'event', 'Event'], ['date', 'date', 'Event date'], ['table', 'weeks', 'Timeline', ['Week (before)', 'Task', 'Who', 'Deadline', 'Done?'], 12]])}`],
+  ], [
+    ['When should publicity usually start for a concert?', ['The day before', 'About 6 weeks before', 'A year before', 'After the concert'], 1, 'About six weeks before.'],
+    ['When is the dress rehearsal?', ['About a week before, at the venue', 'Twelve weeks before', 'After the event', 'Never'], 0, 'About a week before, ideally at the venue.'],
+    ['Planning “backwards” means…', ['Starting from the event date', 'Starting with the review', 'Doing everything at the end', 'Reading the plan backwards'], 0, 'Work back from the date.'],
+  ]),
+  L('ev-04', 'Budget and money', [
+    ['Making a budget', `<p>List every expected <b>cost</b> (venue, sound, transport, printing, refreshments, decoration, gifts) and every expected <b>income</b> (tickets, sponsors, church contribution, offerings where permitted). Income should cover costs, with a small reserve (about 10%) for surprises.</p>${plan('ev-budget', 'Event budget', [['text', 'event', 'Event'], ['table', 'cost', 'Costs', ['Item', 'Estimated', 'Actual', 'Paid by / receipt'], 10], ['table', 'income', 'Income', ['Source', 'Expected', 'Received', 'Notes'], 6], ['text', 'reserve', 'Reserve (about 10%)'], ['area', 'notes', 'Notes']])}${tip('Every payment needs a receipt, and two people should count cash together and sign.')}`],
+    ['Handling money honestly', `<ul><li>Follow the church’s rules for money and approvals.</li><li>Keep a simple cash book: date, item, money in, money out, balance.</li><li>Bank or hand over cash the same day; never keep it at home.</li><li>Report the final accounts to the committee and the leader after the event.</li></ul><p>The app’s ticket tool keeps serial numbers so sales can be checked: ${lnk('tickets', 'Tickets')}</p>`],
+    ['Real-life situations', `${scn('The sound hire costs more than planned', 'Two weeks before, the sound company raises the price by 40%.', '<ul><li>Check the contract or quotation – was the price agreed in writing?</li><li>Ask for alternatives: a smaller system, fewer microphones, or a church member’s equipment.</li><li>Use the reserve, or move money from a lower-priority item, and record the decision in the minutes.</li></ul>')}${scn('Ticket money does not match', 'After the concert the cash is 300 less than the tickets sold.', '<ul><li>Recount with two people; check the ticket serial numbers sold, complimentary tickets and returns.</li><li>Report honestly to the treasurer and leader.</li><li>Next time: numbered tickets, a sales sheet per seller, and two people at the door.</li></ul>')}`],
+  ], [
+    ['What should every payment have?', ['A receipt', 'A photograph', 'A song', 'Nothing'], 0, 'A receipt.'],
+    ['About how much reserve is wise?', ['0%', 'About 10%', '50%', '100%'], 1, 'About ten per cent.'],
+    ['Cash should be counted by…', ['One person alone', 'Two people together who both sign', 'The audience', 'Nobody'], 1, 'Two people, both signing.'],
+  ]),
+  L('ev-05', 'Venue, equipment and safety', [
+    ['Choosing and preparing the venue', `<ul><li><b>Size</b>: seats for the expected audience, and space for all choirs on stage.</li><li><b>Sound</b>: is it too echoey or too dry? Do you need microphones?</li><li><b>Access</b>: parking, transport, wheelchair access, toilets.</li><li><b>Power</b>: enough sockets for sound, projector, lights; a plan if the power fails.</li><li><b>Permissions</b>: written booking, times for set-up and pack-up.</li></ul>${plan('ev-venue', 'Venue checklist', [['text', 'venue', 'Venue'], ['text', 'contact', 'Venue contact and phone'], ['text', 'times', 'Access times (set-up, event, pack-up)'], ['check', 'chk', 'Checked', ['Booking confirmed in writing', 'Seats for the audience', 'Stage space for all choirs', 'Power sockets and backup power', 'Sound system / microphones', 'Projector and screen', 'Lighting', 'Toilets', 'Parking and transport', 'Wheelchair access', 'Fire exits and extinguishers', 'First-aid kit and first-aider']], ['area', 'notes', 'Notes']])}`],
+    ['Safety and stewards', `<ul><li>Know the <b>exits</b>, keep them clear and tell the stewards.</li><li>Name a <b>first-aider</b> and have a first-aid kit and water.</li><li>Plan for <b>crowds</b>: ushers at doors, reserved seats for guests, the elderly and people with disabilities.</li><li>Have an <b>emergency plan</b>: who stops the event, how people leave, who calls for help.</li></ul>${tip('Brief the ushers and stewards 30 minutes before the doors open: exits, seating, tickets, first aid, who to call.')}`],
+  ], [
+    ['Why check power sockets at the venue?', ['For sound, projector and lights', 'For decoration', 'They are not important', 'For the tickets'], 0, 'Equipment needs power – and a backup.'],
+    ['When should ushers be briefed?', ['After the event', 'About 30 minutes before doors open', 'A month before only', 'Never'], 1, 'Just before the doors open.'],
+    ['Fire exits should be…', ['Locked', 'Clear and known by the stewards', 'Used for storage', 'Hidden'], 1, 'Always clear.'],
+  ]),
+  L('ev-06', 'Programme and running order', [
+    ['Building the programme', `<ul><li>Open strongly and end strongly; put the most moving item near the end.</li><li>Vary the items: choirs, congregational hymns, soloists, instruments, readings.</li><li>Plan the <b>length</b>: add up every item, plus walking on and off, and speeches. Most concerts should be 90–120 minutes.</li><li>Group pieces by choir, so choirs do not walk on and off too often.</li><li>Give the audience a clear printed or projected programme.</li></ul><p>The app makes programme booklets and projector slides: ${lnk('programs', 'Programmes')} ${lnk('concerts', 'Concerts')} ${lnk('present', 'Projector')}</p>${tip('Time every item at the full run-through. Programmes always take longer than planned.')}`],
+    ['Run sheet (minute by minute)', `${plan('ev-run', 'Run sheet', [['text', 'event', 'Event'], ['date', 'date', 'Date'], ['table', 'run', 'Running order', ['Time', 'Item', 'Who', 'Duration', 'Stage / sound / slide cue'], 14], ['area', 'notes', 'Notes for the presenter and the stage manager']])}${tip('Give a copy of the run sheet to the presenter, the stage manager, the sound person and the projector operator.')}`],
+  ], [
+    ['How long should most concerts be?', ['20 minutes', '90–120 minutes', '4 hours', 'As long as possible'], 1, 'About 90–120 minutes.'],
+    ['Who should have the run sheet?', ['Only the conductor', 'Presenter, stage manager, sound and projector people', 'Nobody', 'The audience'], 1, 'Everyone who runs the event.'],
+    ['Why group pieces by choir?', ['So choirs do not walk on and off too often', 'To make it shorter', 'It is a rule', 'For the tickets'], 0, 'Fewer stage changes.'],
+  ]),
+  L('ev-07', 'Publicity, invitations and tickets', [
+    ['Telling people', `<ul><li><b>Announcements</b> in the services of the congregations involved.</li><li><b>Flyers and posters</b> with the date, time, venue, programme highlights and contact.</li><li><b>WhatsApp and social media</b> – a clear image and a short message, shared 6, 3 and 1 week before and on the day.</li><li><b>Invitations</b> to guests (church leaders, other congregations) in good time, with a reply date.</li></ul><p>The app’s tools: ${lnk('flyers', 'Flyers')} ${lnk('tickets', 'Tickets')} ${lnk('apparel', 'Apparel and uniforms')}</p>${tip('Every flyer must answer: What? When? Where? Who? How much? Who to contact?')}`],
+    ['Ticket and guest planner', `${plan('ev-tix', 'Tickets and guests', [['text', 'event', 'Event'], ['text', 'capacity', 'Seats available'], ['text', 'price', 'Ticket price(s)'], ['table', 'sellers', 'Ticket sellers', ['Seller', 'Serial numbers from–to', 'Sold', 'Money handed in'], 6], ['table', 'guests', 'Invited guests', ['Name / office', 'Invited on', 'Reply', 'Seat reserved'], 6]])}`],
+  ], [
+    ['A flyer must answer…', ['What, when, where, who, how much, contact', 'Only the date', 'The menu', 'The weather'], 0, 'All the essential questions.'],
+    ['Why use numbered tickets?', ['To check sales and money', 'They look nice', 'For the choir', 'No reason'], 0, 'Serial numbers make sales checkable.'],
+    ['When should guests be invited?', ['On the day', 'In good time, with a reply date', 'After the event', 'Never'], 1, 'Early, with a reply date.'],
+  ]),
+  L('ev-08', 'Concert management on the day', [
+    ['The day plan', `<ol><li><b>Set-up</b>: stage, chairs, sound, projector, decoration, signs, tickets table.</li><li><b>Sound check</b> with each choir (short – only start and loud and soft passages).</li><li><b>Briefings</b>: ushers and stewards; presenter and stage manager go through the run sheet.</li><li><b>Doors open</b> 30–45 minutes before the start; welcome guests; quiet music or slides.</li><li><b>Start on time</b>: ground rules, prayer, programme.</li><li><b>During</b>: the stage manager cues items; the event leader solves problems; the treasurer looks after the money.</li><li><b>End</b>: thanks, closing prayer, guided exit, pack up, leave the venue clean.</li></ol>${tip('Have one person whose only job is to solve problems on the day – the event leader should not be singing or presenting.')}`],
+    ['Day checklist', `${plan('ev-day', 'Event-day checklist', [['text', 'event', 'Event'], ['check', 'chk', 'Checklist', ['Venue open and clean', 'Stage and chairs set', 'Sound check done', 'Projector and slides tested', 'Signs and decoration up', 'Tickets table with float and serial list', 'Ushers and stewards briefed', 'First-aid kit and water', 'Guests’ seats reserved', 'Programme booklets ready', 'Presenter has the run sheet', 'Photographer briefed (where allowed)', 'Doors opened on time', 'Concert started on time', 'Venue cleaned and keys returned']], ['area', 'issues', 'Problems on the day and how they were solved']])}`],
+    ['Real-life situations', `${scn('A guest choir arrives late', 'The guest choir phones: their bus broke down and they will be 45 minutes late.', '<ul><li>Move their items to the second half and bring forward other items.</li><li>Tell the presenter and stage manager, and update the projector order.</li><li>Prepare an extra congregational hymn or reading in case the gap grows.</li></ul>')}${scn('The power goes off', 'Halfway through, the power fails and the hall goes dark.', '<ul><li>Stewards switch on torches and calm the audience; nobody moves suddenly.</li><li>If safe, the choir continues unaccompanied – choirs can sing without power.</li><li>Start the generator if there is one; if not and it is unsafe, the event leader stops the event and guides people out.</li></ul>')}${scn('The programme is running 30 minutes late', 'At the interval you are 30 minutes behind the run sheet.', '<ul><li>Agree with the music director which items to shorten (fewer verses) or leave out.</li><li>Shorten speeches and the interval; keep the ending as planned.</li><li>Tell every choir affected before they go on.</li></ul>')}`],
+  ], [
+    ['When should doors open?', ['5 minutes before', '30–45 minutes before', 'At the start time', 'Two hours before'], 1, 'Give the audience time to be seated.'],
+    ['Who should solve problems on the day?', ['A person who is free to do only that', 'The soloist', 'The audience', 'Nobody'], 0, 'One problem-solver, free of other duties.'],
+    ['If the power fails and it is safe, the choir can…', ['Continue unaccompanied', 'Leave immediately', 'Shout', 'Wait silently for an hour'], 0, 'Choirs can sing without power.'],
+  ]),
+  L('ev-09', 'After the event', [
+    ['Closing well', `<ul><li><b>Thank</b> everyone – singers, helpers, guests, sponsors, the venue – in person and in writing.</li><li><b>Close the accounts</b>: collect all receipts, pay all bills, report to the committee.</li><li><b>Return</b> borrowed equipment, music copies and uniforms.</li><li><b>Review meeting</b>: what went well, what to improve, and write it down for next year.</li><li><b>Archive</b>: keep the programme, run sheet, budget, photos and the review together.</li></ul>${plan('ev-review', 'Event review', [['text', 'event', 'Event'], ['text', 'attend', 'Attendance'], ['text', 'money', 'Final income / costs / balance'], ['area', 'good', 'What went well'], ['area', 'better', 'What could be better'], ['area', 'next', 'Recommendations for next time'], ['table', 'thanks', 'Thank-you list', ['Name / group', 'For what', 'Thanked by', 'Done?'], 6]])}${tip('Hold the review within two weeks, while memories are fresh.')}`],
+  ], [
+    ['When should the review meeting be held?', ['Within about two weeks', 'A year later', 'Before the event', 'Never'], 0, 'While it is fresh.'],
+    ['What should be archived?', ['Programme, run sheet, budget, photos and review', 'Only the photos', 'Nothing', 'Only tickets'], 0, 'Keep everything for next time.'],
+    ['Who should be thanked?', ['Only the conductor', 'Everyone who helped', 'Nobody', 'Only the guests'], 1, 'Everyone who contributed.'],
+  ]),
+  L('ev-10', '10 event management exercises', [
+    ['Exercises 1–5', `${qx('ev-x1', '1. The concert is on 30 March. When should publicity start (about 6 weeks before)?', null, ['Around 16 February', 'Around 23 March', 'Around 1 January', 'On 29 March'], 0, 'Six weeks before 30 March is about 16 February.')}${qx('ev-x2', '2. Costs are K12,000. With a 10% reserve, how much should the budget allow?', null, ['K12,000', 'K13,200', 'K15,000', 'K10,800'], 1, '12,000 + 1,200 = 13,200.')}${qx('ev-x3', '3. A concert has 14 items of about 6 minutes, 13 changes of 1 minute, and 15 minutes of speeches. About how long is it?', null, ['About 70 minutes', 'About 112 minutes', 'About 3 hours', 'About 45 minutes'], 1, '84 + 13 + 15 = 112 minutes – check that this fits.')}${qx('ev-x4', '4. Who should hold the run sheet?', null, ['Only the event leader', 'Presenter, stage manager, sound and projector people', 'The ticket sellers only', 'Nobody – it is in the head'], 1, 'Everyone who runs the programme needs it.')}${qx('ev-x5', '5. Ticket serial numbers 001–200 were given to a seller, who sold 150 at K50. How much money should be handed in?', null, ['K10,000', 'K7,500', 'K5,000', 'K2,500'], 1, '150 × 50 = K7,500 – and 50 unsold tickets returned.')}`],
+    ['Exercises 6–10: plan your own event', `<p><b>6.</b> Write the event brief for your next concert or music day (lesson 1) and send it to your leader on WhatsApp.</p><p><b>7.</b> Fill in the 12-week planner for it (lesson 3).</p><p><b>8.</b> Make the budget (lesson 4).</p><p><b>9.</b> Write the run sheet (lesson 6), then make the programme in the app: ${lnk('programs', 'Programmes')} ${lnk('concerts', 'Concerts')}</p><p><b>10.</b> Think it through, then compare:</p>${scn('Two events on the same day', 'You discover that the district youth day was planned on the same date as your concert, and many of your singers are youths.', '<ul><li>Raise it with the leaders at once – the earlier the better.</li><li>Check the church calendar before fixing any date in future.</li><li>Consider moving your concert, or combining the events, rather than competing for the same people.</li></ul>')}`],
+  ]),
+] });
 /* ===================== 3.0.0 NAC Audio Studio – engine =====================
    Projects of tracks and clips, recording (also on top of other tracks), opening existing music and video files,
    playing and mixing with effects, clean-up (noise, 50 Hz hum, claps and coughs), loudness, hymn backing tracks
