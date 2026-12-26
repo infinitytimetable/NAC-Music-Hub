@@ -4586,9 +4586,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.5.1';
+const APP_VERSION = '3.6.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🌈', 'Bright and Beautiful music (3.6.0)', 'Hymns 1 to 85 of the children’s book Bright and Beautiful (CHB) now have their music: play them in the Music Player, practise them with a slider for each part (Soprano, Alto, recorders, flutes, glockenspiel, piano and the others the hymn has), and follow the moving score with the words. The music was read note by note from the book’s own pages, repeats and 1st/2nd endings are played as written, and D.C. / D.S. / Coda are followed. If you find a wrong note, tell us the hymn and bar.'],
   ['📑', 'CHC topical index (3.5.1)', 'The Choir Hymn Collection’s topical index is now in the app. In the Hymn Library, the topic list finds CHC hymns as well as NEH hymns (for example Prayer – Resignation, Good Friday, Wedding or Parting), and the occasion filter knows the CHC hymns’ occasions too.'],
   ['🎵', 'Hymn pictures (3.5.1)', 'In the Music Player, each hymn’s picture now shows its number in the middle and the book (NEH, CHC) underneath, on a photo that matches the hymn’s message: the church for hymns of worship, praise and celebration; a man praying by the sea for prayer, faith, comfort and repentance; a figure praying on a hill for Good Friday, following Christ, preparation for Holy Communion and funerals. NEH and CHC hymns follow their books’ topical index; other hymns follow their words. The same picture shows on Home, in the playing bar and on the phone’s lock screen.'],
   ['⛪', 'The Sanctuary look (3.5.0)', 'All the apps have a new look: church photos at the top of Home and of each tab’s start page, elegant headings, warm colours by day and black at night (following your phone, or the moon button). Home greets you by name of your congregation, with All / Hymns / Choir / Events buttons, shortcuts with pictures, a Coming up card (tap the play button to listen to a programme’s hymns), recently played hymns and Music School. Tabs that make things show your latest items with pictures; the Choir, Settings and other tabs show a list with coloured icons. While music plays, a bar at the bottom shows the hymn with play, pause and close. In Settings → Appearance you can choose another Home photo or your own, turn the page photos off, or go back to the Clean or Classic look.'],
@@ -5457,10 +5458,11 @@ function scEngine() {
   return SC.tkP;
 }
 function scMeta(h) { return { title: h.title || '', number: String(h.number || ''), composer: h.composer || '', lyricist: h.lyricist || '' }; }
-function scAvailable(h) { return scHasEngine() && !!(PR.song || (h.source === 'CHC' && DATA.chcXml && DATA.chcXml[h.number])); }
+function scAvailable(h) { return scHasEngine() && !!(PR.song || (h.source === 'CHC' && DATA.chcXml && DATA.chcXml[h.number]) || (h.source === 'CHB' && DATA.chbXml && DATA.chbXml[h.number])); }
 async function scXml(h) {
   const ed = await IDB.get('MXLEDIT-' + h.id); if (ed) return { xml: ed, edited: true };
   if (h.source === 'CHC' && DATA.chcXml && DATA.chcXml[h.number]) return { xml: await gunzipB64(await chcPart('xml', h.number)) };
+  if (h.source === 'CHB' && DATA.chbXml && DATA.chbXml[h.number]) return { xml: await gunzipB64(await chcPart('bxml', h.number)) };
   const up = await IDB.get('MXL-' + h.id); if (up) return { xml: up };
   const buf = await prBuffer(h); if (!buf) return null;
   const r = MXC.convert(new Uint8Array(buf), scMeta(h)); await IDB.set('MXL-' + h.id, r.xml); return { xml: r.xml };
@@ -6166,13 +6168,16 @@ function rhyBind() {
 const PR = { hid: null, song: null, ctx: null, playing: false, t0: 0, from: 0, speed: 1, transpose: 0, a: null, b: null, count: true, click: false, sound: '', vol: 1.4, my: '', mode: 'all', q: '', src: 'CHC', raf: 0, pdf: null, pdfKey: '' };
 const PR_PARTS = { S: 'Soprano', A: 'Alto', T: 'Tenor', B: 'Bass', I: 'Instruments' };
 const PR_VOICE_RE = /violin|viola|cello|contrabass|double ?bass|soprano|alto|tenor|bass|voice|choir|vocal|treble|baritone|ten\.|sop\.|alt\./i;
-function practiceHas(h) { return !!h && ((h.source === 'CHC' && DATA.chcMidi && DATA.chcMidi[h.number]) || (h.source === 'NEH' && DATA.nehMidi && DATA.nehMidi[h.number]) || !!h.midi); }
+function practiceHas(h) { return !!h && ((h.source === 'CHC' && DATA.chcMidi && DATA.chcMidi[h.number]) || (h.source === 'NEH' && DATA.nehMidi && DATA.nehMidi[h.number]) || (h.source === 'CHB' && DATA.chbMidi && DATA.chbMidi[h.number]) || !!h.midi); }
 // which track is which voice: strings/voices sorted by pitch (S A T B), everything else is "Instruments"; your own choices are remembered
 function prParts(song, h) {
   const saved = (S.settings.midiParts || {})[h.id];
   if (saved && saved.length === song.tracks.length) { song.tracks.forEach((t, i) => t.part = saved[i]); return; }
   const BYN = { soprano: 'S', alto: 'A', tenor: 'T', bass: 'B', descant: 'I', instruments: 'I' };   // tracks named exactly after a voice keep that voice
   if (song.tracks.length && song.tracks.every(t => BYN[(t.name || '').trim().toLowerCase()])) { song.tracks.forEach(t => t.part = BYN[t.name.trim().toLowerCase()]); return; }
+  // 3.6.0: the Bright and Beautiful files name every part (voices plus recorders, flutes, glockenspiel, piano …)
+  const CHBN = n => /^soprano$/.test(n) ? 'S' : /^alto( i{1,2})?$/.test(n) ? 'A' : /^(descant|instrument|piano|glockenspiel|cello|flute( i{1,2})?|(descant|treble|alto|tenor|bass) recorder)$/.test(n) ? 'I' : null;
+  if (h && h.source === 'CHB' && song.tracks.length && song.tracks.every(t => CHBN((t.name || '').trim().toLowerCase()))) { song.tracks.forEach(t => t.part = CHBN(t.name.trim().toLowerCase())); return; }
   const vt = song.tracks.filter(t => PR_VOICE_RE.test(t.name) && !/organ|piano|trumpet|trombone|horn|flute|clarinet|oboe|tuba|sax|bassoon|guitar|cor /i.test(t.name));
   song.tracks.forEach(t => t.part = 'I');
   const v = vt.slice().sort((a, b) => b.avg - a.avg);
@@ -6184,6 +6189,7 @@ async function prBuffer(h) {
   if (h.source === 'CHC' && DATA.chcMidi && DATA.chcMidi[h.number]) return b64ToBytes(await chcPart('midi', h.number)).buffer;
   const b = await IDB.get('MIDI-' + h.id, 'files'); if (b) return await b.arrayBuffer();   // a music file you added yourself comes first
   if (h.source === 'NEH' && DATA.nehMidi && DATA.nehMidi[h.number]) return b64ToBytes(await chcPart('nmidi', h.number)).buffer;
+  if (h.source === 'CHB' && DATA.chbMidi && DATA.chbMidi[h.number]) return b64ToBytes(await chcPart('bmidi', h.number)).buffer;   // 3.6.0: Bright and Beautiful 1–85, read from the book
   return null;
 }
 async function prLoad(h) {

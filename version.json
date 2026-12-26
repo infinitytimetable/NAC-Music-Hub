@@ -1,9 +1,8 @@
 {
- "version": "3.5.1",
+ "version": "3.6.0",
  "date": "2026-12-26",
  "notes": [
-  "CHC topical index \u2013 The Choir Hymn Collection\u2019s topical index is now in the app. In the Hymn Library, the topic list finds CHC hymns as well as NEH hymns (for example Prayer \u2013 Resignation, Good Friday, Wedding or Parting), and the occasion filter knows the CHC hymns\u2019 occasions too.",
-  "Hymn pictures \u2013 In the Music Player, each hymn\u2019s picture now shows its number in the middle and the book (NEH, CHC) underneath, on a photo that matches the hymn\u2019s message: the church for hymns of worship, praise and celebration; a man praying by the sea for prayer, faith, comfort and repentance; a figure praying on a hill for Good Friday, following Christ, preparation for Holy Communion and funerals. NEH and CHC hymns follow their books\u2019 topical index; other hymns follow their words. The same picture shows on Home, in the playing bar and on the phone\u2019s lock screen."
+  "Bright and Beautiful music \u2013 Hymns 1 to 85 of the children\u2019s book Bright and Beautiful (CHB) now have their music: play them in the Music Player, practise them with a slider for each part (Soprano, Alto, recorders, flutes, glockenspiel, piano and the others the hymn has), and follow the moving score with the words. The music was read note by note from the book\u2019s own pages, repeats and 1st/2nd endings are played as written, and D.C. / D.S. / Coda are followed. If you find a wrong note, tell us the hymn and bar."
  ],
  "trial": {
   "days": 30,
