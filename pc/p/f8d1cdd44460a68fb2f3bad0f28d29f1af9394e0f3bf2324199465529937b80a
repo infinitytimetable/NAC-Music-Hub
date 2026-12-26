@@ -1970,4 +1970,72 @@ html.sn .sn-cov>i.sn-hc::after{background:radial-gradient(circle,rgba(0,0,0,.48)
 html.sn .sn-cov>i.sn-hc em{position:relative;left:auto;bottom:auto;font-size:44px}
 html.sn .sn-cov>i.sn-hc small{position:relative;font-style:normal;z-index:2;font-size:12px;font-weight:700;letter-spacing:.2em;padding-left:.2em;margin-top:4px;color:#fff!important;text-shadow:0 1px 6px rgba(0,0,0,.6)}
 `; document.head.appendChild(s); })();
+/* ===================== 3.7.0: music in the background and in the notification bar =====================
+   - a timer that keeps running when the app is in the background (a small worker: the page's own timers are slowed
+     down by the phone there, which left gaps and a scratchy sound)
+   - the Android app shows the hymn that is playing in the notification bar and on the lock screen, with
+     previous / play-pause / next and a progress bar; headphone and Bluetooth buttons work too */
+function nacBgTicker(fn, ms) {
+  try {
+    const url = URL.createObjectURL(new Blob([`let t=setInterval(()=>postMessage(0),${Math.max(50, ms | 0)});onmessage=()=>{clearInterval(t);close()}`], { type: 'text/javascript' }));
+    const w = new Worker(url); w.onmessage = () => { try { fn(); } catch (e) { } };
+    return { stop() { try { w.postMessage(0); w.terminate(); } catch (e) { } try { URL.revokeObjectURL(url); } catch (e) { } } };
+  } catch (e) { return { stop() { } }; }
+}
+const NACM = { last: '', artFor: null, art: '' };
+function nacMediaOK() { return !!(window.NACAndroid && typeof NACAndroid.media === 'function'); }
+// what is playing now: the Music Player first, then Practice
+function nacMediaNow() {
+  if (NACM.hidden && !(typeof ML !== 'undefined' && ML.playing) && !(typeof PR !== 'undefined' && PR.playing)) return null;
+  if (typeof ML !== 'undefined' && ML.track && (ML.playing || ML.pos > 0 || ML.loading)) {
+    const h = mlCur(); if (!h) return null;
+    const pl = typeof mlCurPlaylist === 'function' ? mlCurPlaylist() : null;
+    return { who: 'ml', h, title: h.title || 'Hymn', artist: typeof hymnRef === 'function' ? hymnRef(h) : '', album: (pl && pl.name) || ML.label || 'NAC Music Player',
+      playing: !!ML.playing, pos: mlPos(), dur: ML.track.total || 0, prev: true, next: true };
+  }
+  if (typeof PR !== 'undefined' && PR.song && PR.playing) {
+    const h = PR.hid != null && typeof hymnById === 'function' ? hymnById(PR.hid) : null; const t = (h && h.title) || (PR.song && PR.song.name) || 'Practice';
+    return { who: 'pr', h, title: t, artist: h && typeof hymnRef === 'function' ? hymnRef(h) : 'Practice', album: 'Practice', playing: true,
+      pos: typeof prPos === 'function' ? prPos() : 0, dur: (PR.song && PR.song.dur) || 0, prev: false, next: false };
+  }
+  return null;
+}
+async function nacMediaSend(force) {
+  if (!nacMediaOK()) return;
+  if ((typeof ML !== 'undefined' && ML.playing) || (typeof PR !== 'undefined' && PR.playing)) NACM.hidden = false;
+  const n = nacMediaNow();
+  if (!n) { if (NACM.last !== 'stop') { NACM.last = 'stop'; try { NACAndroid.media(JSON.stringify({ state: 'stop' })); } catch (e) { } } return; }
+  const id = n.h ? n.h.id : n.title;
+  if (NACM.artFor !== id && n.h && typeof mlArtwork === 'function') {
+    NACM.artFor = id; NACM.art = '';
+    NACM.artP = (async () => { try { const big = await mlArtwork(n.h); if (big) { const img = new Image(); img.src = big; await img.decode(); const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); return c.toDataURL('image/jpeg', .85).split(',')[1]; } } catch (e) { } return ''; })();
+  }
+  if (NACM.artP) { const want = NACM.artFor; const a = await NACM.artP; if (want === NACM.artFor) NACM.art = a; }
+  const msg = { state: n.playing ? 'playing' : 'paused', who: n.who, id: String(id), title: n.title, artist: n.artist, album: n.album,
+    pos: Math.round(n.pos * 1000), dur: Math.round(n.dur * 1000), prev: n.prev, next: n.next };
+  const key = JSON.stringify(msg) + NACM.art.length;
+  if (!force && key === NACM.last) return; NACM.last = key;
+  try { NACAndroid.media(JSON.stringify(Object.assign(msg, { art: NACM.sentArt === NACM.art ? '' : NACM.art }))); NACM.sentArt = NACM.art; } catch (e) { }
+}
+// buttons in the notification bar, on the lock screen and on headphones
+window.nacMedia = function (cmd, arg) {
+  try {
+    const n = nacMediaNow(); const ml = !n || n.who === 'ml';
+    if (cmd === 'play') { if (ml && typeof ML !== 'undefined' && ML.track && !ML.playing) mlToggle(); else if (!ml) prPlay(); }
+    else if (cmd === 'pause') { if (ml) mlPause(); else prStop(); }
+    else if (cmd === 'toggle') { if (ml) mlToggle(); else prStop(); }
+    else if (cmd === 'next' && ml) mlNext(true);
+    else if (cmd === 'prev' && ml) mlPrev();
+    else if (cmd === 'seek' && ml && arg != null) mlSeek(+arg / 1000);
+    else if (cmd === 'stop') { NACM.hidden = true; if (ml) mlStop(); else prStop(); }   // the notification was swiped away
+  } catch (e) { console.warn(e); }
+  setTimeout(() => nacMediaSend(true), 150);
+  return 'true';
+};
+if (nacMediaOK()) {
+  const after = (name) => { if (typeof window[name] !== 'function') return; const o = window[name]; window[name] = function (...a) { const r = o.apply(this, a); Promise.resolve(r).finally(() => setTimeout(() => nacMediaSend(), 60)); return r; }; };
+  ['mlBegin', 'mlPause', 'mlStop', 'mlNext', 'mlPrev', 'mlSeek', 'mlMedia', 'mlEnded', 'prPlay', 'prStop'].forEach(after);
+  try { mlBegin = window.mlBegin; mlPause = window.mlPause; mlStop = window.mlStop; mlNext = window.mlNext; mlPrev = window.mlPrev; mlSeek = window.mlSeek; mlMedia = window.mlMedia; mlEnded = window.mlEnded; prPlay = window.prPlay; prStop = window.prStop; } catch (e) { }
+  document.addEventListener('visibilitychange', () => nacMediaSend(true));
+}
 </script>

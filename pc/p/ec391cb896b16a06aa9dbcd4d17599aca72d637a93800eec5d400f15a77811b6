@@ -4586,9 +4586,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.6.2';
+const APP_VERSION = '3.7.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🔔', 'Music in the background and the notification bar (3.7.0)', 'On Android phones, the hymn that is playing now shows in the notification bar and on the lock screen, like other music apps: its picture, title and book, a progress bar you can drag, and previous, play/pause and next buttons. Headphone and Bluetooth buttons work too, and Practice shows there while it plays. When you leave the app or turn the screen off, the music keeps playing smoothly – no more gaps or scratchy sound. Swipe the notification away to stop. The phone app updates itself to a new version for this (allow the install when asked).'],
   ['🎼', 'Bright and Beautiful checked line by line (3.6.2)', 'Every Bright and Beautiful hymn (1 to 85) was compared with the book, line by line, and many wrong notes were fixed: missing sharps and flats in the key, key changes in the middle of a hymn (as in 4, A song for You), notes tied over the bar, dotted notes, triplets, notes that sound together, the piano right hand, short first bars and bars after a double barline, and tempo changes later in a hymn. Where Soprano and Alto are printed on one line, each now has its own part in Practice. Parts that sing only some verses now follow the book (11: Choir II on the 1st and 3rd times; 41: descant on verse 3; 78: alto Ah on verse 2). The small notes are in too: verse pick-ups sung only on their verse (1, 11), the descant Hallelujah on verse 2 of 23, and the piano grace notes and runs of 84. The triangle in 48 now plays, with the triangle sound. Where the book prints dotted notes against triplets so that they line up (58 O holy night), they are sung with the triplets.'],
   ['🎹', 'Bright and Beautiful parts fixed (3.6.1)', 'In some Bright and Beautiful hymns the piano was being played as a voice part. Now the piano introduction is played by the piano, the Soprano and Alto play only what they sing, and the piano’s right hand is no longer missing. Fixed in hymns 4 (A song for You), 11, 12, 24, 43, 44, 68, 70, 72, 83 and 85, in the Music Player, Practice and the moving score.'],
   ['🌈', 'Bright and Beautiful music (3.6.0)', 'Hymns 1 to 85 of the children’s book Bright and Beautiful (CHB) now have their music: play them in the Music Player, practise them with a slider for each part (Soprano, Alto, recorders, flutes, glockenspiel, piano and the others the hymn has), and follow the moving score with the words. The music was read note by note from the book’s own pages, repeats and 1st/2nd endings are played as written, and D.C. / D.S. / Coda are followed. If you find a wrong note, tell us the hymn and bar.'],
@@ -6226,7 +6227,7 @@ function prSchedule(ctx, dest, o) { sndSchedule(ctx, dest, o, prSynthNote); }
 function prClick(ctx, dest, when, strong) { const o = ctx.createOscillator(); o.frequency.value = strong ? 1600 : 1100; const g = ctx.createGain(); g.gain.setValueAtTime(.0001, when); g.gain.exponentialRampToValueAtTime(strong ? .7 : .45, when + .002); g.gain.exponentialRampToValueAtTime(.0001, when + .06); o.connect(g).connect(dest); o.start(when); o.stop(when + .08); }
 function prSound() { if (!PR.sound) PR.sound = sndSet().main; return PR.sound; }
 function prOpts(extra = {}) { return { song: PR.song, speed: PR.speed, transpose: PR.transpose, sound: prSound(), vol: PR.vol, my: PR.my, mode: PR.mode, ...extra }; }
-function prStop() { clearInterval(PR.pump); if (PR.ctx) { try { PR.ctx.close(); } catch (e) { } PR.ctx = null; } clearTimeout(PR.end); cancelAnimationFrame(PR.raf); PR.playing = false; }
+function prStop() { clearInterval(PR.pump); if (PR.pumpW) { PR.pumpW.stop(); PR.pumpW = null; } if (PR.ctx) { try { PR.ctx.close(); } catch (e) { } PR.ctx = null; } clearTimeout(PR.end); cancelAnimationFrame(PR.raf); PR.playing = false; }
 function prPos() { return PR.playing && PR.ctx ? Math.max(PR.from, PR.from + (PR.ctx.currentTime - PR.t0) * PR.speed) : PR.from; }
 async function prPlay(from = PR.from, countIn = PR.count) {
   if (!PR.song) return; const tok = PR.tok = (PR.tok || 0) + 1; prStop(); PR.loading = true; await sndPrepare(sndUsed(PR.song, prSound())); PR.loading = false; if (tok !== PR.tok || !PR.song) return; prStop(); const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -6238,8 +6239,8 @@ async function prPlay(from = PR.from, countIn = PR.count) {
   if (pre) for (let i = 0; i < (b0 ? b0.num : 4); i++) prClick(ctx, master, start + i * bl, i === 0);
   PR.ctx = ctx; PR.playing = true; PR.from = from; PR.t0 = start + pre;
   const opts = prOpts({ at: PR.t0, from, to: end }); let done = from; const AHEAD = 2.5;
-  const pump = () => { if (!PR.ctx || PR.ctx !== ctx) return; const now = from + Math.max(0, ctx.currentTime - PR.t0) * PR.speed; const upTo = Math.min(end, now + AHEAD * PR.speed); if (upTo > done) { prSchedule(ctx, master, { ...opts, w0: done === from ? -1e9 : done, w1: upTo }); done = upTo; } };
-  pump(); clearInterval(PR.pump); PR.pump = setInterval(pump, 400);
+  const pump = () => { if (!PR.ctx || PR.ctx !== ctx) return; const now = from + Math.max(0, ctx.currentTime - PR.t0) * PR.speed; const upTo = Math.min(end, now + (document.hidden ? 12 : AHEAD) * PR.speed); if (upTo > done) { prSchedule(ctx, master, { ...opts, w0: done === from ? -1e9 : done, w1: upTo }); done = upTo; } };
+  pump(); clearInterval(PR.pump); PR.pump = setInterval(pump, 400); if (typeof nacBgTicker === 'function') PR.pumpW = nacBgTicker(() => { if (document.hidden) pump(); }, 400);
   if (PR.click) beats.filter(x => x.s >= from && x.s < end).forEach(x => prClick(ctx, master, PR.t0 + (x.s - from) / PR.speed, x.beat === 1));
   PR.end = setTimeout(() => { if (PR.a != null && PR.b != null) prPlay(PR.a, false); else if (PR.rep) prPlay(PR.a ?? 0, false); else { prStop(); PR.from = 0; prUI(); } }, ((end - from) / PR.speed + pre) * 1000 + 250);
   const tick = () => { prUI(true); if (PR.playing) PR.raf = requestAnimationFrame(tick); }; tick(); prUI();
@@ -6674,7 +6675,7 @@ function mlUnlock() { const ctx = mlCtx(); if (ctx.state === 'suspended') ctx.re
 function mlPos() { return ML.playing && ML.ctx ? Math.max(0, ML.ctx.currentTime - ML.t0) : (ML.pos || 0); }
 function mlPlaying() { return !!ML.playing && !!ML.track; }
 function mlKill() {
-  clearInterval(ML.pumpT); ML.pumpT = null; const ctx = ML.ctx; if (!ctx) return;
+  clearInterval(ML.pumpT); ML.pumpT = null; if (ML.pumpW) { ML.pumpW.stop(); ML.pumpW = null; } const ctx = ML.ctx; if (!ctx) return;
   (ML.passes || []).forEach(p => { if (!p) return; try { p.g.gain.cancelScheduledValues(ctx.currentTime); p.g.gain.setTargetAtTime(0, ctx.currentTime, .015); setTimeout(() => { try { p.g.disconnect(); } catch (e) { } }, 200); } catch (e) { } });
   ML.passes = [];
 }
@@ -6682,7 +6683,7 @@ function mlBegin(t) {
   const tr = ML.track; if (!tr) return; const ctx = mlCtx(); if (ctx.state === 'suspended') ctx.resume().catch(() => { });
   mlKill(); t = Math.max(0, Math.min(t, tr.total - .05));
   ML.t0 = ctx.currentTime + .08 - t; ML.sched = t; ML.passes = []; ML.playing = true; ML.endFired = false;
-  mlKeepAlive(true); mlPump(); ML.pumpT = setInterval(mlPump, 250); mlTickLoop();
+  mlKeepAlive(true); mlPump(); ML.pumpT = setInterval(mlPump, 250); if (typeof nacBgTicker === 'function') ML.pumpW = nacBgTicker(() => { if (document.hidden) mlPump(); }, 250); mlTickLoop();
   try { navigator.mediaSession.playbackState = 'playing'; } catch (e) { }
 }
 function mlPassFor(k, fromSong) {
@@ -6695,7 +6696,7 @@ function mlPassFor(k, fromSong) {
 }
 function mlPump() {
   if (!ML.playing || !ML.track) return; const tr = ML.track; const now = mlPos();
-  const upTo = Math.min(tr.total, now + (document.hidden ? 8 : 2.5)); let guard = 0;
+  const upTo = Math.min(tr.total, now + (document.hidden ? 12 : 2.5)); let guard = 0;
   while (ML.sched < upTo - 1e-4 && guard++ < 40) {
     const k = mlKOf(tr, ML.sched);
     const vs = tr.st[k], ve = vs + tr.vl[k], sk = tr.skip[k];

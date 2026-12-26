@@ -7561,9 +7561,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.6.2';
+const APP_VERSION = '3.7.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🔔', 'Music in the background and the notification bar (3.7.0)', 'On Android phones, the hymn that is playing now shows in the notification bar and on the lock screen, like other music apps: its picture, title and book, a progress bar you can drag, and previous, play/pause and next buttons. Headphone and Bluetooth buttons work too, and Practice shows there while it plays. When you leave the app or turn the screen off, the music keeps playing smoothly – no more gaps or scratchy sound. Swipe the notification away to stop. The phone app updates itself to a new version for this (allow the install when asked).'],
   ['🎼', 'Bright and Beautiful checked line by line (3.6.2)', 'Every Bright and Beautiful hymn (1 to 85) was compared with the book, line by line, and many wrong notes were fixed: missing sharps and flats in the key, key changes in the middle of a hymn (as in 4, A song for You), notes tied over the bar, dotted notes, triplets, notes that sound together, the piano right hand, short first bars and bars after a double barline, and tempo changes later in a hymn. Where Soprano and Alto are printed on one line, each now has its own part in Practice. Parts that sing only some verses now follow the book (11: Choir II on the 1st and 3rd times; 41: descant on verse 3; 78: alto Ah on verse 2). The small notes are in too: verse pick-ups sung only on their verse (1, 11), the descant Hallelujah on verse 2 of 23, and the piano grace notes and runs of 84. The triangle in 48 now plays, with the triangle sound. Where the book prints dotted notes against triplets so that they line up (58 O holy night), they are sung with the triplets.'],
   ['🎹', 'Bright and Beautiful parts fixed (3.6.1)', 'In some Bright and Beautiful hymns the piano was being played as a voice part. Now the piano introduction is played by the piano, the Soprano and Alto play only what they sing, and the piano’s right hand is no longer missing. Fixed in hymns 4 (A song for You), 11, 12, 24, 43, 44, 68, 70, 72, 83 and 85, in the Music Player, Practice and the moving score.'],
   ['🌈', 'Bright and Beautiful music (3.6.0)', 'Hymns 1 to 85 of the children’s book Bright and Beautiful (CHB) now have their music: play them in the Music Player, practise them with a slider for each part (Soprano, Alto, recorders, flutes, glockenspiel, piano and the others the hymn has), and follow the moving score with the words. The music was read note by note from the book’s own pages, repeats and 1st/2nd endings are played as written, and D.C. / D.S. / Coda are followed. If you find a wrong note, tell us the hymn and bar.'],
@@ -9201,7 +9202,7 @@ function prSchedule(ctx, dest, o) { sndSchedule(ctx, dest, o, prSynthNote); }
 function prClick(ctx, dest, when, strong) { const o = ctx.createOscillator(); o.frequency.value = strong ? 1600 : 1100; const g = ctx.createGain(); g.gain.setValueAtTime(.0001, when); g.gain.exponentialRampToValueAtTime(strong ? .7 : .45, when + .002); g.gain.exponentialRampToValueAtTime(.0001, when + .06); o.connect(g).connect(dest); o.start(when); o.stop(when + .08); }
 function prSound() { if (!PR.sound) PR.sound = sndSet().main; return PR.sound; }
 function prOpts(extra = {}) { return { song: PR.song, speed: PR.speed, transpose: PR.transpose, sound: prSound(), vol: PR.vol, my: PR.my, mode: PR.mode, ...extra }; }
-function prStop() { clearInterval(PR.pump); if (PR.ctx) { try { PR.ctx.close(); } catch (e) { } PR.ctx = null; } clearTimeout(PR.end); cancelAnimationFrame(PR.raf); PR.playing = false; }
+function prStop() { clearInterval(PR.pump); if (PR.pumpW) { PR.pumpW.stop(); PR.pumpW = null; } if (PR.ctx) { try { PR.ctx.close(); } catch (e) { } PR.ctx = null; } clearTimeout(PR.end); cancelAnimationFrame(PR.raf); PR.playing = false; }
 function prPos() { return PR.playing && PR.ctx ? Math.max(PR.from, PR.from + (PR.ctx.currentTime - PR.t0) * PR.speed) : PR.from; }
 async function prPlay(from = PR.from, countIn = PR.count) {
   if (!PR.song) return; const tok = PR.tok = (PR.tok || 0) + 1; prStop(); PR.loading = true; await sndPrepare(sndUsed(PR.song, prSound())); PR.loading = false; if (tok !== PR.tok || !PR.song) return; prStop(); const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -9213,8 +9214,8 @@ async function prPlay(from = PR.from, countIn = PR.count) {
   if (pre) for (let i = 0; i < (b0 ? b0.num : 4); i++) prClick(ctx, master, start + i * bl, i === 0);
   PR.ctx = ctx; PR.playing = true; PR.from = from; PR.t0 = start + pre;
   const opts = prOpts({ at: PR.t0, from, to: end }); let done = from; const AHEAD = 2.5;
-  const pump = () => { if (!PR.ctx || PR.ctx !== ctx) return; const now = from + Math.max(0, ctx.currentTime - PR.t0) * PR.speed; const upTo = Math.min(end, now + AHEAD * PR.speed); if (upTo > done) { prSchedule(ctx, master, { ...opts, w0: done === from ? -1e9 : done, w1: upTo }); done = upTo; } };
-  pump(); clearInterval(PR.pump); PR.pump = setInterval(pump, 400);
+  const pump = () => { if (!PR.ctx || PR.ctx !== ctx) return; const now = from + Math.max(0, ctx.currentTime - PR.t0) * PR.speed; const upTo = Math.min(end, now + (document.hidden ? 12 : AHEAD) * PR.speed); if (upTo > done) { prSchedule(ctx, master, { ...opts, w0: done === from ? -1e9 : done, w1: upTo }); done = upTo; } };
+  pump(); clearInterval(PR.pump); PR.pump = setInterval(pump, 400); if (typeof nacBgTicker === 'function') PR.pumpW = nacBgTicker(() => { if (document.hidden) pump(); }, 400);
   if (PR.click) beats.filter(x => x.s >= from && x.s < end).forEach(x => prClick(ctx, master, PR.t0 + (x.s - from) / PR.speed, x.beat === 1));
   PR.end = setTimeout(() => { if (PR.a != null && PR.b != null) prPlay(PR.a, false); else if (PR.rep) prPlay(PR.a ?? 0, false); else { prStop(); PR.from = 0; prUI(); } }, ((end - from) / PR.speed + pre) * 1000 + 250);
   const tick = () => { prUI(true); if (PR.playing) PR.raf = requestAnimationFrame(tick); }; tick(); prUI();
@@ -9649,7 +9650,7 @@ function mlUnlock() { const ctx = mlCtx(); if (ctx.state === 'suspended') ctx.re
 function mlPos() { return ML.playing && ML.ctx ? Math.max(0, ML.ctx.currentTime - ML.t0) : (ML.pos || 0); }
 function mlPlaying() { return !!ML.playing && !!ML.track; }
 function mlKill() {
-  clearInterval(ML.pumpT); ML.pumpT = null; const ctx = ML.ctx; if (!ctx) return;
+  clearInterval(ML.pumpT); ML.pumpT = null; if (ML.pumpW) { ML.pumpW.stop(); ML.pumpW = null; } const ctx = ML.ctx; if (!ctx) return;
   (ML.passes || []).forEach(p => { if (!p) return; try { p.g.gain.cancelScheduledValues(ctx.currentTime); p.g.gain.setTargetAtTime(0, ctx.currentTime, .015); setTimeout(() => { try { p.g.disconnect(); } catch (e) { } }, 200); } catch (e) { } });
   ML.passes = [];
 }
@@ -9657,7 +9658,7 @@ function mlBegin(t) {
   const tr = ML.track; if (!tr) return; const ctx = mlCtx(); if (ctx.state === 'suspended') ctx.resume().catch(() => { });
   mlKill(); t = Math.max(0, Math.min(t, tr.total - .05));
   ML.t0 = ctx.currentTime + .08 - t; ML.sched = t; ML.passes = []; ML.playing = true; ML.endFired = false;
-  mlKeepAlive(true); mlPump(); ML.pumpT = setInterval(mlPump, 250); mlTickLoop();
+  mlKeepAlive(true); mlPump(); ML.pumpT = setInterval(mlPump, 250); if (typeof nacBgTicker === 'function') ML.pumpW = nacBgTicker(() => { if (document.hidden) mlPump(); }, 250); mlTickLoop();
   try { navigator.mediaSession.playbackState = 'playing'; } catch (e) { }
 }
 function mlPassFor(k, fromSong) {
@@ -9670,7 +9671,7 @@ function mlPassFor(k, fromSong) {
 }
 function mlPump() {
   if (!ML.playing || !ML.track) return; const tr = ML.track; const now = mlPos();
-  const upTo = Math.min(tr.total, now + (document.hidden ? 8 : 2.5)); let guard = 0;
+  const upTo = Math.min(tr.total, now + (document.hidden ? 12 : 2.5)); let guard = 0;
   while (ML.sched < upTo - 1e-4 && guard++ < 40) {
     const k = mlKOf(tr, ML.sched);
     const vs = tr.st[k], ve = vs + tr.vl[k], sk = tr.skip[k];
@@ -21133,6 +21134,74 @@ html.sn .sn-cov>i.sn-hc::after{background:radial-gradient(circle,rgba(0,0,0,.48)
 html.sn .sn-cov>i.sn-hc em{position:relative;left:auto;bottom:auto;font-size:44px}
 html.sn .sn-cov>i.sn-hc small{position:relative;font-style:normal;z-index:2;font-size:12px;font-weight:700;letter-spacing:.2em;padding-left:.2em;margin-top:4px;color:#fff!important;text-shadow:0 1px 6px rgba(0,0,0,.6)}
 `; document.head.appendChild(s); })();
+/* ===================== 3.7.0: music in the background and in the notification bar =====================
+   - a timer that keeps running when the app is in the background (a small worker: the page's own timers are slowed
+     down by the phone there, which left gaps and a scratchy sound)
+   - the Android app shows the hymn that is playing in the notification bar and on the lock screen, with
+     previous / play-pause / next and a progress bar; headphone and Bluetooth buttons work too */
+function nacBgTicker(fn, ms) {
+  try {
+    const url = URL.createObjectURL(new Blob([`let t=setInterval(()=>postMessage(0),${Math.max(50, ms | 0)});onmessage=()=>{clearInterval(t);close()}`], { type: 'text/javascript' }));
+    const w = new Worker(url); w.onmessage = () => { try { fn(); } catch (e) { } };
+    return { stop() { try { w.postMessage(0); w.terminate(); } catch (e) { } try { URL.revokeObjectURL(url); } catch (e) { } } };
+  } catch (e) { return { stop() { } }; }
+}
+const NACM = { last: '', artFor: null, art: '' };
+function nacMediaOK() { return !!(window.NACAndroid && typeof NACAndroid.media === 'function'); }
+// what is playing now: the Music Player first, then Practice
+function nacMediaNow() {
+  if (NACM.hidden && !(typeof ML !== 'undefined' && ML.playing) && !(typeof PR !== 'undefined' && PR.playing)) return null;
+  if (typeof ML !== 'undefined' && ML.track && (ML.playing || ML.pos > 0 || ML.loading)) {
+    const h = mlCur(); if (!h) return null;
+    const pl = typeof mlCurPlaylist === 'function' ? mlCurPlaylist() : null;
+    return { who: 'ml', h, title: h.title || 'Hymn', artist: typeof hymnRef === 'function' ? hymnRef(h) : '', album: (pl && pl.name) || ML.label || 'NAC Music Player',
+      playing: !!ML.playing, pos: mlPos(), dur: ML.track.total || 0, prev: true, next: true };
+  }
+  if (typeof PR !== 'undefined' && PR.song && PR.playing) {
+    const h = PR.hid != null && typeof hymnById === 'function' ? hymnById(PR.hid) : null; const t = (h && h.title) || (PR.song && PR.song.name) || 'Practice';
+    return { who: 'pr', h, title: t, artist: h && typeof hymnRef === 'function' ? hymnRef(h) : 'Practice', album: 'Practice', playing: true,
+      pos: typeof prPos === 'function' ? prPos() : 0, dur: (PR.song && PR.song.dur) || 0, prev: false, next: false };
+  }
+  return null;
+}
+async function nacMediaSend(force) {
+  if (!nacMediaOK()) return;
+  if ((typeof ML !== 'undefined' && ML.playing) || (typeof PR !== 'undefined' && PR.playing)) NACM.hidden = false;
+  const n = nacMediaNow();
+  if (!n) { if (NACM.last !== 'stop') { NACM.last = 'stop'; try { NACAndroid.media(JSON.stringify({ state: 'stop' })); } catch (e) { } } return; }
+  const id = n.h ? n.h.id : n.title;
+  if (NACM.artFor !== id && n.h && typeof mlArtwork === 'function') {
+    NACM.artFor = id; NACM.art = '';
+    NACM.artP = (async () => { try { const big = await mlArtwork(n.h); if (big) { const img = new Image(); img.src = big; await img.decode(); const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(img, 0, 0, 256, 256); return c.toDataURL('image/jpeg', .85).split(',')[1]; } } catch (e) { } return ''; })();
+  }
+  if (NACM.artP) { const want = NACM.artFor; const a = await NACM.artP; if (want === NACM.artFor) NACM.art = a; }
+  const msg = { state: n.playing ? 'playing' : 'paused', who: n.who, id: String(id), title: n.title, artist: n.artist, album: n.album,
+    pos: Math.round(n.pos * 1000), dur: Math.round(n.dur * 1000), prev: n.prev, next: n.next };
+  const key = JSON.stringify(msg) + NACM.art.length;
+  if (!force && key === NACM.last) return; NACM.last = key;
+  try { NACAndroid.media(JSON.stringify(Object.assign(msg, { art: NACM.sentArt === NACM.art ? '' : NACM.art }))); NACM.sentArt = NACM.art; } catch (e) { }
+}
+// buttons in the notification bar, on the lock screen and on headphones
+window.nacMedia = function (cmd, arg) {
+  try {
+    const n = nacMediaNow(); const ml = !n || n.who === 'ml';
+    if (cmd === 'play') { if (ml && typeof ML !== 'undefined' && ML.track && !ML.playing) mlToggle(); else if (!ml) prPlay(); }
+    else if (cmd === 'pause') { if (ml) mlPause(); else prStop(); }
+    else if (cmd === 'toggle') { if (ml) mlToggle(); else prStop(); }
+    else if (cmd === 'next' && ml) mlNext(true);
+    else if (cmd === 'prev' && ml) mlPrev();
+    else if (cmd === 'seek' && ml && arg != null) mlSeek(+arg / 1000);
+    else if (cmd === 'stop') { NACM.hidden = true; if (ml) mlStop(); else prStop(); }   // the notification was swiped away
+  } catch (e) { console.warn(e); }
+  setTimeout(() => nacMediaSend(true), 150);
+  return 'true';
+};
+if (nacMediaOK()) {
+  const after = (name) => { if (typeof window[name] !== 'function') return; const o = window[name]; window[name] = function (...a) { const r = o.apply(this, a); Promise.resolve(r).finally(() => setTimeout(() => nacMediaSend(), 60)); return r; }; };
+  ['mlBegin', 'mlPause', 'mlStop', 'mlNext', 'mlPrev', 'mlSeek', 'mlMedia', 'mlEnded', 'prPlay', 'prStop'].forEach(after);
+  try { mlBegin = window.mlBegin; mlPause = window.mlPause; mlStop = window.mlStop; mlNext = window.mlNext; mlPrev = window.mlPrev; mlSeek = window.mlSeek; mlMedia = window.mlMedia; mlEnded = window.mlEnded; prPlay = window.prPlay; prStop = window.prStop; } catch (e) { }
+  document.addEventListener('visibilitychange', () => nacMediaSend(true));
+}
 </script>
 <script>/*!
 

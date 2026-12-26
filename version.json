@@ -1,8 +1,8 @@
 {
- "version": "3.6.2",
+ "version": "3.7.0",
  "date": "2026-12-26",
  "notes": [
-  "Bright and Beautiful checked line by line \u2013 Every Bright and Beautiful hymn (1 to 85) was compared with the book, line by line, and many wrong notes were fixed: missing sharps and flats in the key, key changes in the middle of a hymn (as in 4, A song for You), notes tied over the bar, dotted notes, triplets, notes that sound together, the piano right hand, short first bars and bars after a double barline, and tempo changes later in a hymn. Where Soprano and Alto are printed on one line, each now has its own part in Practice. Parts that sing only some verses now follow the book (11: Choir II on the 1st and 3rd times; 41: descant on verse 3; 78: alto Ah on verse 2). The small notes are in too: verse pick-ups sung only on their verse (1, 11), the descant Hallelujah on verse 2 of 23, and the piano grace notes and runs of 84. The triangle in 48 now plays, with the triangle sound. Where the book prints dotted notes against triplets so that they line up (58 O holy night), they are sung with the triplets."
+  "Music in the background and the notification bar \u2013 On Android phones, the hymn that is playing now shows in the notification bar and on the lock screen, like other music apps: its picture, title and book, a progress bar you can drag, and previous, play/pause and next buttons. Headphone and Bluetooth buttons work too, and Practice shows there while it plays. When you leave the app or turn the screen off, the music keeps playing smoothly \u2013 no more gaps or scratchy sound. Swipe the notification away to stop. The phone app updates itself to a new version for this (allow the install when asked)."
  ],
  "trial": {
   "days": 30,
