@@ -4586,9 +4586,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.6.0';
+const APP_VERSION = '3.6.1';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎹', 'Bright and Beautiful parts fixed (3.6.1)', 'In some Bright and Beautiful hymns the piano was being played as a voice part. Now the piano introduction is played by the piano, the Soprano and Alto play only what they sing, and the piano’s right hand is no longer missing. Fixed in hymns 4 (A song for You), 11, 12, 24, 43, 44, 68, 70, 72, 83 and 85, in the Music Player, Practice and the moving score.'],
   ['🌈', 'Bright and Beautiful music (3.6.0)', 'Hymns 1 to 85 of the children’s book Bright and Beautiful (CHB) now have their music: play them in the Music Player, practise them with a slider for each part (Soprano, Alto, recorders, flutes, glockenspiel, piano and the others the hymn has), and follow the moving score with the words. The music was read note by note from the book’s own pages, repeats and 1st/2nd endings are played as written, and D.C. / D.S. / Coda are followed. If you find a wrong note, tell us the hymn and bar.'],
   ['📑', 'CHC topical index (3.5.1)', 'The Choir Hymn Collection’s topical index is now in the app. In the Hymn Library, the topic list finds CHC hymns as well as NEH hymns (for example Prayer – Resignation, Good Friday, Wedding or Parting), and the occasion filter knows the CHC hymns’ occasions too.'],
   ['🎵', 'Hymn pictures (3.5.1)', 'In the Music Player, each hymn’s picture now shows its number in the middle and the book (NEH, CHC) underneath, on a photo that matches the hymn’s message: the church for hymns of worship, praise and celebration; a man praying by the sea for prayer, faith, comfort and repentance; a figure praying on a hill for Good Friday, following Christ, preparation for Holy Communion and funerals. NEH and CHC hymns follow their books’ topical index; other hymns follow their words. The same picture shows on Home, in the playing bar and on the phone’s lock screen.'],
