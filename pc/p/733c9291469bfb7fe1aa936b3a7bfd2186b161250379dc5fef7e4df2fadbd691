@@ -1,9 +1,9 @@
-﻿# NAC Audio Studio - installer and updater (version 3.4.1)
+﻿# NAC Service Projector - installer and updater (version 3.5.0)
 param([string]$Browser = '', [switch]$NoOpen, [switch]$AutoUpdate, [switch]$Silent)
 $ErrorActionPreference = 'Stop'
-$AppName = 'NAC Audio Studio'
-$Version = '3.4.1'
-$HtmlName = 'NAC_Audio_Studio.html'
+$AppName = 'NAC Service Projector'
+$Version = '3.5.0'
+$HtmlName = 'NAC_Service_Projector.html'
 $Src     = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dest    = Join-Path $env:LOCALAPPDATA $AppName
 $Html    = Join-Path $Dest $HtmlName

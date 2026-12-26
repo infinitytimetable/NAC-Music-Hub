@@ -4574,9 +4574,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.4.1';
+const APP_VERSION = '3.5.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['⛪', 'The Sanctuary look (3.5.0)', 'All the apps have a new look: church photos at the top of Home and of each tab’s start page, elegant headings, warm colours by day and black at night (following your phone, or the moon button). Home greets you by name of your congregation, with All / Hymns / Choir / Events buttons, shortcuts with pictures, a Coming up card (tap the play button to listen to a programme’s hymns), recently played hymns and Music School. Tabs that make things show your latest items with pictures; the Choir, Settings and other tabs show a list with coloured icons. While music plays, a bar at the bottom shows the hymn with play, pause and close. In Settings → Appearance you can choose another Home photo or your own, turn the page photos off, or go back to the Clean or Classic look.'],
   ['🧭', 'Every tab works the same, simple way (3.4.1)', 'Like Programs, each tab now opens with a page of big buttons for its main jobs, and Back takes you back one step at a time. Concerts, Flyers, Tickets, T-shirts & Caps, Lyric Booklets and Workshops: Create new (the details in a pop-up window), My … (open, duplicate or delete), How to (steps and a Show me tour), and an Export button that opens the print, save and share options with their previews. Choir opens with a button for each part (Planner, Members, Attendance report, Practice audio, Duty roster, Inventory, Messages), and so do the Video desk and Congregation. Projection, Concert Projection and the Slide Picker open with their main jobs. Settings is a short list – Your app and Appearance at the top, then each group on its own page. The Viewing/Edit switch is gone from Concerts, Tickets and the Choir pages.'],
   ['📝', 'Programs, step by step (3.4.1)', 'Programs now opens with four buttons: Create new programme, Ready-made programmes, My programmes and How to create a programme. Create new programme opens a window for the service details – the service type first, then the date, time, printed title, place and who conducts. The programme page then has a Service details button (to change them any time), the hymns by segment as before, and an Export button at the bottom. Export opens a page with the booklet options (design, notes page, back cover, minister’s photo, seating plan) and every output with its preview: A4 programme, A5 booklet, projector, conductor’s copy, score booklet, PowerPoint, WhatsApp copy, Send and Listen. My programmes lists everything you made; tap ⋯ to duplicate or delete. How to create a programme shows the steps with pictures and a Show me tour. The Back button goes back one step through these pages.'],
   ['✨', 'A new, clean look (3.4.0)', 'All the apps have a calmer, more professional look, on phones and computers: flat surfaces, drawn icons instead of emoji in the menus and headings, tidier text sizes, one slim bar at the top with the search, and a solid bar at the bottom that no longer covers the page. Buttons and highlights are in NAC blue. Dark or light now follows your phone or computer – or choose Light or Dark in Settings → Appearance; the moon button at the top still switches. Home is laid out like a music app: a greeting, six shortcuts, and rows you swipe sideways – recently played hymns, what is coming up (programmes, concerts, rehearsals) and your Music School courses – with all the tools below. In Music School each course box is filled with a picture of its instrument (or a coloured cover with the grade number), and the course description is now under Introduction when you open the course. The backup reminder and the trial notice are now at the top of Settings (a red dot on Menu tells you when one needs you). Prefer the old look? Settings → Appearance → Classic (or Other looks… in the phone app).'],
@@ -9287,7 +9288,7 @@ const clIcon = (name, s) => `<svg class="cl-i" width="${s || 22}" height="${s ||
 (() => { const old = { ...NB_THEMES }; Object.keys(NB_THEMES).forEach(k => delete NB_THEMES[k]); NB_THEMES.clean = { name: 'Clean', acc: ['#1f4e9c', '#2f63c0'] }; Object.assign(NB_THEMES, old); })();
 
 const clAndroidLook = () => typeof nbWanted === 'function' && nbWanted() && !nbSet().classic;
-const clActive = () => clAndroidLook() ? nbSet().theme === 'clean' : (S.settings || {}).look !== 'classic';
+const clActive = () => clAndroidLook() ? nbSet().theme === 'clean' : (S.settings || {}).appLook !== 'classic';
 const clSysDark = () => { try { if (window.NACAndroid && typeof NACAndroid.night === 'function') return NACAndroid.night() === '1'; } catch (e) { } try { return matchMedia('(prefers-color-scheme: dark)').matches; } catch (e) { return false; } };
 const clMode = () => (S.settings || {}).theme || 'auto';
 const clNight = () => clMode() === 'dark' || (clMode() === 'auto' && clSysDark());
@@ -9310,8 +9311,10 @@ window.nacNight = () => { if (clMode() === 'auto') applyNight(); };   // the And
 /* ---------- switching the look on ---------- */
 function clInit() {
   if (CL.init || !S.settings) return; CL.init = true; const st = S.settings;
+  // 3.5.0: the app's look has its own setting; 3.4.0 had put it in settings.look, which belongs to the booklet and page look (fonts, margins, footer)
+  if (typeof st.look === 'string') { st.appLook = st.look === 'classic' ? 'classic' : 'clean'; st.look = {}; save('settings'); }
   if (!st.clVer) {   // 3.4.0: everyone starts with the clean look, dark or light following the phone (the older looks stay in Settings)
-    st.clVer = 1; st.look = 'clean'; if (!st.theme) st.theme = 'auto';
+    st.clVer = 1; st.appLook = 'clean'; if (!st.theme) st.theme = 'auto';
     if (typeof nbSet === 'function') { const o = nbSet(); o.theme = 'clean'; o.accent = 'theme'; }
     save('settings');
   }
@@ -9379,7 +9382,7 @@ function clAppearanceCard() {
   const m = clMode(); const and = clAndroidLook();
   return `<div class="card" id="cl-look"><h3>Appearance</h3>
     <div class="cl-lab">Look</div><div class="cl-seg">${and ? `<button type="button" data-cll="clean" class="${nbSet().theme === 'clean' ? 'on' : ''}">Clean</button><button type="button" data-cll="other" class="${nbSet().theme !== 'clean' ? 'on' : ''}">Other looks…</button>`
-      : `<button type="button" data-cll="clean" class="${S.settings.look !== 'classic' ? 'on' : ''}">Clean</button><button type="button" data-cll="classic" class="${S.settings.look === 'classic' ? 'on' : ''}">Classic</button>`}</div>
+      : `<button type="button" data-cll="clean" class="${S.settings.appLook !== 'classic' ? 'on' : ''}">Clean</button><button type="button" data-cll="classic" class="${S.settings.appLook === 'classic' ? 'on' : ''}">Classic</button>`}</div>
     <div class="cl-lab">Dark or light</div><div class="cl-seg">${[['auto', window.NACAndroid ? 'Follow the phone' : 'Follow the device'], ['light', 'Light'], ['dark', 'Dark']].map(([k, t]) => `<button type="button" data-clm="${k}" class="${m === k ? 'on' : ''}">${t}</button>`).join('')}</div>
     ${window.NACAndroid && typeof NACAndroid.night !== 'function' && m === 'auto' ? '<p class="small muted">To follow the phone’s dark mode, install the newest app from the website (it installs over this one and keeps everything). Until then the app stays light – or choose Dark.</p>' : ''}</div>`;
 }
@@ -9394,7 +9397,7 @@ function clSettings() {
   $$('[data-cll]', v).forEach(b => b.onclick = () => {
     const k = b.dataset.cll;
     if (k === 'other') { nbLookSheet(); return; }
-    if (clAndroidLook()) { const o = nbSet(); o.theme = 'clean'; o.accent = 'theme'; nbApply(); } else S.settings.look = k;
+    if (clAndroidLook()) { const o = nbSet(); o.theme = 'clean'; o.accent = 'theme'; nbApply(); } else S.settings.appLook = k;
     save('settings'); clApply(); showView('settings');
   });
 }
