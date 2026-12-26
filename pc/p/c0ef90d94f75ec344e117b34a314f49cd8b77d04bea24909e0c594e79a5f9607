@@ -1669,7 +1669,7 @@ function snHome() {
       ${chips.length > 1 ? `<div class="sn-chips">${chips.map(([k, t]) => `<button type="button" data-snc="${k}" class="${k === chip ? 'on' : ''}">${t}</button>`).join('')}</div>` : ''}</div></div>
     ${quick.length ? `<div class="sn-quick">${quick.map(x => `<button type="button" data-clq="${x}"><i style="${snBg(SN_VIEW_PIC[x] || 'church')}"></i><b>${esc(name(x))}</b></button>`).join('')}</div>` : ''}
     ${nextHTML}
-    ${rec.length || books.length ? `<section class="sn-shelf"><h2>${rec.length ? 'Recently played' : 'Start listening'}${has('player') ? '<a href="#" data-clq="player">See all</a>' : ''}</h2><div class="cl-scroll">${rec.length ? rec.map(x => `<button type="button" class="sn-cov" data-clr="${esc(x.id)}"><i style="${snBg(SN_KEYS[Math.abs(parseInt(x.number, 10) || 0) % SN_KEYS.length])}"><em>${esc(String(x.number ?? ''))}</em></i><b>${esc(x.title)}</b><small>${esc(hymnRef(x))}</small></button>`).join('')
+    ${rec.length || books.length ? `<section class="sn-shelf"><h2>${rec.length ? 'Recently played' : 'Start listening'}${has('player') ? '<a href="#" data-clq="player">See all</a>' : ''}</h2><div class="cl-scroll">${rec.length ? rec.map(x => `<button type="button" class="sn-cov" data-clr="${esc(x.id)}"><i class="sn-hc" style="${typeof hcStyle === 'function' ? hcStyle(x) : snBg('church')}"><em>${esc(mlNum(x))}</em><small>${esc(x.source || '')}</small></i><b>${esc(x.title)}</b><small>${esc(hymnRef(x))}</small></button>`).join('')
       : books.map(([k, t, pic]) => `<button type="button" class="sn-cov" data-clb="${k}"><i style="${snBg(pic)}"><em>${k}</em></i><b>${esc(t)}</b><small>${S.hymns.filter(x => x.source === k).length} hymns</small></button>`).join('')}</div></section>` : ''}
     ${later.length ? `<section class="sn-shelf"><h2>Later</h2><div class="cl-scroll">${later.map((e, i) => `<button type="button" class="sn-cov" data-snu="${e.kind}:${esc(e.id || '')}"><i style="${snBg(snPicFor(e.title, e.kind, i + 1))}"><em class="sn-date">${esc(e.date.slice(8))}<small>${esc(new Date(e.date + 'T12:00').toLocaleDateString(undefined, { month: 'short' }))}</small></em></i><b>${esc(e.title || '')}</b><small>${esc(kindName[e.kind] || '')}${e.time ? ' · ' + esc(fmtTime(e.time)) : ''}</small></button>`).join('')}</div></section>` : ''}
     ${courses.length ? `<section class="sn-shelf"><h2>${courses.some(x => x.d) ? 'Continue Music School' : 'Music School'}<a href="#" data-clq="school">See all</a></h2><div class="cl-scroll">${courses.map((x, i) => `<button type="button" class="sn-cov" data-cls="${x.c.id}">${x.c.pic ? `<i class="sn-pic"><img src="${x.c.pic}" alt=""></i>` : `<i style="${clArt(i + 2)}" class="sn-crs">${clGlyph(x.c.icon)}</i>`}<b>${esc(x.c.name)}</b><small>${x.d} of ${x.c.lessons.length} lessons</small><span class="cl-pb"><span style="width:${x.d / x.c.lessons.length * 100}%"></span></span></button>`).join('')}</div></section>` : ''}
@@ -1700,7 +1700,7 @@ if (typeof mlMini === 'function') mlMini = (o => function () {
   if (!h || CUR_VIEW === 'player' || !SN.keep) { if (m) m.remove(); document.body.classList.remove('sn-has-mini'); return; }
   if (!m || !m.classList.contains('sn-mini')) { if (m) m.remove(); m = document.createElement('div'); m.id = 'ml-mini'; m.className = 'sn-mini'; document.body.appendChild(m); }
   m.removeAttribute('style'); document.body.classList.add('sn-has-mini');
-  m.innerHTML = `<button type="button" id="sn-mopen" title="Open the Music Player"><i style="${snBg(SN_KEYS[Math.abs(parseInt(h.number, 10) || 0) % SN_KEYS.length])}"></i><span><b>${esc(h.title)}</b><small>${esc(hymnRef(h))}${ML.label ? ' · ' + esc(ML.label) : ''}</small></span></button>
+  m.innerHTML = `<button type="button" id="sn-mopen" title="Open the Music Player"><i style="${typeof hcStyle === 'function' ? hcStyle(h) : snBg('church')}"></i><span><b>${esc(h.title)}</b><small>${esc(hymnRef(h))}${ML.label ? ' · ' + esc(ML.label) : ''}</small></span></button>
     <button type="button" id="sn-mplay" aria-label="${playing ? 'Pause' : 'Play'}">${snIco(playing ? SN_PAUSE : SN_PLAY, 24, 'fill')}</button><button type="button" id="sn-mx" aria-label="Close">${snIco(SN_X, 18)}</button>`;
   $('#sn-mopen', m).onclick = () => showView('player');
   $('#sn-mplay', m).onclick = () => { if (mlPlaying()) mlPause(); else mlResume(); };
@@ -1869,4 +1869,105 @@ html.sn .sn-pics button{width:64px;height:46px;border-radius:9px;border:2px soli
 html.sn .sn-pics button.on{border-color:var(--c-acc);box-shadow:0 0 0 2px var(--c-accs)}
 `; document.head.appendChild(s);
 })();
+/* ===================== 3.5.1 Hymn pictures (asked 2026-12-26) =====================
+   Every hymn's picture in the Music Player (lists, the big picture, the now playing bar, Recently played on Home and
+   the phone's lock screen) shows the hymn number in the middle and the book (NEH, CHC …) small underneath, on a photo
+   chosen by the hymn's message:
+   - the church – hymns that worship, praise and celebrate together;
+   - the man praying by the sea – Prayer, Faith and Comfort, Repentance and Grace, Longing for Salvation;
+   - the robed figure praying on the hill – Good Friday, Consecration and Following, Preparation for Holy Communion,
+     Holy Communion for the Departed, Eternity and Funeral.
+   NEH hymns go by the hymnal's own topical index – the topic of the section the hymn sits in. CHC hymns go by the CHC
+   topical index (the topics vote; Good Friday always gets the hill). Other hymns go by their themes, or else their words. */
+const HC_SEA = ['Prayer – Resignation', 'Faith – Trust – Consolation', 'Grace – Forgiveness – Repentance', 'Invitation – Longing for Salvation'];
+const HC_HILL = ['Good Friday', 'Consecration – Confession – Following', 'Preparation for Holy Communion', 'Preparation for Holy Communion for the Departed', 'Conclusion of Holy Communion for the Departed', 'Eternity – Glory – Funeral'];
+const HC_SKIP = ['Suitable for children', 'Suitable for youth'];
+const HC = new Map();
+const hcOf = t => HC_SEA.includes(t) ? 'pray' : HC_HILL.includes(t) ? 'hill' : 'church';
+function hymnPic(h) {
+  if (!h) return 'church';
+  const key = h.id + '|' + (h.topics || []).length + '|' + (h.tags || []).length;
+  if (HC.has(key)) return HC.get(key);
+  let r = 'church';
+  try { r = hcDecide(h); } catch (e) { }
+  HC.set(key, r); return r;
+}
+function hcDecide(h) {
+  const t = (h.topics || []).filter(x => !HC_SKIP.includes(x));
+  if (t.length && h.source !== 'NEH') {
+    // CHC and other books are not in topic sections: the topics vote; Good Friday hymns always get the hill
+    if (t.includes('Good Friday')) return 'hill';
+    const v = { church: 0, pray: 0, hill: 0 }; t.forEach(x => v[hcOf(x)]++);
+    const max = Math.max(v.church, v.pray, v.hill); const top = Object.keys(v).filter(k => v[k] === max);
+    if (top.length === 1) return top[0];
+    const w = hcWords(h); const best = top.sort((a, b2) => w[b2] - w[a])[0];
+    return w[best] > 0 ? best : (top.includes('church') ? 'church' : best);
+  }
+  if (t.length) {
+    // the section the hymn sits in: the topic whose list also holds the hymns just before and after it
+    const all = (typeof DATA !== 'undefined' && DATA.nehTopics) || {}; const n = parseInt(h.number, 10);
+    let best = t[0], bs = -1;
+    t.forEach(x => { const l = all[x] || []; const s = (l.includes(n - 1) ? 1 : 0) + (l.includes(n + 1) ? 1 : 0); if (s > bs) { bs = s; best = x; } });
+    return hcOf(best);
+  }
+  const tags = h.tags || [];
+  if (tags.some(x => /funeral|departed|good friday/i.test(x))) return 'hill';
+  if (tags.some(x => /repentance|comfort|faith and trust|prayer/i.test(x))) return 'pray';
+  if (tags.some(x => /praise|thanksgiving|christmas|easter|pentecost|wedding|opening|holy communion|baptism|sealing|advent|new year/i.test(x))) return 'church';
+  const sc = hcWords(h);
+  const max = Math.max(sc.pray, sc.hill, sc.church);
+  if (!max || sc.church === max) return 'church';
+  return sc.pray >= sc.hill ? 'pray' : 'hill';
+}
+function hcWords(h) {
+  const ly = h.lyrics; const body = typeof ly === 'string' ? ly : Array.isArray(ly) ? ly.join(' ') : Object.values(ly || {}).map(l => (l.verses || []).join(' ') + ' ' + (l.chorus || '')).join(' ');
+  const w = ((h.title || '') + ' ' + body).toLowerCase();
+  const cnt = re => (w.match(re) || []).length;
+  return {
+    pray: cnt(/\b(pray|prayer|prayers|hear (me|us|my|our)|forgive|forgiven|mercy|merciful|comfort|consol\w*|weary|tears|sorrow\w*|trust|refuge|lead me|guide me|keep me|abide|anxious|fear not)\b/g),
+    hill: cnt(/\b(cross|calvary|golgotha|gethsemane|blood|suffer\w*|thorns|crucif\w*|grave|death|dying|depart\w*|eternity|follow (thee|him|me|you))\b/g),
+    church: cnt(/\b(praise\w*|hallelujah|alleluia|rejoice\w*|sing|singing|thank\w*|joy|joyful|zion|jubil\w*|hosanna|worship|adore|glorious|celebrat\w*)\b/g)
+  };
+}
+// the CHC topics are put on the CHC hymns once (like the NEH topics)
+showView = (o => function () {
+  try { const st = S.settings; if (st && typeof applyChcTopics === 'function') { st.seeds = st.seeds || []; if (!st.seeds.includes('chcTopics1')) { applyChcTopics(); st.seeds.push('chcTopics1'); save('hymns'); save('settings'); HC.clear(); } } } catch (e) { console.warn(e); }
+  return o.apply(this, arguments);
+})(showView);
+const hcBook = h => h ? String(h.source || '').replace(/^Leaflet$/i, 'Leaflet') : 'NAC';
+const hcStyle = h => { const k = hymnPic(h); return `background-image:url('${snUrl(k)}');--fy:${SN_FOCUS[k] != null ? SN_FOCUS[k] : 50}%`; };
+
+// the player's hymn picture
+mlCoverHTML = function (h, size) {
+  const n = mlNum(h); const long = n.length > 3;
+  return `<div class="mlx-cover ph ${size || ''}" style="${hcStyle(h)}"><b class="mlx-no ${long ? 'long' : ''}">${esc(n)}</b><span class="mlx-bk">${esc(hcBook(h))}</span></div>`;
+};
+// the picture on the phone's lock screen
+mlArtwork = async function (h) {
+  try {
+    const k = hymnPic(h); const img = new Image(); img.src = SN_PIC[k]; await img.decode();
+    const cv = document.createElement('canvas'); cv.width = cv.height = 512; const g = cv.getContext('2d');
+    const s = Math.max(512 / img.width, 512 / img.height); const w = img.width * s, ht = img.height * s; const fy = (SN_FOCUS[k] != null ? SN_FOCUS[k] : 50) / 100;
+    g.drawImage(img, (512 - w) / 2, (512 - ht) * fy, w, ht);
+    const rg = g.createRadialGradient(256, 256, 40, 256, 256, 360); rg.addColorStop(0, 'rgba(0,0,0,.5)'); rg.addColorStop(1, 'rgba(0,0,0,.28)'); g.fillStyle = rg; g.fillRect(0, 0, 512, 512);
+    const n = mlNum(h); g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 24;
+    g.font = `800 ${n.length > 3 ? 150 : 210}px Inter, Arial, sans-serif`; g.fillText(n, 256, 300);
+    g.shadowBlur = 10; g.font = '700 44px Inter, Arial, sans-serif'; const b = hcBook(h).toUpperCase().split('').join(String.fromCharCode(8202)); g.fillText(b, 256, 372);
+    return cv.toDataURL('image/jpeg', .86);
+  } catch (e) { return null; }
+};
+
+(() => { const s = document.createElement('style'); s.id = 'hc-covers'; s.textContent = `
+.mlx-cover.ph{background-color:#2a2520!important;background-size:cover!important;background-repeat:no-repeat!important;background-position:50% var(--fy,50%)!important}
+.mlx-cover.ph::before{content:'';position:absolute;inset:0;border-radius:inherit;background:radial-gradient(circle at 50% 50%,rgba(0,0,0,.48),rgba(0,0,0,.26))}
+.mlx-cover.ph>*{position:relative;z-index:1}
+.mlx-cover.ph .mlx-no{text-shadow:0 3px 16px rgba(0,0,0,.55)}
+.mlx-cover.ph .mlx-bk{position:relative;top:auto;left:auto;display:block;margin-top:.35em;font-size:clamp(14px,2.6vw,22px);font-weight:700;letter-spacing:.2em;padding-left:.2em;opacity:.95;text-shadow:0 1px 8px rgba(0,0,0,.6);max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mlx-cover.ph.sm .mlx-bk{display:block;font-size:7.5px;letter-spacing:.12em;padding-left:.12em;margin-top:1px;font-weight:800}
+.mlx-cover.ph.sm .mlx-no{font-size:16px;text-shadow:0 1px 5px rgba(0,0,0,.6)}.mlx-cover.ph.sm .mlx-no.long{font-size:12px}
+html.sn .sn-cov>i.sn-hc{display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff}
+html.sn .sn-cov>i.sn-hc::after{background:radial-gradient(circle,rgba(0,0,0,.48),rgba(0,0,0,.26))}
+html.sn .sn-cov>i.sn-hc em{position:relative;left:auto;bottom:auto;font-size:44px}
+html.sn .sn-cov>i.sn-hc small{position:relative;font-style:normal;z-index:2;font-size:12px;font-weight:700;letter-spacing:.2em;padding-left:.2em;margin-top:4px;color:#fff!important;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+`; document.head.appendChild(s); })();
 </script>

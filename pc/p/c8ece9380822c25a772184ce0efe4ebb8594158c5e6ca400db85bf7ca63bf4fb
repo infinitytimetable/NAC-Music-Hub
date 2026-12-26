@@ -467,7 +467,7 @@ function renderLibrary() {
         </div>
         <div class="row" style="margin-bottom:8px">
           <select id="lib-src"><option value="">All books</option>${Object.keys(SOURCES).map(s => `<option ${LIB.src === s ? 'selected' : ''} value="${s}">${s} (${counts[s] || 0})</option>`).join('')}</select>
-          <select id="lib-theme"><option value="">Any occasion</option>${THEMES.map(t => `<option ${LIB.theme === t ? 'selected' : ''}>${t}</option>`).join('')}<optgroup label="NEH topical index">${Object.keys(DATA.nehTopics || {}).map(t => `<option value="${esc(t)}" ${LIB.theme === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup></select>
+          <select id="lib-theme"><option value="">Any occasion</option>${THEMES.map(t => `<option ${LIB.theme === t ? 'selected' : ''}>${t}</option>`).join('')}<optgroup label="Topical index (NEH and CHC)">${Object.keys(DATA.nehTopics || {}).map(t => `<option value="${esc(t)}" ${LIB.theme === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</optgroup></select>
           <select id="lib-status"><option value="">Any status</option><option value="unchecked" ${LIB.status === 'unchecked' ? 'selected' : ''}>Unchecked</option><option value="checked" ${LIB.status === 'checked' ? 'selected' : ''}>Checked</option></select>
         </div>
         <div class="btns" style="margin-bottom:8px"><button class="btn small primary" id="lib-new">+ New hymn</button><button class="btn small" id="lib-books">Books…</button><button class="btn small" id="lib-coll">📚 Collection export</button><span class="muted small" style="align-self:center">${checked} of ${S.hymns.length} proofread</span></div>

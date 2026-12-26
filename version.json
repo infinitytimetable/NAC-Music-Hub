@@ -1,8 +1,9 @@
 {
- "version": "3.5.0",
+ "version": "3.5.1",
  "date": "2026-12-26",
  "notes": [
-  "The Sanctuary look \u2013 All the apps have a new look: church photos at the top of Home and of each tab\u2019s start page, elegant headings, warm colours by day and black at night (following your phone, or the moon button). Home greets you by name of your congregation, with All / Hymns / Choir / Events buttons, shortcuts with pictures, a Coming up card (tap the play button to listen to a programme\u2019s hymns), recently played hymns and Music School. Tabs that make things show your latest items with pictures; the Choir, Settings and other tabs show a list with coloured icons. While music plays, a bar at the bottom shows the hymn with play, pause and close. In Settings \u2192 Appearance you can choose another Home photo or your own, turn the page photos off, or go back to the Clean or Classic look."
+  "CHC topical index \u2013 The Choir Hymn Collection\u2019s topical index is now in the app. In the Hymn Library, the topic list finds CHC hymns as well as NEH hymns (for example Prayer \u2013 Resignation, Good Friday, Wedding or Parting), and the occasion filter knows the CHC hymns\u2019 occasions too.",
+  "Hymn pictures \u2013 In the Music Player, each hymn\u2019s picture now shows its number in the middle and the book (NEH, CHC) underneath, on a photo that matches the hymn\u2019s message: the church for hymns of worship, praise and celebration; a man praying by the sea for prayer, faith, comfort and repentance; a figure praying on a hill for Good Friday, following Christ, preparation for Holy Communion and funerals. NEH and CHC hymns follow their books\u2019 topical index; other hymns follow their words. The same picture shows on Home, in the playing bar and on the phone\u2019s lock screen."
  ],
  "trial": {
   "days": 30,
