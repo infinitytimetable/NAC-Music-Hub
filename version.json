@@ -1,8 +1,8 @@
 {
- "version": "3.7.0",
+ "version": "3.8.0",
  "date": "2026-12-26",
  "notes": [
-  "Music in the background and the notification bar \u2013 On Android phones, the hymn that is playing now shows in the notification bar and on the lock screen, like other music apps: its picture, title and book, a progress bar you can drag, and previous, play/pause and next buttons. Headphone and Bluetooth buttons work too, and Practice shows there while it plays. When you leave the app or turn the screen off, the music keeps playing smoothly \u2013 no more gaps or scratchy sound. Swipe the notification away to stop. The phone app updates itself to a new version for this (allow the install when asked)."
+  "Male Choir Hymn Collection: music for every hymn \u2013 All 268 hymns of the Male Choir Hymn Collection (English, Afrikaans and Xhosa) now play in Practice and the Music player, and show a moving score, read note by note from the book. Each part has its own slider: Tenor 1, Tenor 2, Bass 1 and Bass 2, plus the piano or organ, and Solo for the solos, duets and descants. Passages the whole choir sings in unison play in all four parts."
  ],
  "trial": {
   "days": 30,

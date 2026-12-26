@@ -174,7 +174,7 @@ function loadAsset(n) {
   });
 }
 async function bookB64(k) { const v = DATA.pdfs && DATA.pdfs[k]; if (typeof v === 'string') return v; if (!v) return null; return await loadAsset('book_' + k); }
-async function chcPart(kind, n) { const d = kind === 'midi' ? DATA.chcMidi : kind === 'nmidi' ? DATA.nehMidi : kind === 'bmidi' ? DATA.chbMidi : kind === 'bxml' ? DATA.chbXml : DATA.chcXml; const v = d && d[n]; if (typeof v === 'string') return v; if (!v) return null; const all = await loadAsset('scores'); return (all[kind] || {})[n] || null; }
+async function chcPart(kind, n) { const d = kind === 'midi' ? DATA.chcMidi : kind === 'nmidi' ? DATA.nehMidi : kind === 'bmidi' ? DATA.chbMidi : kind === 'bxml' ? DATA.chbXml : kind === 'mmidi' ? DATA.mchcMidi : kind === 'mxml' ? DATA.mchcXml : DATA.chcXml; const v = d && d[n]; if (typeof v === 'string') return v; if (!v) return null; const all = await loadAsset('scores'); return (all[kind] || {})[n] || null; }
 function itemRef(it) { const h = it.hymnId && hymnById(it.hymnId); return h ? hymnRef(h) : (it.ref || ''); }
 function itemTitle(it) { const h = it.hymnId && hymnById(it.hymnId); return it.title || (h ? h.title : ''); }
 function sortHymns() {

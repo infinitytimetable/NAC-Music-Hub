@@ -4586,9 +4586,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.7.0';
+const APP_VERSION = '3.8.0';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎶', 'Male Choir Hymn Collection: music for every hymn (3.8.0)', 'All 268 hymns of the Male Choir Hymn Collection (English, Afrikaans and Xhosa) now play in Practice and the Music player, and show a moving score, read note by note from the book. Each part has its own slider: Tenor 1, Tenor 2, Bass 1 and Bass 2, plus the piano or organ, and Solo for the solos, duets and descants. Passages the whole choir sings in unison play in all four parts.'],
   ['🔔', 'Music in the background and the notification bar (3.7.0)', 'On Android phones, the hymn that is playing now shows in the notification bar and on the lock screen, like other music apps: its picture, title and book, a progress bar you can drag, and previous, play/pause and next buttons. Headphone and Bluetooth buttons work too, and Practice shows there while it plays. When you leave the app or turn the screen off, the music keeps playing smoothly – no more gaps or scratchy sound. Swipe the notification away to stop. The phone app updates itself to a new version for this (allow the install when asked).'],
   ['🎼', 'Bright and Beautiful checked line by line (3.6.2)', 'Every Bright and Beautiful hymn (1 to 85) was compared with the book, line by line, and many wrong notes were fixed: missing sharps and flats in the key, key changes in the middle of a hymn (as in 4, A song for You), notes tied over the bar, dotted notes, triplets, notes that sound together, the piano right hand, short first bars and bars after a double barline, and tempo changes later in a hymn. Where Soprano and Alto are printed on one line, each now has its own part in Practice. Parts that sing only some verses now follow the book (11: Choir II on the 1st and 3rd times; 41: descant on verse 3; 78: alto Ah on verse 2). The small notes are in too: verse pick-ups sung only on their verse (1, 11), the descant Hallelujah on verse 2 of 23, and the piano grace notes and runs of 84. The triangle in 48 now plays, with the triangle sound. Where the book prints dotted notes against triplets so that they line up (58 O holy night), they are sung with the triplets.'],
   ['🎹', 'Bright and Beautiful parts fixed (3.6.1)', 'In some Bright and Beautiful hymns the piano was being played as a voice part. Now the piano introduction is played by the piano, the Soprano and Alto play only what they sing, and the piano’s right hand is no longer missing. Fixed in hymns 4 (A song for You), 11, 12, 24, 43, 44, 68, 70, 72, 83 and 85, in the Music Player, Practice and the moving score.'],
@@ -5461,11 +5462,12 @@ function scEngine() {
   return SC.tkP;
 }
 function scMeta(h) { return { title: h.title || '', number: String(h.number || ''), composer: h.composer || '', lyricist: h.lyricist || '' }; }
-function scAvailable(h) { return scHasEngine() && !!(PR.song || (h.source === 'CHC' && DATA.chcXml && DATA.chcXml[h.number]) || (h.source === 'CHB' && DATA.chbXml && DATA.chbXml[h.number])); }
+function scAvailable(h) { return scHasEngine() && !!(PR.song || (h.source === 'CHC' && DATA.chcXml && DATA.chcXml[h.number]) || (h.source === 'CHB' && DATA.chbXml && DATA.chbXml[h.number]) || (h.source === 'MCHC' && DATA.mchcXml && DATA.mchcXml[h.number])); }
 async function scXml(h) {
   const ed = await IDB.get('MXLEDIT-' + h.id); if (ed) return { xml: ed, edited: true };
   if (h.source === 'CHC' && DATA.chcXml && DATA.chcXml[h.number]) return { xml: await gunzipB64(await chcPart('xml', h.number)) };
   if (h.source === 'CHB' && DATA.chbXml && DATA.chbXml[h.number]) return { xml: await gunzipB64(await chcPart('bxml', h.number)) };
+  if (h.source === 'MCHC' && DATA.mchcXml && DATA.mchcXml[h.number]) return { xml: await gunzipB64(await chcPart('mxml', h.number)) };   // 3.8.0: Male Choir Hymn Collection
   const up = await IDB.get('MXL-' + h.id); if (up) return { xml: up };
   const buf = await prBuffer(h); if (!buf) return null;
   const r = MXC.convert(new Uint8Array(buf), scMeta(h)); await IDB.set('MXL-' + h.id, r.xml); return { xml: r.xml };
@@ -5926,10 +5928,10 @@ async function sndPrepare(ids) {
 }
 function sndReady(spec) { return !spec.synth && spec.layers.every(l => SND.buf[l.inst]); }
 // all sounds a song will use (main sound + a sound for each voice)
-function sndUsed(song, main, o = {}) { const v = sndSet().voices; const ids = new Set([sndNorm(main)]); (song ? song.tracks : []).forEach(t => { if (v[t.part]) ids.add(v[t.part]); if (t.perc || /^triangle$/i.test((t.name || '').trim())) ids.add('k:' + (t.perc || 'k_tri')); });
+function sndUsed(song, main, o = {}) { const v = sndSet().voices; const ids = new Set([sndNorm(main)]); (song ? song.tracks : []).forEach(t => { const vp = v[t.part] || (typeof prBase === 'function' ? v[prBase(t.part)] : null); if (vp) ids.add(vp); if (t.perc || /^triangle$/i.test((t.name || '').trim())) ids.add('k:' + (t.perc || 'k_tri')); });
   if (!o.noRhythm && typeof rhyInsts === 'function') rhyInsts(o.rhythm || rhySet().style).forEach(i => ids.add('k:' + i)); return [...ids]; }
 async function sndLoadAll(insts) { try { await sndLib(); await Promise.all(insts.filter(i => !SND.buf[i]).map(sndLoadInst)); } catch (e) { console.warn(e); } }
-function sndFor(part, main, o) { if (o && o.noVoices) return main; const v = sndSet().voices[part]; return v || main; }
+function sndFor(part, main, o) { if (o && o.noVoices) return main; const vs = sndSet().voices; const v = vs[part] || (typeof prBase === 'function' ? vs[prBase(part)] : null); return v || main; }
 /* ---------- church echo and tremulant ---------- */
 function sndEcho(ctx, dest) {
   let e = SND.echo.get(dest); if (e) return e; const echo = sndSet().echo;
@@ -5977,7 +5979,7 @@ function sndSchedule(ctx, dest, o, synthNote) {
     t.notes.forEach(nt => {
       if (nt.e < from || nt.s >= to) return; const ss = Math.max(nt.s, from); if (ss < w0 || ss >= w1) return; const s0 = ss, e0 = Math.min(nt.e, to);
       const t0 = at + (s0 - from) / sp, t1 = at + (e0 - from) / sp;
-      if (real) sndNote(ctx, bus, spec, nt.n + tr, t0, t1, .3 * gain * (.55 + nt.v * .45), t.part);
+      if (real) sndNote(ctx, bus, spec, nt.n + tr, t0, t1, .3 * gain * (.55 + nt.v * .45), typeof prBase === 'function' ? prBase(t.part) : t.part);
       else synthNote(ctx, dest, spec.synth || 'piano', 440 * Math.pow(2, (nt.n + tr - 69) / 12), t0, t1, .085 * gain * (.55 + nt.v * .45));
     });
   });
@@ -6176,9 +6178,11 @@ function rhyBind() {
 
 /* ===================== Practice (v1.8.1): pick a song, see the score, hear all voices or your own, practise with tempo, loop and count-in ===================== */
 const PR = { hid: null, song: null, ctx: null, playing: false, t0: 0, from: 0, speed: 1, transpose: 0, a: null, b: null, count: true, click: false, sound: '', vol: 1.4, my: '', mode: 'all', q: '', src: 'CHC', raf: 0, pdf: null, pdfKey: '' };
-const PR_PARTS = { S: 'Soprano', A: 'Alto', T: 'Tenor', B: 'Bass', I: 'Instruments' };
+const PR_PARTS = { S: 'Soprano', A: 'Alto', T: 'Tenor', T1: 'Tenor 1', T2: 'Tenor 2', B: 'Bass', B1: 'Bass 1', B2: 'Bass 2', O: 'Solo', I: 'Instruments' };
+// 3.8.0: the Male Choir parts (Tenor 1 …) and solos sound like their main voice (Tenor, Bass) for sounds and choices
+function prBase(p) { return ({ T1: 'T', T2: 'T', B1: 'B', B2: 'B', O: 'T' })[p] || p; }
 const PR_VOICE_RE = /violin|viola|cello|contrabass|double ?bass|soprano|alto|tenor|bass|voice|choir|vocal|treble|baritone|ten\.|sop\.|alt\./i;
-function practiceHas(h) { return !!h && ((h.source === 'CHC' && DATA.chcMidi && DATA.chcMidi[h.number]) || (h.source === 'NEH' && DATA.nehMidi && DATA.nehMidi[h.number]) || (h.source === 'CHB' && DATA.chbMidi && DATA.chbMidi[h.number]) || !!h.midi); }
+function practiceHas(h) { return !!h && ((h.source === 'CHC' && DATA.chcMidi && DATA.chcMidi[h.number]) || (h.source === 'NEH' && DATA.nehMidi && DATA.nehMidi[h.number]) || (h.source === 'CHB' && DATA.chbMidi && DATA.chbMidi[h.number]) || (h.source === 'MCHC' && DATA.mchcMidi && DATA.mchcMidi[h.number]) || !!h.midi); }
 // which track is which voice: strings/voices sorted by pitch (S A T B), everything else is "Instruments"; your own choices are remembered
 function prParts(song, h) {
   const saved = (S.settings.midiParts || {})[h.id];
@@ -6187,6 +6191,9 @@ function prParts(song, h) {
   if (song.tracks.length && song.tracks.every(t => BYN[(t.name || '').trim().toLowerCase()])) { song.tracks.forEach(t => t.part = BYN[t.name.trim().toLowerCase()]); return; }
   // 3.6.0: the Bright and Beautiful files name every part (voices plus recorders, flutes, glockenspiel, piano …)
   const CHBN = n => /^soprano$/.test(n) ? 'S' : /^alto( i{1,2})?$/.test(n) ? 'A' : /^(descant|instrument|piano|glockenspiel|triangle|cello|flute( i{1,2})?|(descant|treble|alto|tenor|bass) recorder)$/.test(n) ? 'I' : null;
+  // 3.8.0: the Male Choir files name every line: Tenor 1, Tenor 2, Bass 1, Bass 2 (also of a second choir or trio), solos, duets, descants, piano, organ, trumpet …
+  const MCN = n => /^tenor 1\b/.test(n) ? 'T1' : /^tenor 2\b/.test(n) ? 'T2' : /^bass 1\b/.test(n) ? 'B1' : /^bass 2\b/.test(n) ? 'B2' : /\b(solo|duet( [12])?|descant)$/.test(n) ? 'O' : /^(piano|organ|trumpet|instrument)$/.test(n) ? 'I' : null;
+  if (h && h.source === 'MCHC' && song.tracks.length && song.tracks.every(t => MCN((t.name || '').trim().toLowerCase()))) { song.tracks.forEach(t => t.part = MCN(t.name.trim().toLowerCase())); return; }
   if (h && h.source === 'CHB' && song.tracks.length && song.tracks.every(t => CHBN((t.name || '').trim().toLowerCase()))) { song.tracks.forEach(t => { t.part = CHBN(t.name.trim().toLowerCase()); if (/^triangle$/i.test(t.name.trim())) t.perc = 'k_tri'; }); return; }
   const vt = song.tracks.filter(t => PR_VOICE_RE.test(t.name) && !/organ|piano|trumpet|trombone|horn|flute|clarinet|oboe|tuba|sax|bassoon|guitar|cor /i.test(t.name));
   song.tracks.forEach(t => t.part = 'I');
@@ -6200,6 +6207,7 @@ async function prBuffer(h) {
   const b = await IDB.get('MIDI-' + h.id, 'files'); if (b) return await b.arrayBuffer();   // a music file you added yourself comes first
   if (h.source === 'NEH' && DATA.nehMidi && DATA.nehMidi[h.number]) return b64ToBytes(await chcPart('nmidi', h.number)).buffer;
   if (h.source === 'CHB' && DATA.chbMidi && DATA.chbMidi[h.number]) return b64ToBytes(await chcPart('bmidi', h.number)).buffer;   // 3.6.0: Bright and Beautiful 1–85, read from the book
+  if (h.source === 'MCHC' && DATA.mchcMidi && DATA.mchcMidi[h.number]) return b64ToBytes(await chcPart('mmidi', h.number)).buffer;   // 3.8.0: Male Choir Hymn Collection, read from the book
   return null;
 }
 async function prLoad(h) {
@@ -6334,7 +6342,7 @@ const PR_CSS = `
 (() => { const s = document.createElement('style'); s.textContent = PR_CSS; document.head.appendChild(s); })();
 /* ===================== 2.0.0 Practice player: song list, big play button, mixer (a slider, instrument, Only and mute for each voice), Mixer ↔ Score ===================== */
 Object.assign(PR, { tab: 'mix', full: false, rep: false });
-const PR_COL = { M: '#1d4f9c', S: '#c0392b', A: '#d35400', T: '#16a085', B: '#7d3c98', I: '#5b6678' };
+const PR_COL = { M: '#1d4f9c', S: '#c0392b', A: '#d35400', T: '#16a085', T1: '#16a085', T2: '#0e7a65', B: '#7d3c98', B1: '#7d3c98', B2: '#5b2a73', O: '#b7950b', I: '#5b6678' };
 const PR_ICO = {
   play: '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>',
   pause: '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>',
@@ -6371,7 +6379,7 @@ function renderPractice() {
   if (h && (!narrow || PR.full)) prMain(h);
 }
 // the parts in the song, in S A T B I order
-function prPartList(s) { return 'SATBI'.split('').filter(p => s.tracks.some(t => t.part === p)); }
+function prPartList(s) { return Object.keys(PR_PARTS).filter(p => s.tracks.some(t => t.part === p)); }
 function prStripHTML(k, s) {
   const master = k === 'M'; const tr = master ? [] : s.tracks.filter(t => t.part === k);
   const vol = master ? PR.vol : (tr[0] ? tr[0].vol ?? 1 : 1); const mute = !master && tr.every(t => t.mute); const solo = !master && tr.some(t => t.solo);
@@ -9918,7 +9926,7 @@ function schRhyOne(el, RHY) {
     const st = { run: 0 };
     const stop = () => { st.run++; cancelAnimationFrame(st.raf); clearInterval(st.pump); clearTimeout(st.again); hl(-1); if (st.ctx) { try { st.ctx.close(); } catch (e) { } st.ctx = null; } schMicStop(); const p = $('[data-h=play]', el); if (p) p.textContent = '▶ Play'; const m = $('[data-h=mic]', el); if (m) m.textContent = I().voice ? '🎤 Sing and check me' : '🎤 Play and check me'; };
     el._stop = stop;
-    const PARTS = { S: ['S'], A: ['A'], T: ['T'], B: ['B'], RH: ['S', 'A'], LH: ['T', 'B'], all: ['S', 'A', 'T', 'B'], PED: ['B'] };
+    const PARTS = { S: ['S'], A: ['A'], T: ['T', 'T1', 'T2'], B: ['B', 'B1', 'B2'], RH: ['S', 'A', 'T1', 'T2'], LH: ['T', 'B', 'B1', 'B2'], all: ['S', 'A', 'T', 'B', 'T1', 'T2', 'B1', 'B2'], PED: ['B', 'B2'] };
     const load = async () => {
       stop(); const stg = $('[data-h=stage]', el); const h = hymnById(RHY.hid); if (!h) return; stg.innerHTML = '<p class="muted">Loading the music…</p>';
       const buf = await prBuffer(h); if (!buf) { stg.innerHTML = '<p class="muted">This hymn has no music file.</p>'; return; }
@@ -14647,7 +14655,7 @@ function asFix(chs, sr, ev, how) {
 /* ---------- a hymn as a backing track (any NEH or CHC hymn with music) ---------- */
 async function asHymnTrack(h, o) {
   const song = await mlSong(h); if (!song) throw new Error('this hymn has no music'); if (song.tracks.some(t => !t.part)) prParts(song, h);
-  const keep = o.parts && o.parts.length ? o.parts : null; const tracks = song.tracks.filter(t => !keep || keep.includes(t.part) || t.part === 'I' && keep.includes('I')); if (!tracks.length) throw new Error('none of the chosen voices are in this hymn');
+  const keep = o.parts && o.parts.length ? o.parts : null; const tracks = song.tracks.filter(t => !keep || keep.includes(t.part) || (typeof prBase === 'function' && keep.includes(prBase(t.part))) || t.part === 'I' && keep.includes('I')); if (!tracks.length) throw new Error('none of the chosen voices are in this hymn');
   const one = { ...song, tracks }; await sndPrepare(sndUsed(one, o.sound, { noRhythm: true })); try { await mlPlanLoad(h, song); } catch (e) { }
   const intro = h.source === 'NEH' && DATA.nehWords && DATA.nehWords[h.number] && DATA.nehWords[h.number].i || 0;
   const sr = 48000, sp = o.speed || 1, verses = Math.max(1, Math.min(12, o.verses || 1)); const parts = {};
