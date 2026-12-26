@@ -7561,9 +7561,10 @@ OUT.organ = async p => {
 };
 
 /* ===================== Version, what's new, automatic weekly backups, restore, music settings ===================== */
-const APP_VERSION = '3.6.1';
+const APP_VERSION = '3.6.2';
 const BK_KEYS = ['lessons', 'workshops', 'flyers', 'events', 'apparel', 'lyricbooks', 'concerts', 'members', 'rehearsals', 'pictures', 'backdrops', 'roster', 'inventory', 'reports'];
 const WHATS_NEW = [
+  ['🎼', 'Bright and Beautiful checked line by line (3.6.2)', 'Every Bright and Beautiful hymn (1 to 85) was compared with the book, line by line, and many wrong notes were fixed: missing sharps and flats in the key, key changes in the middle of a hymn (as in 4, A song for You), notes tied over the bar, dotted notes, triplets, notes that sound together, the piano right hand, short first bars and bars after a double barline, and tempo changes later in a hymn. Where Soprano and Alto are printed on one line, each now has its own part in Practice. Parts that sing only some verses now follow the book (11: Choir II on the 1st and 3rd times; 41: descant on verse 3; 78: alto Ah on verse 2). The small notes are in too: verse pick-ups sung only on their verse (1, 11), the descant Hallelujah on verse 2 of 23, and the piano grace notes and runs of 84. The triangle in 48 now plays, with the triangle sound. Where the book prints dotted notes against triplets so that they line up (58 O holy night), they are sung with the triplets.'],
   ['🎹', 'Bright and Beautiful parts fixed (3.6.1)', 'In some Bright and Beautiful hymns the piano was being played as a voice part. Now the piano introduction is played by the piano, the Soprano and Alto play only what they sing, and the piano’s right hand is no longer missing. Fixed in hymns 4 (A song for You), 11, 12, 24, 43, 44, 68, 70, 72, 83 and 85, in the Music Player, Practice and the moving score.'],
   ['🌈', 'Bright and Beautiful music (3.6.0)', 'Hymns 1 to 85 of the children’s book Bright and Beautiful (CHB) now have their music: play them in the Music Player, practise them with a slider for each part (Soprano, Alto, recorders, flutes, glockenspiel, piano and the others the hymn has), and follow the moving score with the words. The music was read note by note from the book’s own pages, repeats and 1st/2nd endings are played as written, and D.C. / D.S. / Coda are followed. If you find a wrong note, tell us the hymn and bar.'],
   ['📑', 'CHC topical index (3.5.1)', 'The Choir Hymn Collection’s topical index is now in the app. In the Hymn Library, the topic list finds CHC hymns as well as NEH hymns (for example Prayer – Resignation, Good Friday, Wedding or Parting), and the occasion filter knows the CHC hymns’ occasions too.'],
@@ -8899,7 +8900,7 @@ async function sndPrepare(ids) {
 }
 function sndReady(spec) { return !spec.synth && spec.layers.every(l => SND.buf[l.inst]); }
 // all sounds a song will use (main sound + a sound for each voice)
-function sndUsed(song, main, o = {}) { const v = sndSet().voices; const ids = new Set([sndNorm(main)]); (song ? song.tracks : []).forEach(t => { if (v[t.part]) ids.add(v[t.part]); });
+function sndUsed(song, main, o = {}) { const v = sndSet().voices; const ids = new Set([sndNorm(main)]); (song ? song.tracks : []).forEach(t => { if (v[t.part]) ids.add(v[t.part]); if (t.perc || /^triangle$/i.test((t.name || '').trim())) ids.add('k:' + (t.perc || 'k_tri')); });
   if (!o.noRhythm && typeof rhyInsts === 'function') rhyInsts(o.rhythm || rhySet().style).forEach(i => ids.add('k:' + i)); return [...ids]; }
 async function sndLoadAll(insts) { try { await sndLib(); await Promise.all(insts.filter(i => !SND.buf[i]).map(sndLoadInst)); } catch (e) { console.warn(e); } }
 function sndFor(part, main, o) { if (o && o.noVoices) return main; const v = sndSet().voices[part]; return v || main; }
@@ -8939,7 +8940,14 @@ function sndNote(ctx, bus, spec, n, t0, t1, amp, part) {
 function sndSchedule(ctx, dest, o, synthNote) {
   const sp = o.speed || 1, tr = o.transpose || 0, at = o.at, from = o.from || 0, to = o.to ?? 1e9; const w0 = o.w0 ?? -1e9, w1 = o.w1 ?? 1e9;
   o.song.tracks.forEach(t => {
-    const gain = prVoiceGain(t, o); if (!gain) return; const spec = sndResolve(sndFor(t.part, o.sound, o)); const real = sndReady(spec); const bus = real ? sndBus(ctx, dest, spec) : null;
+    const gain = prVoiceGain(t, o); if (!gain) return;
+    if (t.perc || /^triangle$/i.test((t.name || '').trim())) {   // a percussion part (the triangle in Bright and Beautiful 48): its own sound, no pitch
+      const kit = t.perc || 'k_tri'; const pbus = ctx.createGain(); pbus.gain.value = .8 * gain; pbus.connect(sndEcho(ctx, dest));
+      t.notes.forEach(nt => { if (nt.e < from || nt.s >= to) return; const ss = Math.max(nt.s, from); if (ss < w0 || ss >= w1) return; const t0 = at + (ss - from) / sp;
+        if (SND.buf[kit] && typeof rhyHit === 'function') rhyHit(ctx, pbus, kit, .45 + nt.v * .4, t0);
+        else synthNote(ctx, dest, 'piano', 2637, t0, t0 + .12, .03 * gain); });
+      return; }
+    const spec = sndResolve(sndFor(t.part, o.sound, o)); const real = sndReady(spec); const bus = real ? sndBus(ctx, dest, spec) : null;
     t.notes.forEach(nt => {
       if (nt.e < from || nt.s >= to) return; const ss = Math.max(nt.s, from); if (ss < w0 || ss >= w1) return; const s0 = ss, e0 = Math.min(nt.e, to);
       const t0 = at + (s0 - from) / sp, t1 = at + (e0 - from) / sp;
@@ -9152,8 +9160,8 @@ function prParts(song, h) {
   const BYN = { soprano: 'S', alto: 'A', tenor: 'T', bass: 'B', descant: 'I', instruments: 'I' };   // tracks named exactly after a voice keep that voice
   if (song.tracks.length && song.tracks.every(t => BYN[(t.name || '').trim().toLowerCase()])) { song.tracks.forEach(t => t.part = BYN[t.name.trim().toLowerCase()]); return; }
   // 3.6.0: the Bright and Beautiful files name every part (voices plus recorders, flutes, glockenspiel, piano …)
-  const CHBN = n => /^soprano$/.test(n) ? 'S' : /^alto( i{1,2})?$/.test(n) ? 'A' : /^(descant|instrument|piano|glockenspiel|cello|flute( i{1,2})?|(descant|treble|alto|tenor|bass) recorder)$/.test(n) ? 'I' : null;
-  if (h && h.source === 'CHB' && song.tracks.length && song.tracks.every(t => CHBN((t.name || '').trim().toLowerCase()))) { song.tracks.forEach(t => t.part = CHBN(t.name.trim().toLowerCase())); return; }
+  const CHBN = n => /^soprano$/.test(n) ? 'S' : /^alto( i{1,2})?$/.test(n) ? 'A' : /^(descant|instrument|piano|glockenspiel|triangle|cello|flute( i{1,2})?|(descant|treble|alto|tenor|bass) recorder)$/.test(n) ? 'I' : null;
+  if (h && h.source === 'CHB' && song.tracks.length && song.tracks.every(t => CHBN((t.name || '').trim().toLowerCase()))) { song.tracks.forEach(t => { t.part = CHBN(t.name.trim().toLowerCase()); if (/^triangle$/i.test(t.name.trim())) t.perc = 'k_tri'; }); return; }
   const vt = song.tracks.filter(t => PR_VOICE_RE.test(t.name) && !/organ|piano|trumpet|trombone|horn|flute|clarinet|oboe|tuba|sax|bassoon|guitar|cor /i.test(t.name));
   song.tracks.forEach(t => t.part = 'I');
   const v = vt.slice().sort((a, b) => b.avg - a.avg);
