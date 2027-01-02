@@ -1,0 +1,31 @@
+{
+ "id": "NAC_Video_Studio.html",
+ "name": "NAC Video Studio",
+ "short_name": "Video Studio",
+ "start_url": "NAC_Video_Studio.html",
+ "scope": "NAC_Video_Studio.html",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#163a75",
+ "description": "Record services and concerts with cameras and camera phones, hymn words, captions and countdown, then edit the videos.",
+ "icons": [
+  {
+   "src": "icons/video_192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icons/video_256.png",
+   "sizes": "256x256",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icons/video_512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}

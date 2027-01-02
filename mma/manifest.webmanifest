@@ -1,0 +1,25 @@
+{
+ "name": "NAC Music Management App",
+ "short_name": "NAC Choir MMA",
+ "description": "Concerts, rehearsals, singers, leadership, music literacy and resources for the Young People's Choir, Lusaka region.",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#f6f4fb",
+ "theme_color": "#1f4e9c",
+ "icons": [
+  {
+   "src": "icons/mma_192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any maskable"
+  },
+  {
+   "src": "icons/mma_512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any maskable"
+  }
+ ]
+}

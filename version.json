@@ -1,0 +1,21 @@
+{
+ "version": "3.20.0",
+ "since": "3.19.0",
+ "date": "2027-01-02",
+ "notes": [
+  "Real orchestra sounds \u2013 The orchestra instruments now sound like a real orchestra: whole string sections (first and second violins, violas, cellos and double basses), woodwinds and brass recorded soft, medium and loud, real short (staccato) and plucked notes, slurred notes joined smoothly, crescendos and diminuendos from the score, each instrument in its own place on the stage and the sound of a concert hall. New sounds: Violins II, Double basses, Flutes, Oboes, Clarinets and Bassoons (sections), Bass clarinet, Contrabassoon, French horns, Trumpets and Trombones (sections), Bass trombone, Timpani roll and a Full orchestra ensemble for hymns. Older phones and smart boards can switch back to the smaller sounds in Settings \u2192 Sounds & organ \u2192 Orchestra sounds \u2192 Light. Recordings: Virtual Playing Orchestra and the University of Iowa (see the credits in Settings)."
+ ],
+ "trial": {
+  "days": 30,
+  "stop": false,
+  "pilot": true
+ },
+ "downloads": {
+  "rehearsal": "https://github.com/infinitytimetable/NAC-Music-Hub/releases/download/v3.20.0/NAC_Choir_Rehearsal_PC.zip",
+  "hub": "https://github.com/infinitytimetable/NAC-Music-Hub/releases/download/v3.20.0/NAC_Music_Hub_PC.zip",
+  "studio": "https://github.com/infinitytimetable/NAC-Music-Hub/releases/download/v3.20.0/NAC_Programme_Studio_PC.zip",
+  "projector": "https://github.com/infinitytimetable/NAC-Music-Hub/releases/download/v3.20.0/NAC_Service_Projector_PC.zip",
+  "audio": "https://github.com/infinitytimetable/NAC-Music-Hub/releases/download/v3.20.0/NAC_Audio_Studio_PC.zip",
+  "video": "https://github.com/infinitytimetable/NAC-Music-Hub/releases/download/v3.20.0/NAC_Video_Studio_PC.zip"
+ }
+}

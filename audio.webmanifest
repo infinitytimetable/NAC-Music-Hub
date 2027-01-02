@@ -1,0 +1,31 @@
+{
+ "id": "NAC_Audio_Studio.html",
+ "name": "NAC Audio Studio",
+ "short_name": "Audio Studio",
+ "start_url": "NAC_Audio_Studio.html",
+ "scope": "NAC_Audio_Studio.html",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#163a75",
+ "description": "Record, edit, mix and clean up choir, solo, instrument and service recordings.",
+ "icons": [
+  {
+   "src": "icons/audio_192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icons/audio_256.png",
+   "sizes": "256x256",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icons/audio_512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
